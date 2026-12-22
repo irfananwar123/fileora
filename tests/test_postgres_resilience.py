@@ -112,6 +112,9 @@ class PostgresResilienceTests(unittest.TestCase):
         breaker = self.app.extensions.get("db_breaker")
         if breaker is not None:
             breaker.reset()
+        leases = self.app.extensions.get("db_leases")
+        if leases is not None:
+            self.assertEqual(leases.snapshot(), [], f"connection lease leak after {self._testMethodName}")
 
     def test_normal_connection(self):
         from fileora.db import connect_db, query_one

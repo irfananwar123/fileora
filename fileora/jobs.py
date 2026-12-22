@@ -427,7 +427,7 @@ class JobManager:
         with self.app.app_context():
             conn = None
             try:
-                conn = get_db()
+                conn = get_db("job:claim")
                 now = utcnow()
                 if is_postgres():
                     row = conn.execute(
@@ -487,7 +487,7 @@ class JobManager:
         with self.app.app_context():
             conn = None
             try:
-                conn = get_db()
+                conn = get_db("maintenance:recovery")
                 cutoff = (datetime.now(timezone.utc) - timedelta(minutes=self.stale_minutes)).isoformat()
                 exhausted = conn.execute(
                     "UPDATE jobs SET status='FAILED', error=?, message='Job interrupted.', completed_at=?, heartbeat_at=? "
@@ -519,7 +519,7 @@ class JobManager:
         with self.app.app_context():
             conn = None
             try:
-                conn = get_db()
+                conn = get_db("maintenance:cleanup")
                 hours = int(setting(conn, "retention_hours", "24"))
                 cutoff = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
                 rows = query_all(conn, "SELECT id,output_path FROM jobs WHERE completed_at IS NOT NULL AND completed_at < ?", (cutoff,))
@@ -558,7 +558,7 @@ class JobManager:
         self.app.logger.exception("Worker crashed while processing job %s", job_id)
         safe = _safe_error(exc, self.app.config["UPLOAD_ROOT"])
         with self.app.app_context():
-            conn = get_db()
+            conn = get_db("job:failure")
             try:
                 row = query_one(conn, "SELECT attempts,status FROM jobs WHERE id=?", (job_id,))
                 if row is None or row["status"] in TERMINAL_STATUSES:
@@ -583,10 +583,10 @@ class JobManager:
                     pass
                 self.app.logger.exception("Could not record the worker failure for job %s", job_id)
 
-    def _db(self, operation):
+    def _db(self, operation, label="worker"):
         """Run one short database operation; the connection returns at context exit."""
         with self.app.app_context():
-            return operation(get_db())
+            return operation(get_db(label))
 
     def _cancel(self, conn, job_id: str, message: str) -> None:
         conn.execute(
@@ -596,11 +596,11 @@ class JobManager:
         conn.commit()
 
     def _process(self, job_id: str) -> None:
-        row = self._db(lambda conn: query_one(conn, "SELECT * FROM jobs WHERE id=?", (job_id,)))
+        row = self._db(lambda conn: query_one(conn, "SELECT * FROM jobs WHERE id=?", (job_id,)), "job:load")
         if row is None or row["status"] in TERMINAL_STATUSES or row["status"] != "VALIDATING":
             return
         if row["cancel_requested"]:
-            self._db(lambda conn: self._cancel(conn, job_id, "Cancelled before processing."))
+            self._db(lambda conn: self._cancel(conn, job_id, "Cancelled before processing."), "job:cancel")
             return
 
         tool = TOOL_MAP.get(row["tool_id"])
@@ -634,7 +634,7 @@ class JobManager:
             )
             conn.commit()
 
-        self._db(mark_processing)
+        self._db(mark_processing, "job:start")
         self.app.logger.info("Job %s started (%s, attempt %s).", job_id, tool["id"], row["attempts"])
         progress_value = 35
         deadline = time.monotonic() + self.job_timeout
@@ -653,7 +653,7 @@ class JobManager:
                 conn.commit()
                 return updated.rowcount
 
-            if not self._db(update):
+            if not self._db(update, "job:progress"):
                 raise ConversionCancelled("Conversion was cancelled.")
             progress_value = value
 
@@ -676,7 +676,7 @@ class JobManager:
                 )
                 conn.commit()
 
-            self._db(mark_finalizing)
+            self._db(mark_finalizing, "job:finalize")
             progress_value = 96
             problem = verify_output(output_path)
             if problem:
@@ -692,13 +692,13 @@ class JobManager:
                 conn.commit()
                 log_event(conn, "job_completed", f"{tool['name']} completed: {output_name}", row["user_id"])
 
-            self._db(mark_completed)
+            self._db(mark_completed, "job:complete")
             self.app.logger.info("Job %s completed (%s).", job_id, tool["id"])
         except ConversionCancelled:
-            self._db(lambda conn: self._cancel(conn, job_id, "Cancelled by user."))
+            self._db(lambda conn: self._cancel(conn, job_id, "Cancelled by user."), "job:cancel")
             self.app.logger.info("Job %s cancelled.", job_id)
         except Exception as exc:
-            self._db(lambda conn: self._handle_conversion_failure(conn, job_id, exc, progress_value))
+            self._db(lambda conn: self._handle_conversion_failure(conn, job_id, exc, progress_value), "job:fail")
 
     def _handle_conversion_failure(self, conn, job_id: str, exc: Exception, progress_value: int) -> None:
         row = query_one(conn, "SELECT attempts,user_id,status FROM jobs WHERE id=?", (job_id,))

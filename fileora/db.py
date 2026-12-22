@@ -8,6 +8,7 @@ query helpers, transactions and callers work identically on both engines.
 from __future__ import annotations
 
 import logging
+import os
 import sqlite3
 import threading
 import time
@@ -16,7 +17,7 @@ from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
-from flask import g, current_app, has_app_context
+from flask import g, current_app, has_app_context, has_request_context, request
 
 logger = logging.getLogger(__name__)
 
@@ -25,9 +26,35 @@ class DatabaseUnavailable(RuntimeError):
     """Raised when recent connection attempts failed; callers should fail fast."""
 
 
+class ConnectionLeases:
+    """Per-process registry of checked-out connections for safe diagnostics."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._leases: dict[int, dict[str, Any]] = {}
+
+    def register(self, connection: Any, label: str, thread: str) -> None:
+        with self._lock:
+            self._leases[id(connection)] = {
+                "label": label, "thread": thread, "pid": os.getpid(), "since": time.monotonic(),
+            }
+
+    def release(self, connection: Any) -> None:
+        with self._lock:
+            self._leases.pop(id(connection), None)
+
+    def snapshot(self) -> list[str]:
+        now = time.monotonic()
+        with self._lock:
+            items = sorted(self._leases.values(), key=lambda item: item["since"])
+            return [
+                f"{item['label']} thread={item['thread']} pid={item['pid']} held={now - item['since']:.1f}s"
+                for item in items
+            ]
+
+
 class ConnectionBreaker:
     """Short per-process circuit breaker so an outage does not stall every request."""
-
     def __init__(self, max_delay: float = 30.0) -> None:
         self._lock = threading.Lock()
         self._failures = 0
@@ -223,13 +250,17 @@ class PostgresConnection:
     second exception while cleaning up a broken transaction.
     """
 
-    def __init__(self, raw: Any, pool: Any) -> None:
+    def __init__(self, raw: Any, pool: Any, leases: ConnectionLeases | None = None, label: str = "database") -> None:
         self._raw = raw
         self._pool = pool
+        self._leases = leases
+        self._label = label
         self._cursors: list[Any] = []
         self._returned = False
         self._acquired_at = time.monotonic()
         self._thread_name = threading.current_thread().name
+        if self._leases is not None:
+            self._leases.register(self, self._label, self._thread_name)
 
     def is_broken(self) -> bool:
         """True when the connection cannot be reused for another transaction."""
@@ -326,8 +357,11 @@ class PostgresConnection:
             self._discard()
         finally:
             held = time.monotonic() - self._acquired_at
+            if self._leases is not None:
+                self._leases.release(self)
             if held > 2.0:
-                logger.warning("Database connection held for %.1fs by thread %s.", held, self._thread_name)
+                logger.warning("Database connection held for %.1fs by thread %s (%s).",
+                               held, self._thread_name, self._label)
             try:
                 self._pool.putconn(self._raw)
             except Exception:
@@ -376,6 +410,7 @@ def init_pool(app) -> None:
     app.extensions["db_pool"] = pool
     app.extensions["db_dsn"] = dsn
     app.extensions["db_breaker"] = ConnectionBreaker(float(app.config.get("DB_FAIL_FAST_SECONDS", 30)))
+    app.extensions["db_leases"] = ConnectionLeases()
     target = urlparse(dsn)
     logger.info(
         "Database pool configured: host=%s port=%s dbname=%s max_size=%s sslmode=%s.",
@@ -387,7 +422,13 @@ def init_pool(app) -> None:
     atexit.register(pool.close)
 
 
-def connect_db() -> Any:
+def _default_db_label() -> str:
+    if has_request_context():
+        return f"request:{request.endpoint or request.path}"
+    return getattr(g, "_db_label", None) or "background"
+
+
+def connect_db(label: str | None = None) -> Any:
     if not has_app_context():
         raise RuntimeError("Database access requires a Flask application context.")
     if is_postgres():
@@ -401,9 +442,11 @@ def connect_db() -> Any:
         except Exception:
             elapsed = time.monotonic() - started
             stats = pool.get_stats()
+            leases = current_app.extensions.get("db_leases")
             logger.warning(
-                "Database acquire failed after %.2fs (pool size=%s available=%s waiting=%s).",
+                "Database acquire failed after %.2fs (pool size=%s available=%s waiting=%s); checked out: %s",
                 elapsed, stats.get("pool_size"), stats.get("pool_available"), stats.get("requests_waiting"),
+                leases.snapshot() if leases else [],
             )
             if breaker is not None:
                 breaker.failure()
@@ -418,7 +461,8 @@ def connect_db() -> Any:
         try:
             if breaker is not None:
                 breaker.success()
-            return PostgresConnection(raw, pool)
+            leases = current_app.extensions.get("db_leases")
+            return PostgresConnection(raw, pool, leases=leases, label=label or _default_db_label())
         except BaseException:
             # Never lose a raw connection if wrapper creation fails.
             try:
@@ -433,7 +477,7 @@ def connect_db() -> Any:
     return conn
 
 
-def get_db() -> Any:
+def get_db(label: str | None = None) -> Any:
     conn = getattr(g, "db", None)
     if conn is not None and getattr(conn, "is_broken", lambda: False)():
         # Never reuse a connection lost to a Supabase/SSL disconnect.
@@ -444,7 +488,7 @@ def get_db() -> Any:
         g.pop("db", None)
         conn = None
     if conn is None:
-        g.db = connect_db()
+        g.db = connect_db(label)
     return g.db
 
 
