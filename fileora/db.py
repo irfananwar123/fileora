@@ -163,28 +163,103 @@ def to_psycopg_sql(sql: str) -> str:
 
 
 class PostgresConnection:
-    """Thin DB-API-compatible wrapper over a pooled psycopg3 connection."""
+    """Thin DB-API-compatible wrapper over a pooled psycopg3 connection.
+
+    psycopg3 exposes ``executemany`` on cursors, not on connections, and leaves
+    returned cursors open until garbage collection. This wrapper creates/closes
+    cursors explicitly and resets aborted transactions before checkin so pooled
+    connections are always clean for the next request.
+    """
 
     def __init__(self, raw: Any, pool: Any) -> None:
         self._raw = raw
         self._pool = pool
+        self._cursors: list[Any] = []
         self._returned = False
 
+    def _clear_aborted_transaction(self) -> None:
+        from psycopg.pq import TransactionStatus
+
+        if self._raw.info.transaction_status in (TransactionStatus.INERROR, TransactionStatus.UNKNOWN):
+            self._raw.rollback()
+
+    def _close_cursors(self) -> None:
+        for cursor in self._cursors:
+            try:
+                if not cursor.closed:
+                    cursor.close()
+            except Exception:
+                pass
+        self._cursors.clear()
+
     def execute(self, sql: str, params: tuple | list = ()) -> Any:
-        return self._raw.execute(to_psycopg_sql(sql), params)
+        cursor = self._raw.cursor()
+        self._cursors.append(cursor)
+        try:
+            return cursor.execute(to_psycopg_sql(sql), params)
+        except BaseException:
+            try:
+                cursor.close()
+            finally:
+                self._cursors.remove(cursor)
+            try:
+                self._clear_aborted_transaction()
+            except Exception:
+                pass
+            raise
 
     def executemany(self, sql: str, param_seq) -> Any:
-        return self._raw.executemany(to_psycopg_sql(sql), param_seq)
+        # psycopg3.Connection has no executemany(); it is a cursor method.
+        cursor = self._raw.cursor()
+        self._cursors.append(cursor)
+        try:
+            cursor.executemany(to_psycopg_sql(sql), param_seq)
+            return cursor
+        except BaseException:
+            try:
+                cursor.close()
+            finally:
+                self._cursors.remove(cursor)
+            try:
+                self._clear_aborted_transaction()
+            except Exception:
+                pass
+            raise
 
     def commit(self) -> None:
-        self._raw.commit()
+        try:
+            self._clear_aborted_transaction()
+            self._raw.commit()
+        except BaseException:
+            try:
+                self._raw.rollback()
+            except Exception:
+                pass
+            raise
 
     def rollback(self) -> None:
+        self._clear_aborted_transaction()
         self._raw.rollback()
 
     def close(self) -> None:
-        if not self._returned:
-            self._returned = True
+        if self._returned:
+            return
+        self._returned = True
+        try:
+            self._close_cursors()
+            self._clear_aborted_transaction()
+            from psycopg.pq import TransactionStatus
+
+            if self._raw.info.transaction_status != TransactionStatus.IDLE:
+                self._raw.rollback()
+        except Exception:
+            # An unreachable server cannot be rolled back; close the raw
+            # connection so the pool discards it instead of reusing it.
+            try:
+                self._raw.close()
+            except Exception:
+                pass
+        finally:
             self._pool.putconn(self._raw)
 
 
@@ -241,6 +316,12 @@ def close_db(_error=None) -> None:
             conn.commit()
         else:
             conn.rollback()
+    except Exception:
+        current_app.logger.exception("Database transaction cleanup failed")
+        try:
+            conn.rollback()
+        except Exception:
+            pass
     finally:
         conn.close()
 
@@ -261,11 +342,13 @@ def init_db() -> None:
 
 
 def query_one(conn: Any, sql: str, params: tuple = ()) -> Any | None:
-    return conn.execute(sql, params).fetchone()
+    with closing(conn.execute(sql, params)) as cursor:
+        return cursor.fetchone()
 
 
 def query_all(conn: Any, sql: str, params: tuple = ()) -> list[Any]:
-    return conn.execute(sql, params).fetchall()
+    with closing(conn.execute(sql, params)) as cursor:
+        return cursor.fetchall()
 
 
 def log_event(conn: Any, event_type: str, message: str, user_id: str | None = None, ip: str | None = None) -> None:

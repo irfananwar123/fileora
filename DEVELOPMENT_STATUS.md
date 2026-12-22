@@ -17,10 +17,18 @@
 - `fileora/db.py` supports both SQLite (local development) and PostgreSQL via `DATABASE_URL` with a bounded connection pool, `?` → `%s` SQL translation, dict rows, case-insensitive email lookups and compatible schema/transactions.
 - `scripts/migrate_sqlite_to_postgres.py` performs an idempotent schema creation and data copy from an existing SQLite database with row-count and foreign-key verification.
 
+### Psycopg 3 startup crash fix (`executemany`)
+- Root cause: the PostgreSQL wrapper forwarded `executemany()` to `psycopg.Connection`, but Psycopg 3 only implements it on cursors, so `create_app()` crashed while seeding users.
+- `fileora/db.py` now creates an explicit cursor for `execute()` and `executemany()`, converts `?` placeholders to `%s`, returns the cursor, and closes tracked cursors when the connection is released (never closing the pooled connection itself).
+- Failed statements reset an aborted transaction (`INERROR` / `UNKNOWN`) without masking the original error; `commit()` rolls back on failure; `close()` returns the connection to the pool and lets the pool discard connections that can no longer be reset.
+- `close_db()` commits successful requests, rolls back failed ones, logs cleanup failures, and always closes the connection.
+- `_seed()` uses `ON CONFLICT DO NOTHING`, so repeated startups and concurrent Gunicorn workers cannot duplicate settings or seeded users.
+
 ### Verification performed
 - `gunicorn app:app --bind 0.0.0.0:$PORT --check-config` and `gunicorn.util.import_app("app:app")` pass (with local POSIX shims on Windows; Gunicorn itself requires Linux, as on Render).
-- Production-configured app served on `0.0.0.0:$PORT` against a real local PostgreSQL 18.6 instance: `/health`, all pages, `/dashboard`, `/admin`, user/admin APIs, security headers, demo-credential rejection, env-admin login and a verified real conversion download all passed.
-- All 19 conversion tools, invalid-input rejection and `FAILED` job state verified end-to-end against PostgreSQL.
+- Cross-engine test suite passed on **SQLite** and on a real **PostgreSQL 18.6** instance: `create_app()` completes, seeding succeeds, repeated startup does not duplicate records, `executemany()` works with literal `%` and quotes, aborted transactions are cleaned up, registration/login/admin login work, dashboard and admin APIs respond, a real conversion downloads its output, and pool connections are returned idle.
+- `/health` returns 200 when healthy; it returned 503 both with a forced query failure and with the PostgreSQL server actually stopped (broken connection discarded by the pool).
+- All 19 conversion tools, invalid-input rejection and `FAILED` job state verified end-to-end against both SQLite and PostgreSQL.
 - SQLite → PostgreSQL migration script tested twice (initial copy and idempotent rerun) against a real local PostgreSQL instance: users 2, jobs 73, events 236, settings 3, with no orphan jobs.
 
 ## Remaining deployment steps (external)

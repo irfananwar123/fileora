@@ -128,7 +128,8 @@ def _seed(app: Flask) -> None:
                 (uuid.uuid4().hex, "Fileora Admin", "admin@fileora.app", generate_password_hash("admin12345"), "admin", "Team", now),
             ]
             conn.executemany(
-                "INSERT INTO users (id,name,email,password_hash,role,plan,created_at) VALUES (?,?,?,?,?,?,?)",
+                "INSERT INTO users (id,name,email,password_hash,role,plan,created_at) "
+                "VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
                 users,
             )
         elif production:
@@ -138,7 +139,8 @@ def _seed(app: Flask) -> None:
                 existing = query_one(conn, "SELECT id FROM users WHERE LOWER(email)=LOWER(?)", (email,))
                 if existing is None:
                     conn.execute(
-                        "INSERT INTO users (id,name,email,password_hash,role,plan,created_at) VALUES (?,?,?,?,?,?,?)",
+                        "INSERT INTO users (id,name,email,password_hash,role,plan,created_at) "
+                        "VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
                         (uuid.uuid4().hex, "Fileora Admin", email, generate_password_hash(password), "admin", "Team", now),
                     )
                     logger.info("Production administrator account created from environment variables.")
