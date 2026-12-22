@@ -4,6 +4,7 @@ import base64
 import io
 import json
 import os
+import random
 import re
 import shutil
 import threading
@@ -337,6 +338,7 @@ class JobManager:
         self.wake = threading.Event()
         self._claim_lock = threading.Lock()
         self._last_claim_error = 0.0
+        self._claim_backoff = 1.0
         self.worker_count = max(1, int(app.config.get("JOB_WORKERS", 1)))
         self.max_attempts = max(1, int(app.config.get("JOB_MAX_ATTEMPTS", 3)))
         self.job_timeout = max(30, int(app.config.get("JOB_TIMEOUT_SECONDS", 480)))
@@ -364,6 +366,7 @@ class JobManager:
         self.running = False
         self.stop_event.set()
         self.wake.set()
+        self.app.logger.info("Job manager stopping.")
 
     def notify(self) -> None:
         """Wake local workers after a job is committed; the database is the queue."""
@@ -371,18 +374,27 @@ class JobManager:
 
     def _maintenance_loop(self) -> None:
         minutes = 0
+        backoff = 5.0
         while not self.stop_event.wait(60):
             minutes += 1
-            self._recover_interrupted_jobs()
-            if minutes % 60 == 0:
-                self._cleanup_expired()
+            try:
+                self._recover_interrupted_jobs()
+                if minutes % 60 == 0:
+                    self._cleanup_expired()
+                backoff = 5.0
+            except Exception:
+                self.app.logger.exception("Maintenance failed; retrying in %.0f s", backoff)
+                self.stop_event.wait(backoff + random.uniform(0, backoff / 2))
+                backoff = min(120.0, backoff * 2)
+        self.app.logger.info("Maintenance thread stopped.")
 
     def _claim_next_job(self) -> str | None:
         """Atomically claim one queued job; exactly one worker can win a job."""
         with self.app.app_context():
-            conn = get_db()
-            now = utcnow()
+            conn = None
             try:
+                conn = get_db()
+                now = utcnow()
                 if is_postgres():
                     row = conn.execute(
                         "UPDATE jobs SET status='VALIDATING', progress=25, "
@@ -393,35 +405,47 @@ class JobManager:
                         (now, now),
                     ).fetchone()
                     conn.commit()
-                    return row["id"] if row else None
-                # SQLite is single-process (development); a lock covers select+update.
-                with self._claim_lock:
-                    row = query_one(conn, "SELECT id FROM jobs WHERE status='QUEUED' ORDER BY created_at ASC LIMIT 1")
-                    if row is None:
-                        conn.commit()
-                        return None
-                    updated = conn.execute(
-                        "UPDATE jobs SET status='VALIDATING', progress=25, "
-                        "message='Validating conversion options…', heartbeat_at=?, "
-                        "started_at=COALESCE(started_at, ?), attempts=attempts+1 "
-                        "WHERE id=? AND status='QUEUED'",
-                        (now, now, row["id"]),
-                    )
-                    conn.commit()
-                    return row["id"] if updated.rowcount else None
+                    result = row["id"] if row else None
+                else:
+                    # SQLite is single-process (development); a lock covers select+update.
+                    with self._claim_lock:
+                        row = query_one(conn, "SELECT id FROM jobs WHERE status='QUEUED' ORDER BY created_at ASC LIMIT 1")
+                        if row is None:
+                            conn.commit()
+                            result = None
+                        else:
+                            updated = conn.execute(
+                                "UPDATE jobs SET status='VALIDATING', progress=25, "
+                                "message='Validating conversion options…', heartbeat_at=?, "
+                                "started_at=COALESCE(started_at, ?), attempts=attempts+1 "
+                                "WHERE id=? AND status='QUEUED'",
+                                (now, now, row["id"]),
+                            )
+                            conn.commit()
+                            result = row["id"] if updated.rowcount else None
+                if self._claim_backoff > 1.0:
+                    self.app.logger.info("Database connection restored.")
+                self._claim_backoff = 1.0
+                return result
             except Exception:
-                conn.rollback()
+                if conn is not None:
+                    try:
+                        conn.rollback()
+                    except Exception:
+                        pass
+                self._claim_backoff = min(30.0, max(1.0, self._claim_backoff * 2))
                 if time.monotonic() - self._last_claim_error > 60:
                     self._last_claim_error = time.monotonic()
-                    self.app.logger.exception("Could not claim a queued job")
+                    self.app.logger.exception("Could not claim a queued job; retrying with backoff")
                 return None
 
     def _recover_interrupted_jobs(self) -> None:
         """Requeue jobs whose worker died, instead of leaving them active forever."""
         with self.app.app_context():
-            conn = get_db()
-            cutoff = (datetime.now(timezone.utc) - timedelta(minutes=self.stale_minutes)).isoformat()
+            conn = None
             try:
+                conn = get_db()
+                cutoff = (datetime.now(timezone.utc) - timedelta(minutes=self.stale_minutes)).isoformat()
                 exhausted = conn.execute(
                     "UPDATE jobs SET status='FAILED', error=?, message='Job interrupted.', completed_at=?, heartbeat_at=? "
                     "WHERE status IN ('VALIDATING','PROCESSING','FINALIZING') "
@@ -441,13 +465,18 @@ class JobManager:
                 if exhausted.rowcount:
                     self.app.logger.warning("Marked %s interrupted job(s) as failed after retries.", exhausted.rowcount)
             except Exception:
-                conn.rollback()
+                if conn is not None:
+                    try:
+                        conn.rollback()
+                    except Exception:
+                        pass
                 self.app.logger.exception("Could not recover interrupted jobs")
 
     def _cleanup_expired(self) -> None:
         with self.app.app_context():
-            conn = get_db()
+            conn = None
             try:
+                conn = get_db()
                 hours = int(setting(conn, "retention_hours", "24"))
                 cutoff = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
                 rows = query_all(conn, "SELECT id,output_path FROM jobs WHERE completed_at IS NOT NULL AND completed_at < ?", (cutoff,))
@@ -460,14 +489,19 @@ class JobManager:
                 )
                 conn.commit()
             except Exception:
-                conn.rollback()
+                if conn is not None:
+                    try:
+                        conn.rollback()
+                    except Exception:
+                        pass
                 self.app.logger.exception("Could not clean up expired jobs")
 
     def _worker(self) -> None:
         while not self.stop_event.is_set():
             job_id = self._claim_next_job()
             if not job_id:
-                self.wake.wait(self.poll_seconds)
+                delay = max(self.poll_seconds, self._claim_backoff) + random.uniform(0, 0.25)
+                self.wake.wait(delay)
                 self.wake.clear()
                 continue
             self.wake.clear()
@@ -475,6 +509,7 @@ class JobManager:
                 self._process(job_id)
             except Exception as exc:  # Keep the worker alive and record the failure.
                 self._handle_unexpected(job_id, exc)
+        self.app.logger.info("Job worker stopped.")
 
     def _handle_unexpected(self, job_id: str, exc: Exception) -> None:
         self.app.logger.exception("Worker crashed while processing job %s", job_id)
@@ -498,7 +533,10 @@ class JobManager:
                     )
                 conn.commit()
             except Exception:
-                conn.rollback()
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
                 self.app.logger.exception("Could not record the worker failure for job %s", job_id)
 
     def _process(self, job_id: str) -> None:

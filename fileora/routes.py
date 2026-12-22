@@ -5,7 +5,7 @@ from urllib.parse import urlparse
 from flask import Blueprint, abort, current_app, flash, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from .db import get_db, log_event, query_one, utcnow
+from .db import get_db, is_postgres, log_event, query_one, utcnow
 from .demo import is_legacy_demo_account
 from .security import admin_required, current_user, login_required, login_user, logout_user, new_id
 from .tools import CATEGORIES, POPULAR_TOOLS, TOOL_MAP, TOOLS
@@ -137,14 +137,19 @@ def admin():
 
 @routes_bp.get("/health")
 def health():
+    conn = None
     try:
-        query_one(get_db(), "SELECT 1 AS ok")
+        conn = get_db()
+        if is_postgres():
+            conn.execute("SET LOCAL statement_timeout = 5000")
+        query_one(conn, "SELECT 1 AS ok")
     except Exception:
         current_app.logger.exception("Health check database query failed")
-        try:
-            get_db().rollback()
-        except Exception:
-            pass
+        if conn is not None:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
         return jsonify({"ok": False, "service": "fileora", "database": "unavailable"}), 503
     return jsonify({"ok": True, "service": "fileora", "database": "ok"})
 

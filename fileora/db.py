@@ -7,13 +7,16 @@ query helpers, transactions and callers work identically on both engines.
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
-from flask import g, current_app
+from flask import g, current_app, has_app_context
+
+logger = logging.getLogger(__name__)
 
 
 def utcnow() -> str:
@@ -169,10 +172,9 @@ def to_psycopg_sql(sql: str) -> str:
 class PostgresConnection:
     """Thin DB-API-compatible wrapper over a pooled psycopg3 connection.
 
-    psycopg3 exposes ``executemany`` on cursors, not on connections, and leaves
-    returned cursors open until garbage collection. This wrapper creates/closes
-    cursors explicitly and resets aborted transactions before checkin so pooled
-    connections are always clean for the next request.
+    psycopg3 exposes ``executemany`` on cursors, not on connections. This wrapper
+    manages cursors explicitly, detects lost connections, and never raises a
+    second exception while cleaning up a broken transaction.
     """
 
     def __init__(self, raw: Any, pool: Any) -> None:
@@ -181,11 +183,34 @@ class PostgresConnection:
         self._cursors: list[Any] = []
         self._returned = False
 
-    def _clear_aborted_transaction(self) -> None:
-        from psycopg.pq import TransactionStatus
+    def is_broken(self) -> bool:
+        """True when the connection cannot be reused for another transaction."""
+        try:
+            from psycopg.pq import TransactionStatus
 
-        if self._raw.info.transaction_status in (TransactionStatus.INERROR, TransactionStatus.UNKNOWN):
+            return bool(self._raw.closed or self._raw.broken
+                        or self._raw.info.transaction_status == TransactionStatus.UNKNOWN)
+        except Exception:
+            return True
+
+    def _discard(self) -> None:
+        try:
+            self._raw.close()
+        except Exception:
+            pass
+
+    def _safe_rollback(self) -> bool:
+        """Best-effort rollback that never raises; discards unusable connections."""
+        if self.is_broken():
+            self._discard()
+            return False
+        try:
             self._raw.rollback()
+            return True
+        except Exception:
+            logger.exception("Rollback failed; discarding the database connection")
+            self._discard()
+            return False
 
     def _close_cursors(self) -> None:
         for cursor in self._cursors:
@@ -196,54 +221,39 @@ class PostgresConnection:
                 pass
         self._cursors.clear()
 
-    def execute(self, sql: str, params: tuple | list = ()) -> Any:
+    def _run(self, operation: str, sql: str, params) -> Any:
         cursor = self._raw.cursor()
         self._cursors.append(cursor)
         try:
-            return cursor.execute(to_psycopg_sql(sql), params)
-        except BaseException:
-            try:
-                cursor.close()
-            finally:
-                self._cursors.remove(cursor)
-            try:
-                self._clear_aborted_transaction()
-            except Exception:
-                pass
-            raise
-
-    def executemany(self, sql: str, param_seq) -> Any:
-        # psycopg3.Connection has no executemany(); it is a cursor method.
-        cursor = self._raw.cursor()
-        self._cursors.append(cursor)
-        try:
-            cursor.executemany(to_psycopg_sql(sql), param_seq)
+            if operation == "many":
+                cursor.executemany(to_psycopg_sql(sql), params)
+            else:
+                cursor.execute(to_psycopg_sql(sql), params)
             return cursor
         except BaseException:
             try:
                 cursor.close()
             finally:
                 self._cursors.remove(cursor)
-            try:
-                self._clear_aborted_transaction()
-            except Exception:
-                pass
+            self._safe_rollback()
             raise
+
+    def execute(self, sql: str, params: tuple | list = ()) -> Any:
+        return self._run("one", sql, params)
+
+    def executemany(self, sql: str, param_seq) -> Any:
+        # psycopg3.Connection has no executemany(); it is a cursor method.
+        return self._run("many", sql, param_seq)
 
     def commit(self) -> None:
         try:
-            self._clear_aborted_transaction()
             self._raw.commit()
         except BaseException:
-            try:
-                self._raw.rollback()
-            except Exception:
-                pass
+            self._safe_rollback()
             raise
 
     def rollback(self) -> None:
-        self._clear_aborted_transaction()
-        self._raw.rollback()
+        self._safe_rollback()
 
     def close(self) -> None:
         if self._returned:
@@ -251,20 +261,19 @@ class PostgresConnection:
         self._returned = True
         try:
             self._close_cursors()
-            self._clear_aborted_transaction()
-            from psycopg.pq import TransactionStatus
+            if not self.is_broken():
+                from psycopg.pq import TransactionStatus
 
-            if self._raw.info.transaction_status != TransactionStatus.IDLE:
-                self._raw.rollback()
+                if self._raw.info.transaction_status != TransactionStatus.IDLE:
+                    self._raw.rollback()
         except Exception:
-            # An unreachable server cannot be rolled back; close the raw
-            # connection so the pool discards it instead of reusing it.
-            try:
-                self._raw.close()
-            except Exception:
-                pass
+            logger.exception("Discarding database connection after failed cleanup")
+            self._discard()
         finally:
-            self._pool.putconn(self._raw)
+            try:
+                self._pool.putconn(self._raw)
+            except Exception:
+                logger.exception("Could not return the database connection to the pool")
 
 
 def is_postgres(app=None) -> bool:
@@ -280,11 +289,29 @@ def init_pool(app) -> None:
         from psycopg_pool import ConnectionPool
     except ImportError as exc:
         raise RuntimeError("PostgreSQL requires psycopg[binary] and psycopg-pool in requirements.txt") from exc
+    statement_timeout = int(app.config.get("DB_STATEMENT_TIMEOUT_MS", 60000))
+    idle_tx_timeout = int(app.config.get("DB_IDLE_TX_TIMEOUT_MS", 60000))
     pool = ConnectionPool(
         conninfo=dsn,
+        name="fileora",
         min_size=app.config.get("DB_POOL_MIN", 1),
         max_size=app.config.get("DB_POOL_MAX", 5),
-        kwargs={"row_factory": rows.dict_row, "connect_timeout": 10},
+        timeout=app.config.get("DB_POOL_TIMEOUT", 10),
+        max_idle=app.config.get("DB_MAX_IDLE", 300),
+        max_lifetime=app.config.get("DB_MAX_LIFETIME", 1800),
+        reconnect_timeout=app.config.get("DB_RECONNECT_TIMEOUT", 30),
+        check=ConnectionPool.check_connection,
+        kwargs={
+            "row_factory": rows.dict_row,
+            "connect_timeout": 10,
+            "application_name": "fileora",
+            # Detect half-open SSL sockets instead of discovering them mid-query.
+            "keepalives": 1,
+            "keepalives_idle": 30,
+            "keepalives_interval": 10,
+            "keepalives_count": 5,
+            "options": f"-c statement_timeout={statement_timeout} -c idle_in_transaction_session_timeout={idle_tx_timeout}",
+        },
         open=True,
     )
     app.extensions["db_pool"] = pool
@@ -295,10 +322,12 @@ def init_pool(app) -> None:
 
 
 def connect_db() -> Any:
+    if not has_app_context():
+        raise RuntimeError("Database access requires a Flask application context.")
     if is_postgres():
         pool = current_app.extensions["db_pool"]
         return PostgresConnection(pool.getconn(), pool)
-    conn = sqlite3.connect(current_app.config["DATABASE"] if current_app else "instance/fileora.db", timeout=30)
+    conn = sqlite3.connect(current_app.config["DATABASE"], timeout=30)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
@@ -306,7 +335,16 @@ def connect_db() -> Any:
 
 
 def get_db() -> Any:
-    if "db" not in g:
+    conn = getattr(g, "db", None)
+    if conn is not None and getattr(conn, "is_broken", lambda: False)():
+        # Never reuse a connection lost to a Supabase/SSL disconnect.
+        try:
+            conn.close()
+        except Exception:
+            pass
+        g.pop("db", None)
+        conn = None
+    if conn is None:
         g.db = connect_db()
     return g.db
 

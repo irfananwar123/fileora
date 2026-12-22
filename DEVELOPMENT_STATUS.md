@@ -51,6 +51,14 @@
 - Bounded capacity: `MAX_PENDING_JOBS` (default 25) returns HTTP 503 with `Retry-After` when the service is saturated; `FILEORA_JOB_WORKERS` (default 1 per process) limits concurrent conversions.
 - Structured lifecycle logs (accepted, started, completed, failed, retried, cancelled, recovered) are written without file names, credentials or paths.
 
+### PostgreSQL/Supabase connection reliability
+- Root cause: the pool handed out idle connections that Supabase had already closed (SSL EOF), and the connection wrapper's rollback path could raise a second `OperationalError` while cleaning up the first one. That escaped `_recover_interrupted_jobs`, killing the maintenance thread, and escaped the claim loop, killing worker threads.
+- `PostgresConnection` now detects closed/broken/`UNKNOWN` connections, attempts rollback only on usable connections, discards broken ones, never raises from rollback cleanup, and always returns the raw connection to the pool (which discards unusable ones).
+- `get_db()` replaces a broken request connection with a fresh pooled one. `connect_db()` now requires a Flask app context, so it cannot silently fall back to SQLite in production.
+- Pool configuration: checkout health check, `max_idle=300 s`, `max_lifetime=1800 s`, acquire timeout 10 s, `reconnect_timeout=30 s`, TCP keepalives, `statement_timeout=60 s` and `idle_in_transaction_session_timeout=60 s`. Per Gunicorn worker: `DB_POOL_MAX` connections (Render sets 3), so 2 workers use at most 6 Supabase connections.
+- Maintenance and worker loops catch disconnects at the operation boundary, use exponential backoff with jitter, retry on fresh connections, and keep running. Permanent errors are still logged and not retried forever. Maintenance is a single thread per process, so runs do not overlap within a process.
+- `/health` runs `SELECT 1` with a 5 s statement timeout, returns 200 on success and safe 503 JSON on failure, and never crashes the app or workers.
+
 ### Verification performed
 - `gunicorn app:app --bind 0.0.0.0:$PORT --check-config` and `gunicorn.util.import_app("app:app")` pass (with local POSIX shims on Windows; Gunicorn itself requires Linux, as on Render).
 - `/health` is registered at the root URL (`/health`, GET) in development and production. The live Render URL currently returns HTTP 200 `{"database":"ok","ok":true,"service":"fileora"}`.
@@ -60,6 +68,9 @@
 - `tests/test_regressions.py` (14 tests) passes on **SQLite** and on **PostgreSQL 18.6**, including the queued-job regression (a job inserted directly as `QUEUED` with no in-memory queue entry completes), interrupted-job recovery, bounded retries, queued cancellation, monotonic progress (100 only when completed), concurrent jobs, real JPEG/CMYK/PNG-alpha/palette/WebP/BMP resize, aspect-ratio modes, corrupt and oversized rejection, PPTX text/PDF, health and cross-user download denial.
 - All 21 tools verified with real files over HTTP on SQLite and PostgreSQL after the queue rewrite (PPTX via the regression suite), with real downloads, invalid-input rejection and `FAILED` job states.
 - Local timing on real files: queue pickup 92–143 ms; 1600×1200 JPEG resize 0.24 s; 5-page PDF→PNG at 150 DPI 0.56 s; 5-slide PPTX→PDF 0.22 s. These are local measurements, not Render benchmarks.
+- PostgreSQL resilience suite (`tests/test_postgres_resilience.py`, 7 tests) passes on real PostgreSQL 18.6: normal connection, connection killed during a query, rollback after loss without a second exception, broken connection discarded, fresh connection works, maintenance survives a disconnect, worker survives and completes a job exactly once, health 200 after reconnect, health 503 when unavailable, and existing data unchanged.
+- Real outage test with the final code: `/health` 200 → PostgreSQL stopped → 503 `{"database":"unavailable"}` → PostgreSQL restarted → 200 `{"database":"ok"}`.
+- Full discovery: 21 tests pass on PostgreSQL; 21 tests pass on SQLite with the 7 PostgreSQL-only resilience tests skipped.
 - Resize reproduction matrix (13 real cases) passes: RGB/CMYK JPEG, RGBA/LA palette/gray PNG, WebP, BMP, EXIF-rotated JPEG, truncated JPEG, corrupt PNG, empty file, fake WebP, renamed PNG, 50 MP and 400 MP images.
 - Lifecycle suite passes on SQLite and PostgreSQL: stale job recovery, exact vs preserved aspect ratio, failure progress, cancellation paths and ownership checks.
 - All 21 tools verified with real files: 19 through the HTTP API on both engines, PPTX tools through the regression suite.
