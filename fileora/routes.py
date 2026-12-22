@@ -65,7 +65,7 @@ def login():
         email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
         conn = get_db()
-        row = query_one(conn, "SELECT * FROM users WHERE email=?", (email,))
+        row = query_one(conn, "SELECT * FROM users WHERE LOWER(email)=LOWER(?)", (email,))
         if row is None or not check_password_hash(row["password_hash"], password):
             error = "Incorrect email or password."
             log_event(conn, "login_failed", f"Failed sign-in for {email or 'unknown'}", None, request.remote_addr)
@@ -94,7 +94,7 @@ def register():
             error = "Your password must be at least 8 characters."
         else:
             conn = get_db()
-            if query_one(conn, "SELECT id FROM users WHERE email=?", (email,)):
+            if query_one(conn, "SELECT id FROM users WHERE LOWER(email)=LOWER(?)", (email,)):
                 error = "An account with that email already exists."
             else:
                 user_id = new_id()
@@ -130,7 +130,16 @@ def admin():
 
 @routes_bp.get("/health")
 def health():
-    return jsonify({"ok": True, "service": "fileora"})
+    try:
+        query_one(get_db(), "SELECT 1 AS ok")
+    except Exception:
+        current_app.logger.exception("Health check database query failed")
+        try:
+            get_db().rollback()
+        except Exception:
+            pass
+        return jsonify({"ok": False, "service": "fileora", "database": "unavailable"}), 503
+    return jsonify({"ok": True, "service": "fileora", "database": "ok"})
 
 
 @routes_bp.app_errorhandler(404)

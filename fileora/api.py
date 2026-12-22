@@ -27,6 +27,11 @@ def _bool(value) -> bool:
     return value in (1, True, "1", "true", "True")
 
 
+def _int(value) -> int:
+    """PostgreSQL SUM(BIGINT) returns Decimal; keep JSON numeric on both engines."""
+    return int(value or 0)
+
+
 @api_bp.get("/tools")
 def tools():
     payload = {"tools": public_tools(), "categories": CATEGORIES}
@@ -57,7 +62,7 @@ def my_stats():
     return jsonify({
         "total": row["total"], "completed": row["completed"] or 0,
         "failed": row["failed"] or 0, "active": row["active"] or 0,
-        "inputBytes": row["input_bytes"] or 0, "outputBytes": row["output_bytes"] or 0,
+        "inputBytes": _int(row["input_bytes"]), "outputBytes": _int(row["output_bytes"]),
         "plan": user["plan"],
     })
 
@@ -103,7 +108,7 @@ def update_profile():
     if "@" not in email or "." not in email:
         return jsonify({"error": "Enter a valid email address."}), 400
     conn = get_db()
-    exists = query_one(conn, "SELECT id FROM users WHERE email=? AND id<>?", (email, user["id"]))
+    exists = query_one(conn, "SELECT id FROM users WHERE LOWER(email)=LOWER(?) AND id<>?", (email, user["id"]))
     if exists:
         return jsonify({"error": "That email address is already in use."}), 409
     conn.execute("UPDATE users SET name=?, email=? WHERE id=?", (name, email, user["id"]))
@@ -157,7 +162,7 @@ def admin_summary():
     return jsonify({
         "users": row["users"], "jobs": row["jobs"], "completed": row["completed"],
         "failed": row["failed"], "active": row["active"],
-        "outputBytes": row["output_bytes"] or 0, "storageBytes": storage,
+        "outputBytes": _int(row["output_bytes"]), "storageBytes": storage,
         "events24h": row["events_24h"],
         "byStatus": [dict(item) for item in by_status],
         "byTool": [dict(item) for item in by_tool],
@@ -189,7 +194,7 @@ def admin_users():
         tuple(params) + (per_page, (page - 1) * per_page),
     )
     return jsonify({
-        "users": [dict(row) for row in rows], "total": total,
+        "users": [{**dict(row), "bytes": _int(row["bytes"])} for row in rows], "total": total,
         "page": page, "perPage": per_page,
     })
 

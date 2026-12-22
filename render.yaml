@@ -1,0 +1,30 @@
+databases: []
+services:
+  - type: web
+    name: fileora
+    runtime: python
+    plan: free
+    buildCommand: python -m pip install -r requirements.txt
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT
+    healthCheckPath: /health
+    envVars:
+      - key: FILEORA_ENV
+        value: production
+      - key: FILEORA_SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false # Supabase PostgreSQL connection string (pooler recommended)
+      - key: FILEORA_ADMIN_EMAIL
+        sync: false
+      - key: FILEORA_ADMIN_PASSWORD
+        sync: false
+      - key: FILEORA_UPLOAD_ROOT
+        value: /tmp/fileora-files
+      - key: FILEORA_DB_POOL_MIN
+        value: 1
+      - key: FILEORA_DB_POOL_MAX
+        value: 3
+      - key: WEB_CONCURRENCY
+        value: 2
+      - key: THREADS
+        value: 4
