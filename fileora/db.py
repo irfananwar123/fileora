@@ -228,6 +228,8 @@ class PostgresConnection:
         self._pool = pool
         self._cursors: list[Any] = []
         self._returned = False
+        self._acquired_at = time.monotonic()
+        self._thread_name = threading.current_thread().name
 
     def is_broken(self) -> bool:
         """True when the connection cannot be reused for another transaction."""
@@ -316,6 +318,9 @@ class PostgresConnection:
             logger.exception("Discarding database connection after failed cleanup")
             self._discard()
         finally:
+            held = time.monotonic() - self._acquired_at
+            if held > 2.0:
+                logger.warning("Database connection held for %.1fs by thread %s.", held, self._thread_name)
             try:
                 self._pool.putconn(self._raw)
             except Exception:
