@@ -444,9 +444,8 @@ def connect_db(label: str | None = None) -> Any:
             stats = pool.get_stats()
             leases = current_app.extensions.get("db_leases")
             logger.warning(
-                "Database acquire failed after %.2fs (pool size=%s available=%s waiting=%s); checked out: %s",
-                elapsed, stats.get("pool_size"), stats.get("pool_available"), stats.get("requests_waiting"),
-                leases.snapshot() if leases else [],
+                "Database acquire failed after %.2fs; pool=%s; checked out: %s",
+                elapsed, stats, leases.snapshot() if leases else [],
             )
             if breaker is not None:
                 breaker.failure()
@@ -454,10 +453,7 @@ def connect_db(label: str | None = None) -> Any:
         elapsed = time.monotonic() - started
         if elapsed > 1.0:
             stats = pool.get_stats()
-            logger.warning(
-                "Slow database acquire %.2fs (pool size=%s available=%s waiting=%s).",
-                elapsed, stats.get("pool_size"), stats.get("pool_available"), stats.get("requests_waiting"),
-            )
+            logger.warning("Slow database acquire %.2fs; pool=%s.", elapsed, stats)
         try:
             if breaker is not None:
                 breaker.success()
