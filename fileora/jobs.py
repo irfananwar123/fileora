@@ -371,6 +371,12 @@ class JobManager:
         maintenance = threading.Thread(target=self._maintenance_loop, name="fileora-maintenance", daemon=True)
         maintenance.start()
         self.threads.append(maintenance)
+        if is_postgres():
+            stats = self.app.extensions["db_pool"].get_stats()
+            self.app.logger.info(
+                "Database pool ready: size=%s available=%s max=%s.",
+                stats.get("pool_size"), stats.get("pool_available"), stats.get("pool_max"),
+            )
         self.app.logger.info("Job manager started with %s worker(s).", self.worker_count)
 
     def stop(self) -> None:
@@ -390,6 +396,13 @@ class JobManager:
         backoff = 5.0
         while not self.stop_event.wait(60):
             minutes += 1
+            if is_postgres():
+                stats = self.app.extensions["db_pool"].get_stats()
+                if stats.get("pool_available", 0) == 0 or stats.get("requests_waiting", 0):
+                    self.app.logger.warning(
+                        "Database pool pressure: size=%s available=%s waiting=%s.",
+                        stats.get("pool_size"), stats.get("pool_available"), stats.get("requests_waiting"),
+                    )
             try:
                 self._recover_interrupted_jobs()
                 if minutes % 60 == 0:
@@ -449,7 +462,16 @@ class JobManager:
                 self._claim_backoff = min(30.0, max(1.0, self._claim_backoff * 2))
                 if time.monotonic() - self._last_claim_error > 60:
                     self._last_claim_error = time.monotonic()
-                    self.app.logger.exception("Could not claim a queued job; retrying with backoff")
+                    stats = {}
+                    if is_postgres():
+                        try:
+                            stats = self.app.extensions["db_pool"].get_stats()
+                        except Exception:
+                            stats = {}
+                    self.app.logger.exception(
+                        "Could not claim a queued job; retrying with backoff (pool size=%s available=%s waiting=%s)",
+                        stats.get("pool_size"), stats.get("pool_available"), stats.get("requests_waiting"),
+                    )
                 return None
 
     def _recover_interrupted_jobs(self) -> None:
