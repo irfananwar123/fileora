@@ -383,16 +383,29 @@ def init_pool(app) -> None:
         raise RuntimeError("PostgreSQL requires psycopg[binary] and psycopg-pool in requirements.txt") from exc
     statement_timeout = int(app.config.get("DB_STATEMENT_TIMEOUT_MS", 60000))
     idle_tx_timeout = int(app.config.get("DB_IDLE_TX_TIMEOUT_MS", 60000))
+
+    def configure(conn) -> None:
+        """Apply timeouts as session settings; poolers reject them as startup options."""
+        try:
+            with conn.cursor() as cursor:
+                # SET does not accept bind parameters; both values are validated ints.
+                cursor.execute(f"SET statement_timeout = {int(statement_timeout)}")
+                cursor.execute(f"SET idle_in_transaction_session_timeout = {int(idle_tx_timeout)}")
+            conn.commit()
+        except Exception:
+            logger.warning("Could not apply session timeouts on this database connection")
+
     pool = ConnectionPool(
         conninfo=dsn,
         name="fileora",
         min_size=app.config.get("DB_POOL_MIN", 1),
         max_size=app.config.get("DB_POOL_MAX", 5),
-        timeout=app.config.get("DB_POOL_TIMEOUT", 10),
+        timeout=app.config.get("DB_POOL_TIMEOUT", 3),
         max_idle=app.config.get("DB_MAX_IDLE", 300),
         max_lifetime=app.config.get("DB_MAX_LIFETIME", 1800),
         reconnect_timeout=app.config.get("DB_RECONNECT_TIMEOUT", 30),
         check=ConnectionPool.check_connection,
+        configure=configure,
         kwargs={
             "row_factory": rows.dict_row,
             "connect_timeout": 10,
@@ -403,7 +416,6 @@ def init_pool(app) -> None:
             "keepalives_interval": 5,
             "keepalives_count": 3,
             "tcp_user_timeout": 30000,
-            "options": f"-c statement_timeout={statement_timeout} -c idle_in_transaction_session_timeout={idle_tx_timeout}",
         },
         open=True,
     )
