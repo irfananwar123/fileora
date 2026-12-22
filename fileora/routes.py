@@ -160,7 +160,8 @@ def health():
         try:
             if is_postgres():
                 conn.execute("SET LOCAL statement_timeout = 5000")
-            query_one(conn, "SELECT 1 AS ok")
+            # Also proves the application schema exists, not just that the server answers.
+            query_one(conn, "SELECT COUNT(*) AS n FROM settings")
             return jsonify({"ok": True, "service": "fileora", "database": "ok"})
         except Exception:
             try:

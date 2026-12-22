@@ -130,15 +130,28 @@ def create_app(config_object=None) -> Flask:
     else:
         app.config.setdefault("DATABASE", str(root / "instance" / "fileora.db"))
 
+    app.extensions["db_initialized"] = False
     with app.app_context():
-        init_db()
-        _seed(app)
+        initialize_database(app)
 
     manager = JobManager(app)
     app.extensions["job_manager"] = manager
     manager.start()
     atexit.register(manager.stop)
     return app
+
+
+def initialize_database(app: Flask) -> bool:
+    """Create the schema and seed accounts, degrading gracefully if the DB is down."""
+    try:
+        init_db()
+        _seed(app)
+    except Exception:
+        app.logger.exception("Database initialization failed; serving in degraded mode and retrying")
+        app.extensions["db_initialized"] = False
+        return False
+    app.extensions["db_initialized"] = True
+    return True
 
 
 def _seed(app: Flask) -> None:

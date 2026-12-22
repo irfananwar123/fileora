@@ -81,6 +81,12 @@
 - Fast-fail during outages: a per-process `ConnectionBreaker` makes requests fail immediately for 1 s (doubling to a 30 s cap) after a pool acquire fails, instead of every request waiting the full pool timeout. It resets after a successful connection.
 - `/health` now performs at most one pool wait, then up to two quick query attempts on fresh connections; it returns 503 with safe JSON instead of hanging.
 
+### Degraded startup when the database is unreachable
+- Root cause of the failed deploy: Supabase rejected repeated authentication attempts with `(ECIRCUITBREAKER) too many authentication failures, new connections are temporarily blocked`. This is caused by an incorrect password/username in `DATABASE_URL` (including a literal placeholder or an unencoded special character), not by application code.
+- Previously, a database outage at boot made `init_db()` raise and Gunicorn exited, taking the whole site down.
+- `create_app()` now calls `initialize_database()`: on failure it logs safely and starts in degraded mode. Public pages render, `/health` returns 503, login/register show the temporary service message, and the maintenance loop retries initialization every 60 seconds until the database returns.
+- `/health` now verifies the application schema (`settings` table), not only that the server answers `SELECT 1`.
+
 ### Verification performed
 - `gunicorn app:app --bind 0.0.0.0:$PORT --check-config` and `gunicorn.util.import_app("app:app")` pass (with local POSIX shims on Windows; Gunicorn itself requires Linux, as on Render).
 - `/health` is registered at the root URL (`/health`, GET) in development and production. The live Render URL currently returns HTTP 200 `{"database":"ok","ok":true,"service":"fileora"}`.

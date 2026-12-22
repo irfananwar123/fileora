@@ -396,6 +396,14 @@ class JobManager:
         backoff = 5.0
         while not self.stop_event.wait(60):
             minutes += 1
+            if not self.app.extensions.get("db_initialized", True):
+                with self.app.app_context():
+                    from . import initialize_database
+
+                    if initialize_database(self.app):
+                        self.app.logger.info("Database initialization recovered.")
+                if not self.app.extensions.get("db_initialized", True):
+                    continue
             if is_postgres():
                 stats = self.app.extensions["db_pool"].get_stats()
                 if stats.get("pool_available", 0) == 0 or stats.get("requests_waiting", 0):

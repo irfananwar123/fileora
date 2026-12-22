@@ -356,6 +356,36 @@ class FileoraRegressionTests(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertIn(b"temporarily unavailable", response.data)
 
+    def test_degraded_boot_recovers_when_database_returns(self):
+        from fileora import initialize_database
+
+        base = Path(self.tmp.name) / f"degraded-{uuid.uuid4().hex[:6]}"
+        base.mkdir()
+
+        class DegradedConfig(DevelopmentConfig):
+            TESTING = True
+            SECRET_KEY = "test-secret"
+            FILEORA_ENV = "development"
+            DATABASE = str(base / "test.db")
+            FILEORA_UPLOAD_ROOT = str(base / "files")
+            DATABASE_URL = ""
+            PROXY_COUNT = 0
+            JOB_WORKERS = 1
+            JOB_POLL_SECONDS = 0.2
+
+        with patch("fileora.init_db", side_effect=RuntimeError("database down")):
+            degraded = create_app(DegradedConfig)
+        try:
+            self.assertFalse(degraded.extensions["db_initialized"])
+            client = degraded.test_client()
+            self.assertEqual(client.get("/health").status_code, 503)
+            self.assertEqual(client.get("/").status_code, 200)
+            with degraded.app_context():
+                self.assertTrue(initialize_database(degraded))
+            self.assertEqual(client.get("/health").status_code, 200)
+        finally:
+            degraded.extensions["job_manager"].stop()
+
     def test_error_page_renders_without_database(self):
         previous = self.app.config.get("PROPAGATE_EXCEPTIONS")
         self.app.config["PROPAGATE_EXCEPTIONS"] = False
