@@ -39,6 +39,7 @@ ALLOWED_SIGNATURES = {
     ".zip": [b"PK"],
     ".docx": [b"PK"],
     ".xlsx": [b"PK"],
+    ".pptx": [b"PK"],
     ".txt": [],
     ".md": [],
     ".csv": [],
@@ -91,8 +92,8 @@ def _validate_file(path: str, filename: str, tool: dict) -> str | None:
                 document.close()
         except Exception:
             return f"{filename}: this PDF could not be read. It may be corrupted."
-    elif ext in {".docx", ".xlsx"}:
-        required = "word/document.xml" if ext == ".docx" else "xl/workbook.xml"
+    elif ext in {".docx", ".xlsx", ".pptx"}:
+        required = {".docx": "word/document.xml", ".xlsx": "xl/workbook.xml", ".pptx": "ppt/presentation.xml"}[ext]
         try:
             with zipfile.ZipFile(path) as archive:
                 if required not in archive.namelist():

@@ -127,6 +127,18 @@ TOOLS = [
         "icon": "doc", "popular": True, "options": [],
     },
     {
+        "id": "pptx-to-text", "name": "PPTX to Text", "category": "office",
+        "description": "Extract all text and tables from a PowerPoint, slide by slide.",
+        "accept": [".pptx"], "multiple": False, "output": ".txt", "operation": "pptx_to_text",
+        "icon": "doc", "popular": False, "options": [],
+    },
+    {
+        "id": "pptx-to-pdf", "name": "PPTX to PDF", "category": "office",
+        "description": "Create a readable PDF from slide text (layout and images are not preserved).",
+        "accept": [".pptx"], "multiple": False, "output": ".pdf", "operation": "pptx_to_pdf",
+        "icon": "doc", "popular": False, "options": [],
+    },
+    {
         "id": "txt-to-docx", "name": "Text to DOCX", "category": "office",
         "description": "Turn plain text into an editable Word document.",
         "accept": [".txt", ".md"], "multiple": False, "output": ".docx", "operation": "txt_to_docx",

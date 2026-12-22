@@ -98,7 +98,7 @@ def create_app(config_object=None) -> Flask:
     if is_postgres(app):
         init_pool(app)
     else:
-        app.config["DATABASE"] = str(root / "instance" / "fileora.db")
+        app.config.setdefault("DATABASE", str(root / "instance" / "fileora.db"))
 
     with app.app_context():
         init_db()

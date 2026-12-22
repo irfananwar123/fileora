@@ -1,0 +1,229 @@
+"""Fileora regression tests: real files, real conversions, real job states.
+
+Run on SQLite (default):
+    python -m unittest discover -s tests -p "test_*.py"
+
+Run on PostgreSQL:
+    $env:FILEORA_TEST_DATABASE_URL="postgresql://user:pass@host/db"
+    $env:FILEORA_DB_SSLMODE="require"
+    python -m unittest discover -s tests -p "test_*.py"
+
+The PostgreSQL database is used as-is; run against a dedicated test database.
+"""
+
+from __future__ import annotations
+
+import io
+import os
+import re
+import struct
+import sys
+import tempfile
+import time
+import unittest
+import uuid
+import zlib
+from pathlib import Path
+
+from PIL import Image
+from pptx import Presentation
+from pptx.util import Inches
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from fileora import create_app  # noqa: E402
+from fileora.config import DevelopmentConfig  # noqa: E402
+
+
+def png_chunk(kind: bytes, data: bytes) -> bytes:
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+
+def header_only_png(width: int, height: int) -> bytes:
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    idat = zlib.compress(b"\x00" + b"\x00" * (width * 3))
+    return b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", ihdr) + png_chunk(b"IDAT", idat) + png_chunk(b"IEND", b"")
+
+
+def image_bytes(fmt: str, size=(640, 480), mode="RGB", color=(120, 60, 20)) -> bytes:
+    out = io.BytesIO()
+    Image.new(mode, size, color).save(out, format=fmt)
+    return out.getvalue()
+
+
+def pptx_bytes() -> bytes:
+    presentation = Presentation()
+    first = presentation.slides.add_slide(presentation.slide_layouts[1])
+    first.shapes.title.text = "Quarterly report"
+    body = first.placeholders[1].text_frame
+    body.text = "Revenue up"
+    body.add_paragraph().text = "Costs down"
+    second = presentation.slides.add_slide(presentation.slide_layouts[5])
+    second.shapes.title.text = "Regions"
+    table = second.shapes.add_table(2, 2, Inches(1), Inches(1), Inches(4), Inches(1)).table
+    table.cell(0, 0).text = "Region"
+    table.cell(0, 1).text = "Share"
+    table.cell(1, 0).text = "North"
+    table.cell(1, 1).text = "42%"
+    out = io.BytesIO()
+    presentation.save(out)
+    return out.getvalue()
+
+
+class FileoraRegressionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="fileora-tests-")
+        base = Path(cls.tmp.name)
+
+        class TestConfig(DevelopmentConfig):
+            TESTING = True
+            SECRET_KEY = "test-secret"
+            FILEORA_ENV = "development"
+            DATABASE = str(base / "test.db")
+            FILEORA_UPLOAD_ROOT = str(base / "files")
+            DATABASE_URL = os.environ.get("FILEORA_TEST_DATABASE_URL", "").strip()
+            DB_SSLMODE = os.environ.get("FILEORA_DB_SSLMODE", "").strip()
+            DB_POOL_MIN = 1
+            DB_POOL_MAX = 3
+            PROXY_COUNT = 0
+
+        cls.app = create_app(TestConfig)
+        cls.client = cls.app.test_client()
+        token = cls.csrf("/login")
+        response = cls.client.post("/login", data={"csrf_token": token, "email": "demo@fileora.app",
+                                                   "password": "demo12345"}, follow_redirects=False)
+        assert response.status_code == 302, response.status_code
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.app.extensions["job_manager"].stop()
+        if "db_pool" in cls.app.extensions:
+            cls.app.extensions["db_pool"].close()
+        cls.tmp.cleanup()
+
+    @classmethod
+    def csrf(cls, path="/login") -> str:
+        return re.search(r'name="csrf-token" content="([^"]+)"', cls.client.get(path).text).group(1)
+
+    def submit(self, tool_id: str, filename: str, content: bytes, mime: str, options: str = "{}"):
+        return self.client.post("/api/jobs", data={
+            "tool_id": tool_id, "options": options,
+            "files": (io.BytesIO(content), filename, mime),
+        }, headers={"X-CSRF-Token": self.csrf(f"/tools/{tool_id}")})
+
+    def wait(self, job_id: str, limit: int = 300) -> dict:
+        status = {}
+        for _ in range(limit):
+            status = self.client.get("/api/jobs/" + job_id).json
+            if status["status"] in {"COMPLETED", "FAILED", "CANCELLED"}:
+                return status
+            time.sleep(0.05)
+        self.fail(f"job {job_id} did not reach a terminal state: {status}")
+
+    def download(self, job: dict) -> bytes:
+        response = self.client.get(job["download_url"])
+        try:
+            self.assertEqual(response.status_code, 200)
+            return response.data
+        finally:
+            response.close()
+
+    def test_health(self):
+        response = self.client.get("/health")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["database"], "ok")
+
+    def test_login_page_has_no_credentials(self):
+        html = self.client.get("/login").text
+        for needle in ("demo12345", "admin12345", "demo@fileora.app", "admin@fileora.app", "FILEORA_ADMIN_PASSWORD"):
+            self.assertNotIn(needle, html)
+
+    def test_resize_real_formats_and_modes(self):
+        cases = {
+            "photo.jpg": image_bytes("JPEG", mode="RGB"),
+            "print.jpg": image_bytes("JPEG", mode="CMYK", color=(10, 20, 30, 5)),
+            "alpha.png": image_bytes("PNG", mode="RGBA", color=(30, 60, 90, 128)),
+            "palette.png": image_bytes("PNG", mode="P", color=3),
+            "photo.webp": image_bytes("WEBP"),
+            "bitmap.bmp": image_bytes("BMP"),
+        }
+        for name, content in cases.items():
+            with self.subTest(name=name):
+                mime = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp", "bmp": "image/bmp"}[name.rsplit(".", 1)[1]]
+                response = self.submit("resize-image", name, content, mime, '{"width":"320"}')
+                self.assertEqual(response.status_code, 202, response.text)
+                job = self.wait(response.json["id"])
+                self.assertEqual(job["status"], "COMPLETED", job)
+                output = self.download(job)
+                with Image.open(io.BytesIO(output)) as produced:
+                    self.assertEqual(produced.width, 320)
+                    self.assertGreater(produced.height, 0)
+
+    def test_resize_aspect_ratio_modes(self):
+        content = image_bytes("PNG", size=(1600, 1200))
+        job = self.wait(self.submit("resize-image", "wide.png", content, "image/png",
+                                   '{"width":"800","height":"800"}').json["id"])
+        self.assertEqual(job["status"], "COMPLETED", job)
+        with Image.open(io.BytesIO(self.download(job))) as produced:
+            self.assertEqual(produced.size, (800, 600))
+
+        job = self.wait(self.submit("resize-image", "wide.png", content, "image/png",
+                                   '{"width":"800","height":"800","keep_aspect":"0"}').json["id"])
+        self.assertEqual(job["status"], "COMPLETED", job)
+        with Image.open(io.BytesIO(self.download(job))) as produced:
+            self.assertEqual(produced.size, (800, 800))
+
+    def test_resize_rejects_corrupt_and_oversized_files(self):
+        corrupt = b"\x89PNG\r\n\x1a\n" + b"garbage" * 50
+        response = self.submit("resize-image", "corrupt.png", corrupt, "image/png")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("could not be read", response.json["error"])
+
+        response = self.submit("resize-image", "huge.png", header_only_png(10000, 5000), "image/png")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("too large", response.json["error"])
+
+    def test_failed_job_reports_stage_progress_and_error(self):
+        response = self.submit("resize-image", "wide.png", image_bytes("PNG"), "image/png", '{"width":"","height":""}')
+        self.assertEqual(response.status_code, 202)
+        job = self.wait(response.json["id"])
+        self.assertEqual(job["status"], "FAILED")
+        self.assertGreaterEqual(job["progress"], 25)
+        self.assertIn("width", (job["error"] or "").lower())
+
+    def test_pptx_to_text_and_pdf(self):
+        content = pptx_bytes()
+        job = self.wait(self.submit("pptx-to-text", "deck.pptx", content,
+                                   "application/vnd.openxmlformats-officedocument.presentationml.presentation").json["id"])
+        self.assertEqual(job["status"], "COMPLETED", job)
+        text = self.download(job).decode("utf-8")
+        for expected in ("Quarterly report", "Revenue up", "Costs down", "--- Slide 2 ---", "Region", "42%"):
+            self.assertIn(expected, text)
+
+        job = self.wait(self.submit("pptx-to-pdf", "deck.pptx", content,
+                                   "application/vnd.openxmlformats-officedocument.presentationml.presentation").json["id"])
+        self.assertEqual(job["status"], "COMPLETED", job)
+        pdf = self.download(job)
+        self.assertTrue(pdf.startswith(b"%PDF"))
+        from pypdf import PdfReader
+        self.assertEqual(len(PdfReader(io.BytesIO(pdf)).pages), 2)
+
+        response = self.submit("pptx-to-text", "broken.pptx", b"PK\x03\x04broken", "application/octet-stream")
+        self.assertEqual(response.status_code, 400)
+
+    def test_cross_user_job_access_denied(self):
+        job = self.wait(self.submit("resize-image", "mine.png", image_bytes("PNG"), "image/png",
+                                   '{"width":"100"}').json["id"])
+        self.assertEqual(job["status"], "COMPLETED")
+        other = self.app.test_client()
+        token = re.search(r'name="csrf-token" content="([^"]+)"', other.get("/login").text).group(1)
+        other.post("/register", data={"csrf_token": token, "name": "Other User",
+                                      "email": f"other-{uuid.uuid4().hex[:8]}@fileora.test", "password": "OtherPass123!"})
+        self.assertEqual(other.get("/api/jobs/" + job["id"]).status_code, 404)
+        self.assertEqual(other.get("/api/jobs/" + job["id"] + "/download").status_code, 404)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

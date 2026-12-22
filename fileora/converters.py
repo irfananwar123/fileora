@@ -193,6 +193,47 @@ def _text_document_to_pdf(lines: list[str], output: str, title: str) -> None:
     pdf.save()
 
 
+def _wrap_text(pdf: canvas.Canvas, line: str, font: str, size: float, max_width: float) -> list[str]:
+    words = line.split(" ")
+    wrapped: list[str] = []
+    current = ""
+    for word in words:
+        candidate = f"{current} {word}".strip()
+        if pdf.stringWidth(candidate, font, size) > max_width and current:
+            wrapped.append(current)
+            current = word
+        else:
+            current = candidate
+    wrapped.append(current)
+    return wrapped
+
+
+def _pptx_slides(path: str) -> list[tuple[int, list[str]]]:
+    """Extract slide text and tables in order (lazy import keeps worker startup light)."""
+    from pptx import Presentation
+
+    try:
+        presentation = Presentation(path)
+    except Exception as exc:
+        raise ValueError("This PowerPoint file could not be read. It may be corrupted.") from exc
+    slides: list[tuple[int, list[str]]] = []
+    for index, slide in enumerate(presentation.slides, start=1):
+        lines: list[str] = []
+        for shape in slide.shapes:
+            if getattr(shape, "has_text_frame", False) and shape.has_text_frame:
+                for paragraph in shape.text_frame.paragraphs:
+                    text = "".join(run.text for run in paragraph.runs).strip() or paragraph.text.strip()
+                    if text:
+                        lines.append(text)
+            if getattr(shape, "has_table", False) and shape.has_table:
+                for row in shape.table.rows:
+                    lines.append(" | ".join(cell.text.strip() for cell in row.cells))
+        slides.append((index, lines))
+    if not slides:
+        raise ValueError("The presentation has no slides.")
+    return slides
+
+
 def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
             progress_cb, cancel_cb, original_names: list[str]) -> tuple[str, str]:
     """Run a tool and return (absolute output path, download filename)."""
@@ -413,6 +454,43 @@ def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
         target = _output_path(out_dir, f"{_stem(first)}.pdf")
         _text_document_to_pdf(lines, target, original_names[0])
         progress_cb(95, "PDF written")
+        return target, f"{_stem(first)}.pdf"
+
+    if operation == "pptx_to_text":
+        slides = _pptx_slides(first)
+        chunks: list[str] = []
+        for position, (index, lines) in enumerate(slides, start=1):
+            _check(cancel_cb)
+            chunks.append(f"--- Slide {index} ---")
+            chunks.extend(lines or ["(no text on this slide)"])
+            progress_cb(50 + int(45 * position / len(slides)), f"Extracted slide {position} of {len(slides)}")
+        target = _output_path(out_dir, f"{_stem(first)}.txt")
+        Path(target).write_text("\n".join(chunks), encoding="utf-8")
+        return target, f"{_stem(first)}.txt"
+
+    if operation == "pptx_to_pdf":
+        slides = _pptx_slides(first)
+        target = _output_path(out_dir, f"{_stem(first)}.pdf")
+        pdf = canvas.Canvas(target, pagesize=A4, title=original_names[0], author="Fileora")
+        width, height = A4
+        for position, (index, lines) in enumerate(slides, start=1):
+            _check(cancel_cb)
+            y = height - 56
+            pdf.setFont("Helvetica-Bold", 13)
+            pdf.drawString(56, y, f"Slide {index}")
+            y -= 22
+            pdf.setFont("Helvetica", 10.5)
+            for line in lines or ["(no text on this slide)"]:
+                for wrapped in _wrap_text(pdf, line, "Helvetica", 10.5, width - 112):
+                    if y < 56:
+                        pdf.showPage()
+                        pdf.setFont("Helvetica", 10.5)
+                        y = height - 56
+                    pdf.drawString(56, y, wrapped.encode("latin-1", "replace").decode("latin-1"))
+                    y -= 15
+            pdf.showPage()
+            progress_cb(50 + int(45 * position / len(slides)), f"Rendered slide {position} of {len(slides)}")
+        pdf.save()
         return target, f"{_stem(first)}.pdf"
 
     if operation == "txt_to_docx":

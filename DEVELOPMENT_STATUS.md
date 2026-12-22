@@ -4,7 +4,7 @@
 
 ### Application
 - Full Flask application with strict monochrome white design system, responsive pages, command palette, navigation, conversion workspace, user dashboard and admin console.
-- 19 real server-side conversion tools (PDF, image, Office) with file signature validation, real job states, cancellation, output verification and download checks.
+- 21 real server-side conversion tools (PDF, image, Office including PPTX text/PDF) with file signature validation, real job states, cancellation, output verification and download checks.
 - Session authentication, password hashing, CSRF enforcement, account-scoped jobs, security event logging and security response headers.
 
 ### Production / Render deployment preparation
@@ -32,13 +32,27 @@
 - The sign-in page no longer displays any demo or admin credentials. No template, HTML or JavaScript contains demo passwords, admin passwords or `FILEORA_ADMIN_*` values.
 - Unchanged legacy demo accounts are refused at sign-in in production without deleting users or resetting passwords; rows and conversion history are preserved. Demo accounts are still seeded only in development.
 
+### Conversion engine repair, job lifecycle and free-first architecture
+- Image Resize: fixed CMYK/palette/16-bit modes that failed with `cannot write mode CMYK as PNG`; EXIF orientation is applied; alpha is preserved for PNG; aspect ratio is preserved by default and can be disabled; width/height are validated with friendly errors.
+- Image safety: 40 MP decode limit, decompression-bomb handling, 80 MP batch limit for Image to PDF, real content/format validation (not just extensions), and friendly 400 responses for corrupt or oversized images.
+- Job lifecycle: `QUEUED → VALIDATING → PROCESSING → FINALIZING → COMPLETED/FAILED/CANCELLED` with the client-side `UPLOADING` state. Progress is stage-based plus real converter milestones; failed jobs keep their actual stage progress (never 10%).
+- Reliability: atomic job claiming prevents duplicate processing across Gunicorn workers; `heartbeat_at` plus startup recovery marks jobs interrupted by Render restarts as `FAILED` with a retry message; cancellation works for queued jobs; stale transactions are cleaned before pool check-in.
+- Frontend: applies final progress for every state, adds request timeouts, polling backoff/deadline, connection-loss handling, retry button, duplicate-submit guards and keeps the UI responsive.
+- Output verification: PDFs are reopened and checked for pages; images are decoded; OOXML archives are checked for required content; empty/corrupt outputs never become `COMPLETED`.
+- Free-first architecture: no paid conversion APIs, queues or infrastructure. `python-pptx` (MIT) was added for PPTX text/PDF. Tesseract OCR and LibreOffice are **not** added because Render native runtimes cannot install system packages; they are documented as blocked, not faked.
+- Licence audit: all dependencies are free/open source. PyMuPDF is AGPL-3.0/commercial dual-licensed and requires a business decision (commercial licence or AGPL compliance); full table in `TOOL_REGISTRY.md`.
+- Tools: 21 registered tools documented in `TOOL_REGISTRY.md`, including requested-but-not-implemented tools and infrastructure limitations.
+
 ### Verification performed
 - `gunicorn app:app --bind 0.0.0.0:$PORT --check-config` and `gunicorn.util.import_app("app:app")` pass (with local POSIX shims on Windows; Gunicorn itself requires Linux, as on Render).
 - `/health` is registered at the root URL (`/health`, GET) in development and production. The live Render URL currently returns HTTP 200 `{"database":"ok","ok":true,"service":"fileora"}`.
 - Cross-engine test suite passed on **SQLite** and on a real **PostgreSQL 18.6** instance: `create_app()` completes, seeding succeeds, repeated startup does not duplicate records, `executemany()` works with literal `%` and quotes, aborted transactions are cleaned up, registration/login/admin login work, dashboard and admin APIs respond, a real conversion downloads its output, and pool connections are returned idle.
 - `/health` returns 200 when healthy; it returned 503 both with a forced query failure and with the PostgreSQL server actually stopped (broken connection discarded by the pool).
 - Admin/auth/security suite passed on PostgreSQL: bootstrap created the admin, correct login succeeded, wrong password was rejected, session cookie was `HttpOnly; Secure; SameSite=Lax`, normal users were redirected from `/admin` and got 403 from admin APIs, unchanged demo accounts were refused in production, an existing admin password was not changed without `FILEORA_ADMIN_SYNC`, explicit sync applied the new password, `manage_admin.py status` reported match/role without leaking the email or password, `set-password` worked, and data persisted across restarts.
-- All 19 conversion tools, invalid-input rejection and `FAILED` job state verified end-to-end against both SQLite and PostgreSQL.
+- `tests/test_regressions.py` (8 tests) passes on **SQLite** and on **PostgreSQL 18.6**: real JPEG/CMYK/PNG-alpha/palette/WebP/BMP resize, aspect-ratio modes, corrupt and oversized rejection, failed-job stage progress, PPTX text/PDF, health and cross-user download denial.
+- Resize reproduction matrix (13 real cases) passes: RGB/CMYK JPEG, RGBA/LA palette/gray PNG, WebP, BMP, EXIF-rotated JPEG, truncated JPEG, corrupt PNG, empty file, fake WebP, renamed PNG, 50 MP and 400 MP images.
+- Lifecycle suite passes on SQLite and PostgreSQL: stale job recovery, exact vs preserved aspect ratio, failure progress, cancellation paths and ownership checks.
+- All 21 tools verified with real files: 19 through the HTTP API on both engines, PPTX tools through the regression suite.
 - SQLite → PostgreSQL migration script tested twice (initial copy and idempotent rerun) against a real local PostgreSQL instance: users 2, jobs 73, events 236, settings 3, with no orphan jobs.
 
 ## Remaining deployment steps (external)
