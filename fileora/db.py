@@ -363,6 +363,12 @@ def init_pool(app) -> None:
     app.extensions["db_pool"] = pool
     app.extensions["db_dsn"] = dsn
     app.extensions["db_breaker"] = ConnectionBreaker(float(app.config.get("DB_FAIL_FAST_SECONDS", 30)))
+    target = urlparse(dsn)
+    logger.info(
+        "Database pool configured: host=%s port=%s dbname=%s max_size=%s sslmode=%s.",
+        target.hostname, target.port or 5432, target.path.lstrip("/") or "postgres",
+        app.config.get("DB_POOL_MAX"), app.config.get("DB_SSLMODE") or "require",
+    )
     import atexit
 
     atexit.register(pool.close)
@@ -376,12 +382,26 @@ def connect_db() -> Any:
         if breaker is not None:
             breaker.check()
         pool = current_app.extensions["db_pool"]
+        started = time.monotonic()
         try:
             raw = pool.getconn()
         except Exception:
+            elapsed = time.monotonic() - started
+            stats = pool.get_stats()
+            logger.warning(
+                "Database acquire failed after %.2fs (pool size=%s available=%s waiting=%s).",
+                elapsed, stats.get("pool_size"), stats.get("pool_available"), stats.get("requests_waiting"),
+            )
             if breaker is not None:
                 breaker.failure()
             raise
+        elapsed = time.monotonic() - started
+        if elapsed > 1.0:
+            stats = pool.get_stats()
+            logger.warning(
+                "Slow database acquire %.2fs (pool size=%s available=%s waiting=%s).",
+                elapsed, stats.get("pool_size"), stats.get("pool_available"), stats.get("requests_waiting"),
+            )
         if breaker is not None:
             breaker.success()
         return PostgresConnection(raw, pool)
