@@ -3,12 +3,15 @@
 {%- endmacro %}
 
 {% macro tool_card(tool) -%}
-<a class="tool-card" href="{{ url_for('routes.tool_detail', tool_id=tool.id) }}" aria-label="Open {{ tool.name }}">
+<a class="tool-card tool-card--{{ tool.category }}" href="{{ url_for('routes.tool_detail', tool_id=tool.id) }}" aria-label="Open {{ tool.name }}" data-select-tool="{{ tool.id }}">
   <span class="tool-card__icon">{{ icon(tool.icon) }}</span>
   {{ icon('arrow-up-right', 'tool-card__arrow') }}
   <span class="tool-card__title">{{ tool.name }}</span>
   <span class="tool-card__desc">{{ tool.description }}</span>
-  <span class="tool-card__tag">{{ tool.output|upper }} output</span>
+  <span class="tool-card__foot">
+    <span class="tool-card__tag">{{ tool.output|upper }} output</span>
+    <span class="tool-card__cta">Run tool {{ icon('arrow-right') }}</span>
+  </span>
 </a>
 {%- endmacro %}
 

@@ -1,0 +1,26 @@
+{% set ep = request.endpoint or '' %}
+{% set current_category = request.args.get('category', '') %}
+{% set tool_cat = tool.category if tool is defined else '' %}
+<aside class="dock" aria-label="Tool categories">
+  <a class="dock__item{% if ep == 'routes.home' %} is-active{% endif %}" href="{{ url_for('routes.home') }}" aria-label="Home" title="Home">
+    <svg aria-hidden="true"><use href="#i-home"/></svg>
+  </a>
+  <a class="dock__item{% if ep == 'routes.tools_index' and not current_category %} is-active{% endif %}" href="{{ url_for('routes.tools_index') }}" aria-label="All tools" title="All tools">
+    <svg aria-hidden="true"><use href="#i-grid"/></svg>
+  </a>
+  <span class="dock__rule" aria-hidden="true"></span>
+  {% for item in [
+    ('organize', 'layers', 'Organize PDF'),
+    ('optimize', 'gauge', 'Optimize PDF'),
+    ('convert-from-pdf', 'image', 'Convert from PDF'),
+    ('convert-to-pdf', 'file', 'Convert to PDF'),
+    ('security', 'shield', 'Security & Sign'),
+    ('image', 'crop', 'Image tools'),
+    ('office', 'table', 'Office tools')
+  ] %}
+    {% set active = (ep == 'routes.tools_index' and current_category == item[0]) or (ep == 'routes.tool_detail' and tool_cat == item[0]) %}
+    <a class="dock__item{% if active %} is-active{% endif %}" href="{{ url_for('routes.tools_index', category=item[0]) }}" aria-label="{{ item[2] }}" title="{{ item[2] }}"{% if active %} aria-current="page"{% endif %}>
+      <svg aria-hidden="true"><use href="#i-{{ item[1] }}"/></svg>
+    </a>
+  {% endfor %}
+</aside>

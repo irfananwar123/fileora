@@ -22,6 +22,7 @@ import tempfile
 import time
 import unittest
 import uuid
+import zipfile
 import zlib
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -71,6 +72,24 @@ def pptx_bytes() -> bytes:
     out = io.BytesIO()
     presentation.save(out)
     return out.getvalue()
+
+
+def pdf_bytes(pages: tuple[str, ...] = (
+    "Alpha first page reports quarterly revenue growth for the team.",
+    "Beta second page explains operating costs and hiring plans.",
+    "Gamma third page summarizes regional performance and outlook.",
+)) -> bytes:
+    from reportlab.pdfgen import canvas as pdf_canvas
+
+    buffer = io.BytesIO()
+    pdf = pdf_canvas.Canvas(buffer)
+    for index, text in enumerate(pages):
+        pdf.setFont("Helvetica", 13)
+        pdf.drawString(72, 720, text)
+        pdf.drawString(72, 700, f"Detail marker page {index + 1} for summary coverage.")
+        pdf.showPage()
+    pdf.save()
+    return buffer.getvalue()
 
 
 class DatabaseUrlTests(unittest.TestCase):
@@ -433,6 +452,143 @@ class FileoraRegressionTests(unittest.TestCase):
             self.assertEqual(client.get("/health").status_code, 200)
         finally:
             degraded.extensions["job_manager"].stop()
+
+    def test_rotate_extract_and_page_numbers(self):
+        from pypdf import PdfReader
+        import fitz
+
+        content = pdf_bytes()
+        job = self.wait(self.submit("rotate-pdf", "doc.pdf", content, "application/pdf",
+                                   '{"angle":"90","pages":"2"}').json["id"])
+        self.assertEqual(job["status"], "COMPLETED", job)
+        reader = PdfReader(io.BytesIO(self.download(job)))
+        self.assertEqual(reader.pages[0].rotation, 0)
+        self.assertEqual(reader.pages[1].rotation, 90)
+
+        job = self.wait(self.submit("extract-pdf-pages", "doc.pdf", content, "application/pdf",
+                                   '{"pages":"1,3"}').json["id"])
+        self.assertEqual(job["status"], "COMPLETED", job)
+        reader = PdfReader(io.BytesIO(self.download(job)))
+        self.assertEqual(len(reader.pages), 2)
+        self.assertIn("Alpha", reader.pages[0].extract_text())
+        self.assertIn("Gamma", reader.pages[1].extract_text())
+
+        bad = self.wait(self.submit("extract-pdf-pages", "doc.pdf", content, "application/pdf",
+                                   '{"pages":"9-12"}').json["id"])
+        self.assertEqual(bad["status"], "FAILED", bad)
+
+        job = self.wait(self.submit("add-page-numbers", "doc.pdf", content, "application/pdf",
+                                   '{"font_size":"14","start_number":"5"}').json["id"])
+        self.assertEqual(job["status"], "COMPLETED", job)
+        document = fitz.open(stream=self.download(job), filetype="pdf")
+        try:
+            texts = [document.load_page(index).get_text("text") for index in range(document.page_count)]
+        finally:
+            document.close()
+        self.assertEqual(len(texts), 3)
+        self.assertIn("5", texts[0])
+        self.assertIn("6", texts[1])
+        self.assertIn("7", texts[2])
+
+    def test_protect_and_unlock_pdf(self):
+        from pypdf import PdfReader
+
+        content = pdf_bytes()
+        job = self.wait(self.submit("protect-pdf", "doc.pdf", content, "application/pdf",
+                                   '{"password":"secret123"}').json["id"])
+        self.assertEqual(job["status"], "COMPLETED", job)
+        protected = self.download(job)
+        reader = PdfReader(io.BytesIO(protected))
+        self.assertTrue(reader.is_encrypted)
+        self.assertEqual(reader.decrypt("wrong-password"), 0)
+        self.assertNotEqual(reader.decrypt("secret123"), 0)
+
+        job = self.wait(self.submit("unlock-pdf", "doc.pdf", protected, "application/pdf",
+                                   '{"password":"wrong-password"}').json["id"])
+        self.assertEqual(job["status"], "FAILED", job)
+        self.assertIn("Incorrect password", job["error"] or "")
+
+        job = self.wait(self.submit("unlock-pdf", "doc.pdf", protected, "application/pdf",
+                                   '{"password":"secret123"}').json["id"])
+        self.assertEqual(job["status"], "COMPLETED", job)
+        reader = PdfReader(io.BytesIO(self.download(job)))
+        self.assertFalse(reader.is_encrypted)
+        self.assertIn("Alpha", reader.pages[0].extract_text())
+
+        job = self.wait(self.submit("protect-pdf", "doc.pdf", content, "application/pdf",
+                                   '{"password":"abc"}').json["id"])
+        self.assertEqual(job["status"], "FAILED", job)
+        self.assertIn("at least 4", (job["error"] or "").lower())
+
+    def test_pdf_to_jpg_docx_summary_and_inspection(self):
+        from docx import Document
+        import fitz
+
+        content = pdf_bytes()
+        job = self.wait(self.submit("pdf-to-jpg", "doc.pdf", content, "application/pdf",
+                                   '{"dpi":"96","quality":"75"}').json["id"])
+        self.assertEqual(job["status"], "COMPLETED", job)
+        with zipfile.ZipFile(io.BytesIO(self.download(job))) as archive:
+            names = sorted(archive.namelist())
+            self.assertEqual(len(names), 3)
+            self.assertTrue(all(name.endswith(".jpg") for name in names))
+            with Image.open(io.BytesIO(archive.read(names[0]))) as produced:
+                self.assertEqual(produced.format, "JPEG")
+                self.assertGreater(produced.width, 0)
+
+        job = self.wait(self.submit("pdf-to-docx", "doc.pdf", content, "application/pdf").json["id"])
+        self.assertEqual(job["status"], "COMPLETED", job)
+        document = Document(io.BytesIO(self.download(job)))
+        doc_text = "\n".join(paragraph.text for paragraph in document.paragraphs)
+        self.assertIn("Alpha", doc_text)
+        self.assertIn("Gamma", doc_text)
+
+        job = self.wait(self.submit("summarize-pdf", "doc.pdf", content, "application/pdf",
+                                   '{"sentences":"3"}').json["id"])
+        self.assertEqual(job["status"], "COMPLETED", job)
+        summary = self.download(job).decode("utf-8")
+        self.assertTrue(summary.startswith("FILEORA SUMMARY"))
+        self.assertIn("Document: doc.pdf", summary)
+        self.assertIn("Pages: 3", summary)
+        self.assertIn("Detail marker page 1", summary)
+
+        job = self.wait(self.submit("inspect-pdf", "doc.pdf", content, "application/pdf").json["id"])
+        self.assertEqual(job["status"], "COMPLETED", job)
+        report = self.download(job).decode("utf-8")
+        self.assertIn("File: doc.pdf", report)
+        self.assertIn("Pages: 3", report)
+        self.assertIn("Page 1:", report)
+
+        job = self.wait(self.submit("compress-pdf", "doc.pdf", content, "application/pdf").json["id"])
+        self.assertEqual(job["status"], "COMPLETED", job)
+        self.assertTrue(self.download(job).startswith(b"%PDF"))
+
+        job = self.wait(self.submit("txt-to-pdf", "notes.txt", b"# Heading\n\nHello PDF world.\n", "text/plain").json["id"])
+        self.assertEqual(job["status"], "COMPLETED", job)
+        document = fitz.open(stream=self.download(job), filetype="pdf")
+        try:
+            text = "".join(document.load_page(index).get_text("text") for index in range(document.page_count))
+        finally:
+            document.close()
+        self.assertIn("Hello PDF world.", text)
+
+    def test_homepage_and_every_tool_page_render(self):
+        from fileora.tools import TOOLS
+
+        home = self.client.get("/")
+        self.assertEqual(home.status_code, 200)
+        html = home.text
+        self.assertIn("data-live-panel", html)
+        self.assertIn('id="fileora-tools"', html)
+        self.assertIn("data-live-queue", html)
+        for tool in TOOLS:
+            self.assertIn(f'data-select-tool="{tool["id"]}"', html)
+            page = self.client.get(f"/tools/{tool['id']}")
+            self.assertEqual(page.status_code, 200, tool["id"])
+            self.assertIn("data-workspace", page.text, tool["id"])
+        password_page = self.client.get("/tools/protect-pdf").text
+        self.assertIn('type="password"', password_page)
+        self.assertIn('data-option-key="password"', password_page)
 
     def test_error_page_renders_without_database(self):
         previous = self.app.config.get("PROPAGATE_EXCEPTIONS")

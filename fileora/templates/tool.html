@@ -10,18 +10,22 @@
       <a href="{{ url_for('routes.home') }}">Home</a>{{ icon('chevron-right') }}
       <a href="{{ url_for('routes.tools_index') }}">Tools</a>{{ icon('chevron-right') }}<span>{{ tool.name }}</span>
     </nav>
-    <div class="tool-hero__head">
-      <span class="tool-hero__icon">{{ icon(tool.icon) }}</span>
-      <div>
-        <h1 class="tool-hero__title">{{ tool.name }}</h1>
-        <p class="lead tool-hero__desc">{{ tool.description }}</p>
+    <div class="tool-hero__card" data-reveal>
+      <div class="tool-hero__head">
+        <span class="tool-hero__icon">{{ icon(tool.icon) }}</span>
+        <div>
+          <span class="eyebrow eyebrow--pill"><span class="eyebrow__spark" aria-hidden="true"></span> {{ tool.category|replace('-', ' ')|title }}</span>
+          <h1 class="tool-hero__title">{{ tool.name }}</h1>
+          <p class="lead tool-hero__desc">{{ tool.description }}</p>
+        </div>
+        <a class="btn btn--secondary btn--sm tool-hero__back" href="{{ url_for('routes.tools_index') }}">{{ icon('grid') }} All tools</a>
       </div>
-    </div>
-    <div class="tool-hero__chips">
-      <span class="badge">{{ 'Multiple files' if tool.multiple else 'Single file' }}</span>
-      <span class="badge">Accepts {{ tool.accept|join(', ') }}</span>
-      <span class="badge">{{ tool.output|upper }} output</span>
-      <span class="badge badge--success">Verified result</span>
+      <div class="tool-hero__chips">
+        <span class="badge">{{ 'Multiple files' if tool.multiple else 'Single file' }}</span>
+        <span class="badge">Accepts {{ tool.accept|join(', ') }}</span>
+        <span class="badge">{{ tool.output|upper }} output</span>
+        <span class="badge badge--success">{{ icon('check') }} Verified result</span>
+      </div>
     </div>
   </div>
 </section>
@@ -29,7 +33,7 @@
 <section class="workspace-area">
   <div class="container">
     {% if not current_user %}
-      <div class="notice notice--warning">
+      <div class="notice notice--warning signin-notice">
         {{ icon('lock') }}
         <div>
           <strong>Sign in to use this tool.</strong>
@@ -50,17 +54,20 @@
          data-authenticated="{{ 'true' if current_user else 'false' }}">
 
       <div class="workspace__main">
-        <section class="workspace-card" aria-labelledby="upload-heading">
+        <section class="workspace-card workspace-card--upload" aria-labelledby="upload-heading">
           <div class="workspace-card__head">
-            <h3 id="upload-heading">Your files</h3>
-            <span class="text-xs subtle" data-file-count>0 file selected</span>
+            <div>
+              <span class="bento-kicker">Step 1</span>
+              <h3 id="upload-heading">Your files</h3>
+            </div>
+            <span class="badge badge--neutral" data-file-count>0 files selected</span>
           </div>
 
           <div class="upload-zone" data-upload-zone tabindex="0" role="button" aria-label="Choose files or drag and drop them here">
             <span class="upload-zone__icon">{{ icon('upload') }}</span>
             <div class="upload-zone__title">Drag files here or click to browse</div>
             <div class="upload-zone__desc">{{ 'Add up to 10 files' if tool.multiple else 'Add one file' }} · {{ tool.accept|join(', ') }}</div>
-            <div class="upload-zone__hint">Maximum 50 MB per file</div>
+            <div class="upload-zone__hint">Maximum 50 MB per file · real inspection before processing</div>
             <input type="file" class="sr-only" data-file-input
                    accept="{{ tool.accept|join(',') }}" {{ 'multiple' if tool.multiple else '' }} aria-label="Select files">
           </div>
@@ -75,20 +82,23 @@
             <span class="text-xs subtle">Files are validated before processing begins.</span>
             <div class="row">
               <button class="btn btn--ghost btn--sm" type="button" data-clear-files>Clear</button>
-              <button class="btn btn--primary" type="button" data-start>{{ 'Convert files' if tool.multiple else 'Convert file' }} {{ icon('arrow-right') }}</button>
+              <button class="btn btn--primary btn--lg" type="button" data-start>{{ 'Convert files' if tool.multiple else 'Convert file' }} {{ icon('arrow-right') }}</button>
             </div>
           </div>
         </section>
 
         <section class="workspace-card" data-status-card aria-labelledby="status-heading">
           <div class="workspace-card__head">
-            <h3 id="status-heading">Conversion status</h3>
+            <div>
+              <span class="bento-kicker">Step 2</span>
+              <h3 id="status-heading">Conversion status</h3>
+            </div>
             <span data-status-badge class="badge badge--neutral"><span class="badge__dot"></span>Idle</span>
           </div>
           <div class="status-block">
             <div class="status-block__row">
               <span class="status-block__message" data-status-message>Choose a file to begin.</span>
-              <span class="text-xs subtle" data-status-percent>0%</span>
+              <span class="status-percent" data-status-percent>0%</span>
             </div>
             <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-progress>
               <div class="progress__bar" data-progress-bar></div>
@@ -101,8 +111,13 @@
           </div>
         </section>
 
-        <section class="workspace-card" data-result-card hidden aria-labelledby="result-heading">
-          <div class="workspace-card__head"><h3 id="result-heading">Result</h3></div>
+        <section class="workspace-card workspace-card--result" data-result-card hidden aria-labelledby="result-heading">
+          <div class="workspace-card__head">
+            <div>
+              <span class="bento-kicker">Step 3</span>
+              <h3 id="result-heading">Result</h3>
+            </div>
+          </div>
           <div class="result-card">
             <span class="result-card__icon">{{ icon('check-circle') }}</span>
             <div class="result-card__body">
@@ -121,8 +136,14 @@
       </div>
 
       <aside class="option-panel" aria-label="Conversion options">
-        <div class="workspace-card">
-          <div class="workspace-card__head"><h3>Options</h3></div>
+        <div class="workspace-card option-card">
+          <div class="workspace-card__head">
+            <div>
+              <span class="bento-kicker">Configure</span>
+              <h3>Options</h3>
+            </div>
+            <span class="option-icon">{{ icon(tool.icon) }}</span>
+          </div>
           <div class="stack">
             {% for option in tool.options %}
               {% if option.type == 'hidden' %}
@@ -142,6 +163,12 @@
                   <input class="input" id="option-{{ option.key }}" type="number" min="1" max="8000"
                          value="{{ option.default }}" placeholder="{{ option.placeholder|default('') }}" data-option-key="{{ option.key }}">
                 </div>
+              {% elif option.type == 'password' %}
+                <div class="field">
+                  <label class="label" for="option-{{ option.key }}">{{ option.label }}</label>
+                  <input class="input" id="option-{{ option.key }}" type="password" autocomplete="new-password"
+                         value="{{ option.default|default('') }}" placeholder="{{ option.placeholder|default('') }}" data-option-key="{{ option.key }}">
+                </div>
               {% else %}
                 <div class="field">
                   <label class="label" for="option-{{ option.key }}">{{ option.label }}</label>
@@ -151,11 +178,11 @@
               {% endif %}
             {% endfor %}
             {% if not tool.options %}
-              <p class="text-sm muted">This tool has no additional options.</p>
+              <p class="text-sm muted">This tool has no additional options. Add your file and convert.</p>
             {% endif %}
           </div>
         </div>
-        <div class="card card--flat card--pad">
+        <div class="card card--flat card--pad option-tips">
           <div class="feature-list__title">Before you start</div>
           <div class="stack option-tip-list">
             <div class="feature-list__item">
@@ -165,6 +192,10 @@
             <div class="feature-list__item">
               <span class="feature-list__icon">{{ icon('clock') }}</span>
               <div class="feature-list__text">You can cancel while a job is processing.</div>
+            </div>
+            <div class="feature-list__item">
+              <span class="feature-list__icon">{{ icon('shield') }}</span>
+              <div class="feature-list__text">Outputs are verified before the download appears.</div>
             </div>
           </div>
         </div>

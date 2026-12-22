@@ -2,7 +2,7 @@
   <div class="mobile-drawer__backdrop" data-drawer-close></div>
   <aside class="mobile-drawer__panel" role="dialog" aria-modal="true" aria-label="Navigation menu">
     <div class="mobile-drawer__top">
-      <img src="{{ url_for('static', filename='assets/logo-dark.svg') }}" alt="Fileora" width="128" height="21">
+      <img src="{{ url_for('static', filename='assets/logo-dark.svg') }}" alt="Fileora" width="150" height="25">
       <button class="btn btn--icon btn--ghost" type="button" data-drawer-close aria-label="Close menu">
         <svg aria-hidden="true"><use href="#i-close"/></svg>
       </button>
@@ -14,10 +14,11 @@
       <a class="mobile-drawer__link" href="{{ url_for('routes.home') }}">Home <svg aria-hidden="true"><use href="#i-arrow-right"/></svg></a>
       <a class="mobile-drawer__link" href="{{ url_for('routes.tools_index') }}">All tools <svg aria-hidden="true"><use href="#i-arrow-right"/></svg></a>
       <a class="mobile-drawer__link" href="{{ url_for('routes.pricing') }}">Pricing &amp; usage <svg aria-hidden="true"><use href="#i-arrow-right"/></svg></a>
+      <a class="mobile-drawer__link" href="{{ url_for('routes.dashboard') }}">History &amp; dashboard <svg aria-hidden="true"><use href="#i-arrow-right"/></svg></a>
 
-      {% for category in [('pdf','PDF tools'),('image','Image tools'),('office','Office tools')] %}
-        <div class="mobile-drawer__label">{{ category[1] }}</div>
-        {% for tool in all_tools if tool.category == category[0] %}
+      {% for category in all_categories if category.id != 'all' %}
+        <div class="mobile-drawer__label">{{ category.name }}</div>
+        {% for tool in all_tools if tool.category == category.id %}
           <a class="mobile-drawer__link" href="{{ url_for('routes.tool_detail', tool_id=tool.id) }}">{{ tool.name }} <svg aria-hidden="true"><use href="#i-arrow-right"/></svg></a>
         {% endfor %}
       {% endfor %}

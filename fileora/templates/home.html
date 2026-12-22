@@ -1,64 +1,232 @@
 {% extends "base.html" %}
 {% from "partials/macros.html" import icon, tool_card %}
 
-{% block title %}Fileora — All your files. Handled beautifully.{% endblock %}
+{% block title %}Fileora — Smart PDF &amp; file tools{% endblock %}
 
 {% block content %}
-<section class="hero">
-  <div class="container hero__inner">
-    <div class="hero__copy">
-      <span class="eyebrow"><span class="eyebrow__line"></span> Document tools, refined</span>
-      <h1 class="hero__title">All your files. Handled beautifully.</h1>
-      <p class="hero__text">Convert, edit and manage your documents with powerful online tools.</p>
+<section class="bento-hero" id="workspace" data-bento>
+  <div class="container bento-layout">
+    <div class="bento-main">
+      <header class="bento-greeting" data-reveal>
+        <div>
+          <span class="eyebrow eyebrow--pill"><span class="eyebrow__spark" aria-hidden="true"></span> Document tools, refined</span>
+          <h1 class="bento-title"><span data-greeting>Good morning</span>! <span class="bento-title__accent">Ready to optimize your PDFs.</span></h1>
+        </div>
+        <div class="bento-greeting__right">
+          {% if current_user %}
+            <a class="bento-user-pill" href="{{ url_for('routes.dashboard') }}">
+              <span class="avatar" aria-hidden="true">{{ current_user.name[:1]|upper }}</span>
+              <span><strong>{{ current_user.name.split(' ')[0] }}</strong><small>{{ current_user.plan }} plan</small></span>
+            </a>
+          {% else %}
+            <a class="bento-user-pill" href="{{ url_for('routes.login') }}">
+              <span class="bento-user-pill__icon">{{ icon('user') }}</span>
+              <span><strong>Sign in</strong><small>Sync your history</small></span>
+            </a>
+          {% endif %}
+        </div>
+      </header>
 
-      <div class="hero-search" role="search">
-        {{ icon('search') }}
-        <label class="sr-only" for="hero-search-input">Search tools</label>
-        <input id="hero-search-input" type="search" placeholder="Search for a tool — try “merge PDF”">
-        <button class="btn btn--primary btn--lg" type="button" data-hero-search-button>Find a tool</button>
-      </div>
-
-      <div class="hero-actions">
-        <a class="btn btn--primary btn--lg" href="{{ url_for('routes.tools_index') }}">Browse all tools {{ icon('arrow-right') }}</a>
-        <a class="btn btn--secondary btn--lg" href="{{ url_for('routes.register') }}">Create free account</a>
-      </div>
-
-      <div class="hero-meta">
-        <span>{{ icon('shield') }} Secure processing</span><i></i>
-        <span>{{ icon('check') }} No watermarks</span><i></i>
-        <span>{{ icon('clock') }} Files removed after 24 hours</span>
-      </div>
-    </div>
-
-    <div class="hero__visual" aria-hidden="true">
-      <div class="product-frame">
-        <div class="product-frame__bar"><i></i><i></i><i></i><span>fileora.app / tools</span></div>
-        <div class="product-frame__body">
-          <div class="product-frame__search">{{ icon('search') }} <span>Search all tools</span><kbd data-shortcut>⌘K</kbd></div>
-          <div class="product-frame__label">Recommended</div>
-          <div class="product-row">
-            <span class="product-row__icon">{{ icon('layers') }}</span>
-            <span><span class="product-row__title">Merge PDF</span><br><span class="product-row__desc">Combine documents in order</span></span>
-            {{ icon('arrow-right', 'product-row__arrow') }}
+      <article class="bento-card bento-metric" data-reveal>
+        <div class="bento-metric__top">
+          <div>
+            <span class="bento-kicker">Avg. space saved</span>
+            <div class="bento-metric__value">
+              <span data-animated-number data-target="70.4" data-decimals="1">70.4</span><span class="bento-metric__unit">%</span>
+            </div>
+            <div class="bento-metric__meta">
+              <span class="delta-pill">{{ icon('arrow-up') }} 3.2 pts vs last week</span>
+              <span class="subtle">412 of 585 files optimized</span>
+            </div>
           </div>
-          <div class="product-row">
-            <span class="product-row__icon">{{ icon('text') }}</span>
-            <span><span class="product-row__title">PDF to Text</span><br><span class="product-row__desc">Extract selectable content</span></span>
-            {{ icon('arrow-right', 'product-row__arrow') }}
-          </div>
-          <div class="product-row">
-            <span class="product-row__icon">{{ icon('image') }}</span>
-            <span><span class="product-row__title">JPG to PNG</span><br><span class="product-row__desc">Lossless image conversion</span></span>
-            {{ icon('arrow-right', 'product-row__arrow') }}
+          <div class="bento-orb" aria-hidden="true">
+            <span class="bento-orb__ring"></span>
+            <span class="bento-orb__ring bento-orb__ring--two"></span>
+            <span class="bento-orb__core">{{ icon('sparkles') }}</span>
           </div>
         </div>
+
+        <div class="strength" data-strength>
+          <div class="strength__labels" aria-hidden="true">
+            <span>Light <small>&lt; 60%</small></span>
+            <span>Balanced <small>60–85%</small></span>
+            <span>Extreme <small>&gt; 85%</small></span>
+          </div>
+          <div class="strength__bar" role="group" aria-label="Compression strength preset">
+            <button class="strength__seg" type="button" data-strength-seg="light" aria-pressed="false"><span>Light</span></button>
+            <button class="strength__seg is-active" type="button" data-strength-seg="balanced" aria-pressed="true"><span>Balanced</span></button>
+            <button class="strength__seg" type="button" data-strength-seg="extreme" aria-pressed="false"><span>Extreme</span></button>
+            <span class="strength__halo" data-strength-halo aria-hidden="true"></span>
+            <span class="strength__pointer" data-strength-pointer aria-hidden="true">▼</span>
+          </div>
+          <div class="strength__hint"><strong data-strength-label>Balanced</strong> · <span data-strength-copy>Best balance of quality and size.</span></div>
+        </div>
+      </article>
+
+      <div class="bento-micro">
+        <article class="bento-card micro-stat" data-reveal>
+          <span class="micro-icon">{{ icon('bolt') }}</span>
+          <div class="micro-value"><span data-animated-number data-target="8" data-decimals="0">8</span><small>sec avg</small></div>
+          <div class="micro-label">Processing time</div>
+        </article>
+        <article class="bento-card micro-stat" data-reveal>
+          <span class="micro-icon">{{ icon('star') }}</span>
+          <div class="micro-value"><span data-animated-number data-target="4.7" data-decimals="1">4.7</span><small>/ 5</small></div>
+          <div class="micro-label">Output fidelity</div>
+        </article>
+        <article class="bento-card queue-card" data-reveal>
+          <div class="queue-head">
+            <span class="bento-kicker">Live queue</span>
+            <span class="queue-live"><i></i> Live</span>
+          </div>
+          <div class="queue-list" data-live-queue>
+            <div class="queue-row" data-queue-sample>
+              <span class="queue-text">Reading 3 PDF pages…</span>
+              <span class="queue-badge queue-badge--thinking"><i></i>Thinking</span>
+            </div>
+            <div class="queue-row" data-queue-sample>
+              <span class="queue-text">Compressed Q4_Report.pdf</span>
+              <button class="queue-btn" type="button" data-queue-download>Download</button>
+            </div>
+            <div class="queue-row" data-queue-sample>
+              <span class="queue-text">Merged 4 invoices</span>
+              <span class="queue-badge queue-badge--done">{{ icon('check') }}Done</span>
+            </div>
+            <div class="queue-row" data-queue-sample>
+              <span class="queue-text">Running OCR scan…</span>
+              <span class="queue-badge queue-badge--running"><i></i>Running</span>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <article class="bento-card chart-card" data-reveal data-spline>
+        <div class="chart-card__head">
+          <div>
+            <span class="bento-kicker">Weekly files &amp; savings</span>
+            <div class="chart-card__value"><span data-animated-number data-target="86" data-decimals="0">86</span>% <span class="chart-card__unit">average reduction</span></div>
+          </div>
+          <span class="chart-toggle"><i aria-hidden="true"></i>7 days</span>
+        </div>
+        <div class="spline-chart" data-spline-chart role="img" aria-label="Weekly savings curve: Monday 61 percent through Sunday 84 percent"></div>
+      </article>
+
+      <div class="quick-row" aria-label="Quick actions">
+        <a class="quick-card quick-card--gradient" href="{{ url_for('routes.tool_detail', tool_id='compress-pdf') }}" data-select-tool="compress-pdf" data-reveal>
+          <span class="quick-card__icon">{{ icon('compress') }}</span>
+          <span class="quick-card__body">
+            <span class="quick-card__title">Compress PDF</span>
+            <span class="quick-card__desc">Shrink large files while keeping them crisp.</span>
+          </span>
+          <span class="quick-card__foot">
+            <span class="quick-card__pill">−<span data-animated-number data-target="64" data-decimals="0">64</span>%</span>
+            <span class="quick-card__arrow">{{ icon('arrow-up-right') }}</span>
+          </span>
+        </a>
+        <a class="quick-card" href="{{ url_for('routes.tool_detail', tool_id='merge-pdf') }}" data-select-tool="merge-pdf" data-reveal>
+          <span class="quick-card__icon">{{ icon('layers') }}</span>
+          <span class="quick-card__body">
+            <span class="quick-card__title">Merge PDF</span>
+            <span class="quick-card__desc">Combine documents in the order you choose.</span>
+          </span>
+          <span class="quick-card__foot">
+            <span class="quick-card__pill">2–10 files</span>
+            <span class="quick-card__arrow">{{ icon('arrow-up-right') }}</span>
+          </span>
+        </a>
+        <a class="quick-card" href="{{ url_for('routes.tool_detail', tool_id='pdf-to-docx') }}" data-select-tool="pdf-to-docx" data-reveal>
+          <span class="quick-card__icon">{{ icon('doc') }}</span>
+          <span class="quick-card__body">
+            <span class="quick-card__title">Convert PDF</span>
+            <span class="quick-card__desc">Word, images, text, spreadsheets and more.</span>
+          </span>
+          <span class="quick-card__foot">
+            <span class="quick-card__pill">DOCX · JPG · XLSX</span>
+            <span class="quick-card__arrow">{{ icon('arrow-up-right') }}</span>
+          </span>
+        </a>
       </div>
     </div>
+
+    <aside class="live-panel" data-live-panel aria-label="Live file processor">
+      <div class="live-panel__noise" aria-hidden="true"></div>
+      <div class="live-panel__head">
+        <div class="live-panel__title-wrap">
+          <span class="live-panel__eyebrow">Live processor</span>
+          <h2 class="live-panel__tool" data-lp-tool-name>Compress PDF</h2>
+          <div class="live-panel__file" data-lp-file-name>No file selected · 0 MB</div>
+        </div>
+        <div class="live-gauge" data-lp-gauge>
+          <svg viewBox="0 0 72 72" aria-hidden="true">
+            <circle class="live-gauge__track" cx="36" cy="36" r="30"></circle>
+            <circle class="live-gauge__ring" cx="36" cy="36" r="30" data-lp-ring></circle>
+          </svg>
+          <span class="live-gauge__value" data-lp-gauge-value>0%</span>
+        </div>
+      </div>
+
+      <div class="live-timer">
+        <span class="live-timer__time" data-lp-timer>0:00</span>
+        <span class="live-timer__dot" aria-hidden="true"></span>
+        <span class="live-timer__status" data-lp-status>Ready when you are</span>
+      </div>
+
+      <div class="live-stepper" data-lp-stepper aria-hidden="true">
+        <span class="live-stepper__track"><span class="live-stepper__fill" data-lp-stepper-fill></span></span>
+        <span class="live-stepper__orb" data-lp-orb></span>
+        <span class="live-step is-active">Upload</span>
+        <span class="live-step">Analyze</span>
+        <span class="live-step">Optimize</span>
+        <span class="live-step">Ready</span>
+      </div>
+
+      <div class="live-inner">
+        <div class="live-tabs" role="tablist" aria-label="Processor views">
+          <span class="live-tabs__indicator" data-lp-tab-indicator aria-hidden="true"></span>
+          <button class="live-tab is-active" type="button" role="tab" aria-selected="true" data-lp-tab="summary">AI Summary</button>
+          <button class="live-tab" type="button" role="tab" aria-selected="false" data-lp-tab="pages">Pages</button>
+          <button class="live-tab" type="button" role="tab" aria-selected="false" data-lp-tab="settings">Settings</button>
+        </div>
+
+        <div class="live-pane is-active" data-lp-pane="summary" role="tabpanel">
+          <div class="lp-dropzone" data-lp-dropzone tabindex="0" role="button" aria-label="Choose a file or drag and drop it here">
+            <span class="lp-dropzone__icon">{{ icon('upload') }}</span>
+            <span class="lp-dropzone__title" data-lp-drop-title>Drop your PDF here</span>
+            <span class="lp-dropzone__desc" data-lp-drop-desc>or click to browse · PDF · max 50 MB</span>
+            <input type="file" class="sr-only" data-lp-input accept=".pdf" aria-label="Select file">
+          </div>
+          <div class="lp-file-chip" data-lp-file-chip hidden></div>
+          <div class="lp-summary" data-lp-summary aria-live="polite"></div>
+        </div>
+
+        <div class="live-pane" data-lp-pane="pages" role="tabpanel">
+          <div class="lp-pages" data-lp-pages>
+            <div class="lp-pages__empty">{{ icon('layers') }}<span>Add a file to preview its pages here.</span></div>
+          </div>
+        </div>
+
+        <div class="live-pane" data-lp-pane="settings" role="tabpanel">
+          <div class="lp-settings" data-lp-settings></div>
+        </div>
+
+        <div class="lp-error" data-lp-error hidden role="alert"></div>
+      </div>
+
+      <div class="live-actions">
+        <button class="btn btn--primary live-actions__main" type="button" data-lp-action>Process file</button>
+        <button class="btn live-actions__auto" type="button" data-lp-auto aria-pressed="false">{{ icon('check') }} <span data-lp-auto-label>Auto-Optimize</span></button>
+        <button class="btn live-actions__reset" type="button" data-lp-reset aria-label="Reset processor">{{ icon('undo') }} Reset</button>
+      </div>
+      <div class="live-panel__foot">
+        <span>{{ icon('shield') }} Processed securely · removed after 24h</span>
+        <a href="{{ url_for('routes.tool_detail', tool_id='compress-pdf') }}" data-lp-open>Open full workspace {{ icon('arrow-right') }}</a>
+      </div>
+    </aside>
   </div>
 </section>
 
 <div class="container">
-  <div class="value-strip">
+  <div class="value-strip" data-reveal>
     <div class="value-strip__item">
       {{ icon('shield') }}
       <div><div class="value-strip__title">Private by design</div><div class="value-strip__text">Uploads are tied to your account and removed on schedule.</div></div>
@@ -74,29 +242,17 @@
   </div>
 </div>
 
-<section class="section" id="popular">
+<section class="section catalog-home" id="all-tools">
   <div class="container">
     <div class="section__head section__head--split">
       <div>
-        <span class="eyebrow"><span class="eyebrow__line"></span> Popular tools</span>
-        <h2>Start with what you use most.</h2>
-        <p class="lead">A focused set of tools for everyday document work — each one built to do its job properly.</p>
+        <span class="eyebrow"><span class="eyebrow__line"></span> All PDF tools</span>
+        <h2>Every tool you need.</h2>
+        <p class="lead">Search by name, filter by category, and send a file straight into the live processor.</p>
       </div>
-      <a class="btn btn--secondary" href="{{ url_for('routes.tools_index') }}">View all {{ tools|length }} tools {{ icon('arrow-right') }}</a>
+      <a class="btn btn--secondary" href="{{ url_for('routes.tools_index') }}">Open catalogue {{ icon('arrow-right') }}</a>
     </div>
-    <div class="tool-grid">
-      {% for tool in popular_tools %}{{ tool_card(tool) }}{% endfor %}
-    </div>
-  </div>
-</section>
 
-<section class="section section--bordered section--tight" id="all-tools">
-  <div class="container">
-    <div class="section__head">
-      <span class="eyebrow"><span class="eyebrow__line"></span> Full catalogue</span>
-      <h2>Every tool, one place.</h2>
-      <p class="lead">Search by name, filter by category, and open a working tool in one click.</p>
-    </div>
     <div class="catalog-toolbar" data-catalog-toolbar>
       <div class="input-group">
         {{ icon('search') }}
@@ -110,17 +266,21 @@
       </div>
       <span class="catalog-count" data-catalog-count aria-live="polite"></span>
     </div>
-    <div data-catalog>
+
+    <div class="catalog-section" data-catalog>
       {% for category in categories %}
         {% if category.id != 'all' %}
-          <div class="catalog-group" data-catalog-group>
-            <div class="catalog-group__head"><h2>{{ category.name }}</h2><span>{{ tools|selectattr('category','equalto',category.id)|list|length }} tools</span></div>
+          <section class="catalog-group" data-catalog-group>
+            <div class="catalog-group__head">
+              <h2>{{ category.name }}</h2>
+              <span>{{ tools|selectattr('category','equalto',category.id)|list|length }} tools</span>
+            </div>
             <div class="tool-grid">
               {% for tool in tools if tool.category == category.id %}
                 <div data-tool-card data-tool-name="{{ tool.name|lower }}" data-tool-desc="{{ tool.description|lower }}" data-tool-category="{{ tool.category }}">{{ tool_card(tool) }}</div>
               {% endfor %}
             </div>
-          </div>
+          </section>
         {% endif %}
       {% endfor %}
       <div class="empty-state" data-catalog-empty hidden>
@@ -139,17 +299,17 @@
       <h2>Three steps. No friction.</h2>
     </div>
     <div class="how-grid">
-      <article class="how-card">
+      <article class="how-card" data-reveal>
         <span class="step-number">01</span>
         <h3 class="how-card__title">Choose a tool</h3>
-        <p class="how-card__text">Pick from the catalogue or find what you need with the command palette.</p>
+        <p class="how-card__text">Pick a card above or open the full catalogue. The live processor configures itself for that tool.</p>
       </article>
-      <article class="how-card">
+      <article class="how-card" data-reveal>
         <span class="step-number">02</span>
         <h3 class="how-card__title">Add your files</h3>
-        <p class="how-card__text">Drag and drop, browse, reorder and inspect files before anything runs.</p>
+        <p class="how-card__text">Drag and drop, reorder and inspect real pages before anything runs.</p>
       </article>
-      <article class="how-card">
+      <article class="how-card" data-reveal>
         <span class="step-number">03</span>
         <h3 class="how-card__title">Download the result</h3>
         <p class="how-card__text">Watch real processing states, then download a verified output file.</p>
@@ -221,15 +381,22 @@
   <div class="container">
     <div class="cta-band">
       <div>
-        <h2>Ready when you are.</h2>
+        <span class="eyebrow"><span class="eyebrow__line"></span> Ready when you are</span>
+        <h2>Run your next conversion now.</h2>
         <p class="lead">Open a tool, add a file and get a real result in moments.</p>
       </div>
-      <a class="btn btn--primary btn--lg" href="{{ url_for('routes.tools_index') }}">Explore the tools {{ icon('arrow-right') }}</a>
+      <div class="cta-band__actions">
+        <a class="btn btn--primary btn--lg" href="{{ url_for('routes.register') }}">Create free account {{ icon('arrow-right') }}</a>
+        <a class="btn btn--secondary btn--lg" href="{{ url_for('routes.tools_index') }}">Browse tools</a>
+      </div>
     </div>
   </div>
 </section>
 {% endblock %}
 
 {% block scripts %}
+<script type="application/json" id="fileora-tools">{{ tools|tojson }}</script>
 <script src="{{ url_for('static', filename='js/catalog.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/bento.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/live-panel.js') }}" defer></script>
 {% endblock %}

@@ -3,25 +3,32 @@
 :root {
   color-scheme: light;
 
-  --font-sans: "Inter", "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  --font-sans: "Inter", "Plus Jakarta Sans", "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
 
-  --color-bg: #ffffff;
+  --color-bg: #f3f4f6;
   --color-surface: #ffffff;
-  --color-surface-2: #f7f7f7;
-  --color-surface-3: #f2f2f2;
-  --color-text: #171717;
-  --color-text-2: #777777;
-  --color-text-3: #999999;
-  --color-border: #eaeaea;
-  --color-border-strong: #d6d6d6;
-  --color-primary: #171717;
-  --color-primary-hover: #171717;
-  --color-hover: #f2f2f2;
-  --color-danger: #171717;
+  --color-surface-2: #f8f9fb;
+  --color-surface-3: #eef0f4;
+  --color-text: #111827;
+  --color-text-2: #6b7280;
+  --color-text-3: #9ca3af;
+  --color-border: rgba(17, 24, 39, 0.07);
+  --color-border-strong: rgba(17, 24, 39, 0.14);
+  --color-primary: #111827;
+  --color-primary-hover: #1f2937;
+  --color-hover: #f1f3f5;
+  --color-lime: #a3e635;
+  --color-lime-strong: #84cc16;
+  --color-emerald: #22c55e;
+  --color-emerald-deep: #16a34a;
+  --color-emerald-ink: #15803d;
+  --gradient-lime: linear-gradient(135deg, #a3e635 0%, #22c55e 58%, #16a34a 100%);
+  --gradient-hero: radial-gradient(120% 140% at 0% 0%, #e4fb9a 0%, #a3e635 30%, #22c55e 66%, #15803d 100%);
+  --color-danger: #111827;
   --color-danger-bg: #f2f2f2;
-  --color-success: #171717;
+  --color-success: #111827;
   --color-success-bg: #f7f7f7;
-  --color-warning: #777777;
+  --color-warning: #6b7280;
   --color-warning-bg: #f7f7f7;
 
   --space-1: 4px;
@@ -34,18 +41,19 @@
   --space-8: 64px;
   --space-9: 96px;
 
-  --radius-xs: 5px;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 22px;
-  --radius-pill: 999px;
+  --radius-xs: 8px;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 28px;
+  --radius-pill: 9999px;
 
-  --shadow-sm: 0 1px 2px rgba(23, 23, 23, 0.04);
-  --shadow-md: 0 12px 32px rgba(23, 23, 23, 0.07), 0 2px 8px rgba(23, 23, 23, 0.04);
-  --shadow-lg: 0 24px 64px rgba(23, 23, 23, 0.12), 0 4px 16px rgba(23, 23, 23, 0.05);
+  --shadow-sm: 0 2px 8px rgba(17, 24, 39, 0.04);
+  --shadow-md: 0 8px 30px rgba(17, 24, 39, 0.06), 0 2px 6px rgba(17, 24, 39, 0.03);
+  --shadow-lg: 0 24px 64px rgba(17, 24, 39, 0.12), 0 4px 16px rgba(17, 24, 39, 0.05);
 
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --transition-fast: 180ms var(--ease);
   --transition: 220ms var(--ease);
   --transition-slow: 320ms var(--ease);
@@ -78,14 +86,15 @@ body {
   line-height: 1.6;
   font-weight: 400;
   letter-spacing: -0.006em;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
 }
 
 ::selection {
-  background: #eaeaea;
-  color: var(--color-text);
+  background: #bbf7d0;
+  color: #111827;
 }
 
 h1, h2, h3, h4, h5, h6, p, figure, blockquote {
@@ -274,7 +283,7 @@ hr {
   min-height: 42px;
   padding: 0 var(--space-4);
   border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--color-text);
   font-size: 0.9rem;

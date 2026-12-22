@@ -6,20 +6,27 @@
 {% block content %}
 <section class="catalog-hero">
   <div class="container">
-    <nav class="breadcrumbs" aria-label="Breadcrumb">
-      <a href="{{ url_for('routes.home') }}">Home</a>{{ icon('chevron-right') }}<span>All tools</span>
-    </nav>
-    <div class="section__head section__head--hero">
-      <span class="eyebrow"><span class="eyebrow__line"></span> Catalogue</span>
-      <h1>Every tool you need.</h1>
-      <p class="lead">Search the complete Fileora toolkit. Every card opens a real conversion workspace.</p>
+    <div class="catalog-hero__card" data-reveal>
+      <div class="catalog-hero__copy">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="{{ url_for('routes.home') }}">Home</a>{{ icon('chevron-right') }}<span>All tools</span>
+        </nav>
+        <span class="eyebrow eyebrow--pill"><span class="eyebrow__spark" aria-hidden="true"></span> {{ tools|length }} working tools</span>
+        <h1>Every tool you need. <span class="bento-title__accent">One clean workspace.</span></h1>
+        <p class="lead">Search the complete Fileora toolkit. Every card opens a real conversion workspace running on your actual files.</p>
+      </div>
+      <div class="catalog-hero__stats">
+        <div class="hero-stat"><strong>{{ tools|length }}</strong><span>tools ready</span></div>
+        <div class="hero-stat"><strong>50<small>MB</small></strong><span>per file</span></div>
+        <div class="hero-stat"><strong>24<small>h</small></strong><span>auto cleanup</span></div>
+      </div>
     </div>
   </div>
 </section>
 
-<section class="section section--tight">
+<section class="section section--tight catalog-page">
   <div class="container">
-    <div class="catalog-toolbar" data-catalog-toolbar>
+    <div class="catalog-toolbar catalog-toolbar--sticky" data-catalog-toolbar>
       <div class="input-group">
         {{ icon('search') }}
         <label class="sr-only" for="catalog-search">Search tools</label>
@@ -27,7 +34,7 @@
       </div>
       <div class="chip-filters" role="group" aria-label="Filter tools by category">
         {% for category in categories %}
-          <button class="chip" type="button" data-catalog-filter="{{ category.id }}" aria-pressed="false">{{ category.name }}</button>
+          <button class="chip{% if loop.first %} is-active{% endif %}" type="button" data-catalog-filter="{{ category.id }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ category.name }}</button>
         {% endfor %}
       </div>
       <span class="catalog-count" data-catalog-count aria-live="polite"></span>
@@ -37,7 +44,10 @@
       {% for category in categories %}
         {% if category.id != 'all' %}
           <section class="catalog-group" data-catalog-group>
-            <div class="catalog-group__head"><h2>{{ category.name }}</h2><span>{{ tools|selectattr('category','equalto',category.id)|list|length }} tools</span></div>
+            <div class="catalog-group__head">
+              <h2>{{ category.name }}</h2>
+              <span>{{ tools|selectattr('category','equalto',category.id)|list|length }} tools</span>
+            </div>
             <div class="tool-grid">
               {% for tool in tools if tool.category == category.id %}
                 <div data-tool-card data-tool-name="{{ tool.name|lower }}" data-tool-desc="{{ tool.description|lower }}" data-tool-category="{{ tool.category }}">{{ tool_card(tool) }}</div>

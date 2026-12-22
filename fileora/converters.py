@@ -9,7 +9,9 @@ from __future__ import annotations
 import csv
 import io
 import os
+import re
 import zipfile
+from collections import Counter
 from pathlib import Path
 
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -336,6 +338,175 @@ def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
         with open(target, "wb") as handle:
             writer.write(handle)
         return target, f"{_stem(first)}-compressed.pdf"
+
+    if operation == "pdf_to_jpg":
+        doc = fitz.open(first)
+        try:
+            dpi = max(72, min(300, int(options.get("dpi") or 150)))
+            quality = max(40, min(95, int(options.get("quality") or 85)))
+            total = doc.page_count
+            target = _output_path(out_dir, f"{_stem(first)}-pages-jpg.zip")
+            with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+                for index in range(total):
+                    _check(cancel_cb)
+                    pix = doc.load_page(index).get_pixmap(dpi=dpi, alpha=False)
+                    image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+                    buffer = io.BytesIO()
+                    image.save(buffer, format="JPEG", quality=quality, optimize=True)
+                    archive.writestr(f"{_stem(first)}-page-{index + 1:03d}.jpg", buffer.getvalue())
+                    progress_cb(50 + int(45 * (index + 1) / total), f"Exported page {index + 1} of {total}")
+            return target, f"{_stem(first)}-pages-jpg.zip"
+        finally:
+            doc.close()
+
+    if operation == "extract_pages":
+        reader = PdfReader(first)
+        if reader.is_encrypted and reader.decrypt(str(options.get("password") or "")) == 0:
+            raise ValueError("This PDF is password protected. Use Unlock PDF first.")
+        selected = sorted(_parse_pages(str(options.get("pages") or ""), len(reader.pages)))
+        writer = PdfWriter()
+        for position, index in enumerate(selected, start=1):
+            _check(cancel_cb)
+            writer.add_page(reader.pages[index])
+            progress_cb(50 + int(45 * position / len(selected)), f"Kept page {index + 1}")
+        target = _output_path(out_dir, f"{_stem(first)}-selected.pdf")
+        with open(target, "wb") as handle:
+            writer.write(handle)
+        return target, f"{_stem(first)}-selected.pdf"
+
+    if operation == "add_page_numbers":
+        doc = fitz.open(first)
+        try:
+            total = doc.page_count
+            font_size = max(7, min(24, int(options.get("font_size") or 11)))
+            try:
+                start_number = max(1, min(9999, int(str(options.get("start_number") or "1").strip() or "1")))
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Start number must be a whole number.") from exc
+            for index in range(total):
+                _check(cancel_cb)
+                page = doc.load_page(index)
+                label = str(start_number + index)
+                width = fitz.get_text_length(label, fontname="helv", fontsize=font_size)
+                page.insert_text(
+                    ((page.rect.width - width) / 2, page.rect.height - 24),
+                    label, fontname="helv", fontsize=font_size, color=(0.28, 0.30, 0.34),
+                )
+                progress_cb(50 + int(45 * (index + 1) / total), f"Numbered page {index + 1} of {total}")
+            target = _output_path(out_dir, f"{_stem(first)}-numbered.pdf")
+            doc.save(target, garbage=3, deflate=True)
+            return target, f"{_stem(first)}-numbered.pdf"
+        finally:
+            doc.close()
+
+    if operation == "protect_pdf":
+        password = str(options.get("password") or "")
+        if len(password) < 4:
+            raise ValueError("Enter a password with at least 4 characters.")
+        reader = PdfReader(first)
+        if reader.is_encrypted and reader.decrypt("") == 0:
+            raise ValueError("This PDF is already password protected. Unlock it first.")
+        writer = PdfWriter()
+        for page in reader.pages:
+            _check(cancel_cb)
+            writer.add_page(page)
+        writer.encrypt(user_password=password, owner_password=password, algorithm="AES-256")
+        target = _output_path(out_dir, f"{_stem(first)}-protected.pdf")
+        with open(target, "wb") as handle:
+            writer.write(handle)
+        progress_cb(90, "PDF encrypted with AES-256")
+        return target, f"{_stem(first)}-protected.pdf"
+
+    if operation == "unlock_pdf":
+        password = str(options.get("password") or "")
+        reader = PdfReader(first)
+        if reader.is_encrypted:
+            try:
+                unlocked = reader.decrypt(password)
+            except Exception as exc:
+                raise ValueError("That password could not unlock this PDF.") from exc
+            if not unlocked:
+                raise ValueError("Incorrect password for this PDF.")
+        writer = PdfWriter()
+        for page in reader.pages:
+            _check(cancel_cb)
+            writer.add_page(page)
+        target = _output_path(out_dir, f"{_stem(first)}-unlocked.pdf")
+        with open(target, "wb") as handle:
+            writer.write(handle)
+        progress_cb(90, "Password protection removed")
+        return target, f"{_stem(first)}-unlocked.pdf"
+
+    if operation == "pdf_to_docx":
+        doc = fitz.open(first)
+        try:
+            total = doc.page_count
+            document = Document()
+            for index in range(total):
+                _check(cancel_cb)
+                text = doc.load_page(index).get_text("text")
+                for line in text.splitlines():
+                    if line.strip():
+                        document.add_paragraph(line.strip())
+                if index < total - 1:
+                    document.add_page_break()
+                progress_cb(50 + int(45 * (index + 1) / total), f"Converted page {index + 1} of {total}")
+            target = _output_path(out_dir, f"{_stem(first)}.docx")
+            document.save(target)
+            return target, f"{_stem(first)}.docx"
+        finally:
+            doc.close()
+
+    if operation == "summarize_pdf":
+        doc = fitz.open(first)
+        try:
+            total = doc.page_count
+            chunks: list[str] = []
+            for index in range(total):
+                _check(cancel_cb)
+                chunks.append(doc.load_page(index).get_text("text"))
+                progress_cb(35 + int(30 * (index + 1) / total), f"Read page {index + 1} of {total}")
+        finally:
+            doc.close()
+        text = re.sub(r"\s+", " ", " ".join(chunks)).strip()
+        if not text:
+            raise ValueError("No selectable text was found in this PDF. Scanned pages need OCR first.")
+        try:
+            limit = max(1, min(15, int(options.get("sentences") or 5)))
+        except (TypeError, ValueError):
+            limit = 5
+        raw_sentences = re.split(r"(?<=[.!?])\s+", text)
+        sentences = [sentence.strip() for sentence in raw_sentences if len(sentence.strip()) >= 25]
+        if not sentences:
+            sentences = [text[:500]]
+        stopwords = {
+            "the", "and", "for", "that", "with", "this", "from", "have", "will", "not", "are", "was", "were",
+            "been", "their", "there", "they", "which", "would", "could", "should", "about", "into", "than",
+            "then", "when", "where", "what", "your", "you", "our", "its", "but", "has", "had", "were", "also",
+            "more", "most", "such", "can", "may", "one", "two", "all", "any", "each", "other", "some", "only",
+        }
+        words = [word.lower() for word in re.findall(r"[A-Za-z][A-Za-z'-]{2,}", text)]
+        frequencies = Counter(word for word in words if word not in stopwords)
+        scored = []
+        for index, sentence in enumerate(sentences):
+            tokens = [word.lower() for word in re.findall(r"[A-Za-z][A-Za-z'-]{2,}", sentence)]
+            if not tokens:
+                continue
+            score = sum(frequencies[token] for token in tokens if token not in stopwords) / (len(tokens) ** 0.5)
+            scored.append((score, index, sentence))
+        chosen = sorted(sorted(scored, key=lambda item: (-item[0], item[1]))[:limit], key=lambda item: item[1])
+        lines = [
+            "FILEORA SUMMARY",
+            "=" * 30,
+            f"Document: {original_names[0]}",
+            f"Pages: {total}",
+            "",
+        ]
+        lines.extend(f"- {sentence}" for _, _, sentence in chosen)
+        target = _output_path(out_dir, f"{_stem(first)}-summary.txt")
+        Path(target).write_text("\n".join(lines) + "\n", encoding="utf-8")
+        progress_cb(90, "Summary written")
+        return target, f"{_stem(first)}-summary.txt"
 
     if operation == "inspect_pdf":
         doc = fitz.open(first)

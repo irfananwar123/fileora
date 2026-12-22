@@ -2,16 +2,18 @@
   <div class="container">
     <div class="footer-grid">
       <div class="footer-brand">
-        <img src="{{ url_for('static', filename='assets/logo-dark.svg') }}" alt="Fileora" width="132" height="22">
+        <img src="{{ url_for('static', filename='assets/logo-dark.svg') }}" alt="Fileora" width="160" height="27">
         <p>Convert, edit and manage documents with precise, dependable tools. Built for real work.</p>
       </div>
       <div>
         <div class="footer-title">Tools</div>
         <div class="footer-links">
-          <a href="{{ url_for('routes.tools_index', category='pdf') }}">PDF tools</a>
-          <a href="{{ url_for('routes.tools_index', category='image') }}">Image tools</a>
-          <a href="{{ url_for('routes.tools_index', category='office') }}">Office tools</a>
-          <a href="{{ url_for('routes.tools_index') }}">All tools</a>
+          <a href="{{ url_for('routes.tools_index', category='organize') }}">Organize PDF</a>
+          <a href="{{ url_for('routes.tools_index', category='optimize') }}">Optimize PDF</a>
+          <a href="{{ url_for('routes.tools_index', category='convert-from-pdf') }}">Convert from PDF</a>
+          <a href="{{ url_for('routes.tools_index', category='convert-to-pdf') }}">Convert to PDF</a>
+          <a href="{{ url_for('routes.tools_index', category='security') }}">Security &amp; Sign</a>
+          <a href="{{ url_for('routes.tools_index') }}">All {{ all_tools|length }} tools</a>
         </div>
       </div>
       <div>
@@ -41,9 +43,10 @@
         <div class="footer-title">Popular</div>
         <div class="footer-links">
           <a href="{{ url_for('routes.tool_detail', tool_id='merge-pdf') }}">Merge PDF</a>
-          <a href="{{ url_for('routes.tool_detail', tool_id='pdf-to-text') }}">PDF to text</a>
-          <a href="{{ url_for('routes.tool_detail', tool_id='jpg-to-png') }}">JPG to PNG</a>
-          <a href="{{ url_for('routes.tool_detail', tool_id='csv-to-xlsx') }}">CSV to XLSX</a>
+          <a href="{{ url_for('routes.tool_detail', tool_id='compress-pdf') }}">Compress PDF</a>
+          <a href="{{ url_for('routes.tool_detail', tool_id='pdf-to-text') }}">PDF to Text</a>
+          <a href="{{ url_for('routes.tool_detail', tool_id='pdf-to-jpg') }}">PDF to JPG</a>
+          <a href="{{ url_for('routes.tool_detail', tool_id='summarize-pdf') }}">Summarize PDF</a>
         </div>
       </div>
     </div>
