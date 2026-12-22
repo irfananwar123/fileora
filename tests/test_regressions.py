@@ -24,7 +24,7 @@ import unittest
 import uuid
 import zlib
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from PIL import Image
 from pptx import Presentation
@@ -330,6 +330,36 @@ class FileoraRegressionTests(unittest.TestCase):
 
         response = self.submit("pptx-to-text", "broken.pptx", b"PK\x03\x04broken", "application/octet-stream")
         self.assertEqual(response.status_code, 400)
+
+    def test_current_user_closes_connection_on_success_and_error(self):
+        from flask import session
+
+        import fileora.security as security
+
+        row = {"id": "u1", "name": "User", "email": "u@example.test", "role": "user",
+               "plan": "Free", "created_at": "", "last_login_at": None}
+        for outcome in (row, RuntimeError("database unavailable")):
+            with self.app.test_request_context("/"):
+                session["uid"] = "u1"
+                conn = MagicMock()
+                query = (patch("fileora.security.query_one", side_effect=outcome)
+                         if isinstance(outcome, Exception)
+                         else patch("fileora.security.query_one", return_value=outcome))
+                with patch("fileora.security.connect_db", return_value=conn), query:
+                    result = security.current_user()
+                conn.close.assert_called_once()
+                if isinstance(outcome, Exception):
+                    self.assertIsNone(result)
+                else:
+                    self.assertEqual(result["id"], "u1")
+
+    def test_protected_routes_fail_closed_on_database_error(self):
+        with patch("fileora.security.connect_db", side_effect=RuntimeError("database unavailable")):
+            page = self.client.get("/dashboard")
+            self.assertEqual(page.status_code, 302)
+            self.assertIn("/login", page.headers["Location"])
+            api = self.client.get("/api/admin/summary")
+            self.assertEqual(api.status_code, 401)
 
     def test_cross_user_job_access_denied(self):
         job = self.wait(self.submit("resize-image", "mine.png", image_bytes("PNG"), "image/png",

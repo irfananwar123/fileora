@@ -415,9 +415,17 @@ def connect_db() -> Any:
                 "Slow database acquire %.2fs (pool size=%s available=%s waiting=%s).",
                 elapsed, stats.get("pool_size"), stats.get("pool_available"), stats.get("requests_waiting"),
             )
-        if breaker is not None:
-            breaker.success()
-        return PostgresConnection(raw, pool)
+        try:
+            if breaker is not None:
+                breaker.success()
+            return PostgresConnection(raw, pool)
+        except BaseException:
+            # Never lose a raw connection if wrapper creation fails.
+            try:
+                pool.putconn(raw)
+            except Exception:
+                logger.exception("Could not return the database connection to the pool")
+            raise
     conn = sqlite3.connect(current_app.config["DATABASE"], timeout=30)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
