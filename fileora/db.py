@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     message TEXT,
     progress INTEGER NOT NULL DEFAULT 0,
     cancel_requested INTEGER NOT NULL DEFAULT 0,
+    attempts INTEGER NOT NULL DEFAULT 0,
     options TEXT,
     created_at TEXT NOT NULL,
     started_at TEXT,
@@ -97,6 +98,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     message TEXT,
     progress INTEGER NOT NULL DEFAULT 0,
     cancel_requested INTEGER NOT NULL DEFAULT 0,
+    attempts INTEGER NOT NULL DEFAULT 0,
     options TEXT,
     created_at TEXT NOT NULL,
     started_at TEXT,
@@ -349,11 +351,14 @@ def ensure_schema_upgrades() -> None:
     with closing(connect_db()) as conn:
         if is_postgres():
             conn.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS heartbeat_at TEXT")
+            conn.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0")
             conn.commit()
             return
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(jobs)").fetchall()}
         if "heartbeat_at" not in columns:
             conn.execute("ALTER TABLE jobs ADD COLUMN heartbeat_at TEXT")
+        if "attempts" not in columns:
+            conn.execute("ALTER TABLE jobs ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0")
         conn.commit()
 
 

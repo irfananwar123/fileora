@@ -34,6 +34,7 @@ sys.path.insert(0, str(ROOT))
 
 from fileora import create_app  # noqa: E402
 from fileora.config import DevelopmentConfig  # noqa: E402
+from fileora.db import connect_db, query_one, utcnow  # noqa: E402
 
 
 def png_chunk(kind: bytes, data: bytes) -> bytes:
@@ -88,6 +89,10 @@ class FileoraRegressionTests(unittest.TestCase):
             DB_POOL_MIN = 1
             DB_POOL_MAX = 3
             PROXY_COUNT = 0
+            JOB_WORKERS = 2
+            JOB_MAX_ATTEMPTS = 2
+            JOB_POLL_SECONDS = 0.2
+            MAX_PENDING_JOBS = 50
 
         cls.app = create_app(TestConfig)
         cls.client = cls.app.test_client()
@@ -129,6 +134,111 @@ class FileoraRegressionTests(unittest.TestCase):
             return response.data
         finally:
             response.close()
+
+    def insert_job(self, status="QUEUED", attempts=0, heartbeat=None, tool_id="resize-image",
+                   options='{"width":"64"}', source=True) -> str:
+        """Insert a job directly, as if it had been accepted before a restart."""
+        with self.app.app_context():
+            conn = connect_db()
+            try:
+                owner = query_one(conn, "SELECT id FROM users WHERE LOWER(email)=LOWER(?)", ("demo@fileora.app",))
+                job_id = uuid.uuid4().hex
+                source_dir = Path(self.app.config["UPLOAD_ROOT"]) / job_id / "source"
+                source_dir.mkdir(parents=True, exist_ok=True)
+                if source:
+                    (source_dir / "001.png").write_bytes(image_bytes("PNG", size=(200, 100)))
+                now = utcnow()
+                conn.execute(
+                    "INSERT INTO jobs (id,user_id,tool_id,status,source_names,source_count,total_bytes,"
+                    "progress,message,options,created_at,started_at,heartbeat_at,attempts) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (job_id, owner["id"], tool_id, status, '["resume.png"]', 1, 100, 15,
+                     "Queued for processing.", options, now,
+                     now if status in {"PROCESSING", "FINALIZING"} else None,
+                     heartbeat or now, attempts),
+                )
+                conn.commit()
+                return job_id
+            finally:
+                conn.close()
+
+    def test_queued_job_is_picked_up_from_database(self):
+        # Regression for the reported bug: the old in-memory queue lost this row
+        # on restart, leaving it at "Queued / 15%" forever. The database is now the queue.
+        job_id = self.insert_job(status="QUEUED")
+        job = self.wait(job_id, limit=600)
+        self.assertEqual(job["status"], "COMPLETED", job)
+        self.assertEqual(job["progress"], 100)
+
+    def test_interrupted_job_is_recovered(self):
+        from datetime import datetime, timedelta, timezone
+        old = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat(timespec="seconds")
+        job_id = self.insert_job(status="PROCESSING", attempts=0, heartbeat=old)
+        self.app.extensions["job_manager"]._recover_interrupted_jobs()
+        job = self.wait(job_id, limit=600)
+        self.assertEqual(job["status"], "COMPLETED", job)
+
+    def test_bounded_retries_on_temporary_failure(self):
+        from unittest.mock import patch
+        with patch("fileora.jobs.convert", side_effect=RuntimeError("temporary worker failure")):
+            response = self.submit("resize-image", "retry.png", image_bytes("PNG"), "image/png", '{"width":"32"}')
+            self.assertEqual(response.status_code, 202)
+            job = self.wait(response.json["id"], limit=1200)
+        self.assertEqual(job["status"], "FAILED", job)
+        self.assertIn("temporary worker failure", job["error"])
+        with self.app.app_context():
+            conn = connect_db()
+            try:
+                row = query_one(conn, "SELECT attempts,status FROM jobs WHERE id=?", (job["id"],))
+            finally:
+                conn.close()
+        self.assertEqual(row["status"], "FAILED")
+        self.assertEqual(row["attempts"], 2)
+
+    def test_cancel_queued_job(self):
+        from unittest.mock import patch
+        with patch("fileora.jobs.JobManager._claim_next_job", return_value=None):
+            job_id = self.insert_job(status="QUEUED")
+            response = self.client.post(f"/api/jobs/{job_id}/cancel", headers={"X-CSRF-Token": self.csrf("/")})
+            self.assertEqual(response.status_code, 200, response.text)
+        with self.app.app_context():
+            conn = connect_db()
+            try:
+                row = query_one(conn, "SELECT status FROM jobs WHERE id=?", (job_id,))
+            finally:
+                conn.close()
+        self.assertEqual(row["status"], "CANCELLED")
+
+    def test_progress_is_monotonic_and_100_only_when_completed(self):
+        from reportlab.pdfgen import canvas as pdf_canvas
+        buffer = io.BytesIO()
+        pdf = pdf_canvas.Canvas(buffer)
+        for index in range(5):
+            pdf.drawString(72, 720, f"Page {index + 1}")
+            pdf.showPage()
+        pdf.save()
+        response = self.submit("pdf-to-png", "pages.pdf", buffer.getvalue(), "application/pdf", '{"dpi":"300"}')
+        self.assertEqual(response.status_code, 202)
+        job_id = response.json["id"]
+        seen = []
+        for _ in range(600):
+            job = self.client.get("/api/jobs/" + job_id).json
+            seen.append((job["status"], job["progress"]))
+            if job["status"] in {"COMPLETED", "FAILED", "CANCELLED"}:
+                break
+            time.sleep(0.01)
+        values = [progress for _, progress in seen]
+        self.assertEqual(values, sorted(values), seen)
+        for status, progress in seen:
+            if progress == 100:
+                self.assertEqual(status, "COMPLETED")
+        self.assertEqual(seen[-1][0], "COMPLETED", seen[-1])
+
+    def test_multiple_jobs_complete(self):
+        job_ids = [self.submit("resize-image", f"multi-{index}.png", image_bytes("PNG"),
+                               "image/png", '{"width":"48"}').json["id"] for index in range(3)]
+        for job_id in job_ids:
+            self.assertEqual(self.wait(job_id, limit=600)["status"], "COMPLETED")
 
     def test_health(self):
         response = self.client.get("/health")

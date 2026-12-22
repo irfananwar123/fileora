@@ -4,10 +4,10 @@ import base64
 import io
 import json
 import os
-import queue
 import re
 import shutil
 import threading
+import time
 import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -18,7 +18,7 @@ from werkzeug.utils import secure_filename
 import pymupdf as fitz
 
 from .converters import ConversionCancelled, MAX_IMAGE_PIXELS, convert
-from .db import get_db, log_event, query_all, query_one, setting, utcnow
+from .db import get_db, is_postgres, log_event, query_all, query_one, setting, utcnow
 from .security import current_user, login_required, new_id
 from .tools import TOOL_MAP
 
@@ -27,7 +27,6 @@ jobs_bp = Blueprint("jobs", __name__)
 ACTIVE_STATUSES = ("QUEUED", "VALIDATING", "PROCESSING", "FINALIZING")
 TERMINAL_STATUSES = ("COMPLETED", "FAILED", "CANCELLED")
 IMAGE_FORMATS = {".jpg": {"JPEG"}, ".jpeg": {"JPEG"}, ".png": {"PNG"}, ".webp": {"WEBP"}, ".bmp": {"BMP"}}
-STALE_JOB_MINUTES = max(5, int(os.environ.get("FILEORA_STALE_JOB_MINUTES", "20")))
 
 ALLOWED_SIGNATURES = {
     ".pdf": [b"%PDF"],
@@ -245,6 +244,15 @@ def create_job():
         total_bytes += size
 
     conn = get_db()
+    active = query_one(
+        conn,
+        "SELECT COUNT(*) AS n FROM jobs WHERE status IN ('QUEUED','VALIDATING','PROCESSING','FINALIZING')",
+    )["n"]
+    if active >= current_app.config["MAX_PENDING_JOBS"]:
+        shutil.rmtree(job_dir, ignore_errors=True)
+        response = jsonify({"error": "The conversion service is busy right now. Please try again in a moment."})
+        response.headers["Retry-After"] = "30"
+        return response, 503
     conn.execute(
         """INSERT INTO jobs (id,user_id,tool_id,status,source_names,source_count,total_bytes,
            progress,message,options,created_at,heartbeat_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
@@ -255,7 +263,8 @@ def create_job():
         ),
     )
     log_event(conn, "job_created", f"{tool['name']} queued with {len(names)} file(s)", user["id"], request.remote_addr)
-    current_app.extensions["job_manager"].enqueue(job_id)
+    current_app.extensions["job_manager"].notify()
+    current_app.logger.info("Job %s accepted (%s).", job_id, tool["id"])
     return jsonify({"id": job_id, "status": "QUEUED", "progress": 15}), 202
 
 
@@ -308,59 +317,132 @@ def download_job(job_id: str):
     return send_file(row["output_path"], as_attachment=True, download_name=row["output_name"] or "fileora-output")
 
 
+class ProcessingTimeout(Exception):
+    pass
+
+
 class JobManager:
+    """Database-backed conversion worker.
+
+    Jobs live in PostgreSQL/SQLite and are claimed atomically, so any Gunicorn
+    worker can process any job and nothing is lost when a process restarts.
+    The in-memory queue only existed per process and lost jobs on restart.
+    """
+
     def __init__(self, app):
         self.app = app
-        self.queue: queue.Queue[str | None] = queue.Queue()
         self.threads: list[threading.Thread] = []
         self.running = False
         self.stop_event = threading.Event()
+        self.wake = threading.Event()
+        self._claim_lock = threading.Lock()
+        self._last_claim_error = 0.0
+        self.worker_count = max(1, int(app.config.get("JOB_WORKERS", 1)))
+        self.max_attempts = max(1, int(app.config.get("JOB_MAX_ATTEMPTS", 3)))
+        self.job_timeout = max(30, int(app.config.get("JOB_TIMEOUT_SECONDS", 480)))
+        self.stale_minutes = max(5, int(app.config.get("STALE_JOB_MINUTES", 15)))
+        self.poll_seconds = max(0.2, float(app.config.get("JOB_POLL_SECONDS", 1.0)))
 
     def start(self) -> None:
-        self._recover_stale_jobs()
-        self._cleanup_expired()
+        if self.running:
+            return
         self.running = True
-        for index in range(2):
+        self._recover_interrupted_jobs()
+        self._cleanup_expired()
+        for index in range(self.worker_count):
             thread = threading.Thread(target=self._worker, name=f"fileora-worker-{index}", daemon=True)
             thread.start()
             self.threads.append(thread)
-        cleanup = threading.Thread(target=self._cleanup_loop, name="fileora-cleanup", daemon=True)
-        cleanup.start()
-        self.threads.append(cleanup)
+        maintenance = threading.Thread(target=self._maintenance_loop, name="fileora-maintenance", daemon=True)
+        maintenance.start()
+        self.threads.append(maintenance)
+        self.app.logger.info("Job manager started with %s worker(s).", self.worker_count)
 
     def stop(self) -> None:
         if not self.running:
             return
         self.running = False
         self.stop_event.set()
-        for _ in range(2):
-            self.queue.put(None)
+        self.wake.set()
 
-    def enqueue(self, job_id: str) -> None:
-        self.queue.put(job_id)
+    def notify(self) -> None:
+        """Wake local workers after a job is committed; the database is the queue."""
+        self.wake.set()
 
-    def _cleanup_loop(self) -> None:
-        while not self.stop_event.wait(3600):
-            self._cleanup_expired()
+    def _maintenance_loop(self) -> None:
+        minutes = 0
+        while not self.stop_event.wait(60):
+            minutes += 1
+            self._recover_interrupted_jobs()
+            if minutes % 60 == 0:
+                self._cleanup_expired()
 
-    def _recover_stale_jobs(self) -> None:
-        """Fail jobs interrupted by a Render restart instead of leaving them at 10%."""
+    def _claim_next_job(self) -> str | None:
+        """Atomically claim one queued job; exactly one worker can win a job."""
         with self.app.app_context():
             conn = get_db()
-            cutoff = (datetime.now(timezone.utc) - timedelta(minutes=STALE_JOB_MINUTES)).isoformat()
+            now = utcnow()
             try:
-                result = conn.execute(
-                    "UPDATE jobs SET status='FAILED', error=?, message='Job interrupted.', completed_at=?, heartbeat_at=? "
-                    "WHERE status IN ('QUEUED','VALIDATING','PROCESSING','FINALIZING') "
-                    "AND COALESCE(heartbeat_at, started_at, created_at) < ?",
-                    ("The server restarted before this job finished. Please retry.", utcnow(), utcnow(), cutoff),
-                )
-                conn.commit()
-                if result.rowcount:
-                    self.app.logger.warning("Marked %s stale job(s) as failed after restart.", result.rowcount)
+                if is_postgres():
+                    row = conn.execute(
+                        "UPDATE jobs SET status='VALIDATING', progress=25, "
+                        "message='Validating conversion options…', heartbeat_at=?, "
+                        "started_at=COALESCE(started_at, ?), attempts=attempts+1 "
+                        "WHERE id = (SELECT id FROM jobs WHERE status='QUEUED' "
+                        "ORDER BY created_at ASC LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id",
+                        (now, now),
+                    ).fetchone()
+                    conn.commit()
+                    return row["id"] if row else None
+                # SQLite is single-process (development); a lock covers select+update.
+                with self._claim_lock:
+                    row = query_one(conn, "SELECT id FROM jobs WHERE status='QUEUED' ORDER BY created_at ASC LIMIT 1")
+                    if row is None:
+                        conn.commit()
+                        return None
+                    updated = conn.execute(
+                        "UPDATE jobs SET status='VALIDATING', progress=25, "
+                        "message='Validating conversion options…', heartbeat_at=?, "
+                        "started_at=COALESCE(started_at, ?), attempts=attempts+1 "
+                        "WHERE id=? AND status='QUEUED'",
+                        (now, now, row["id"]),
+                    )
+                    conn.commit()
+                    return row["id"] if updated.rowcount else None
             except Exception:
                 conn.rollback()
-                self.app.logger.exception("Could not recover stale jobs")
+                if time.monotonic() - self._last_claim_error > 60:
+                    self._last_claim_error = time.monotonic()
+                    self.app.logger.exception("Could not claim a queued job")
+                return None
+
+    def _recover_interrupted_jobs(self) -> None:
+        """Requeue jobs whose worker died, instead of leaving them active forever."""
+        with self.app.app_context():
+            conn = get_db()
+            cutoff = (datetime.now(timezone.utc) - timedelta(minutes=self.stale_minutes)).isoformat()
+            try:
+                exhausted = conn.execute(
+                    "UPDATE jobs SET status='FAILED', error=?, message='Job interrupted.', completed_at=?, heartbeat_at=? "
+                    "WHERE status IN ('VALIDATING','PROCESSING','FINALIZING') "
+                    "AND COALESCE(heartbeat_at, started_at, created_at) < ? AND attempts >= ?",
+                    ("The conversion was interrupted too many times. Please retry.", utcnow(), utcnow(), cutoff, self.max_attempts),
+                )
+                requeued = conn.execute(
+                    "UPDATE jobs SET status='QUEUED', progress=15, message=?, error=NULL, started_at=NULL, heartbeat_at=? "
+                    "WHERE status IN ('VALIDATING','PROCESSING','FINALIZING') "
+                    "AND COALESCE(heartbeat_at, started_at, created_at) < ? AND attempts < ?",
+                    ("Resuming after an interruption…", utcnow(), cutoff, self.max_attempts),
+                )
+                conn.commit()
+                if requeued.rowcount:
+                    self.app.logger.warning("Requeued %s interrupted job(s).", requeued.rowcount)
+                    self.wake.set()
+                if exhausted.rowcount:
+                    self.app.logger.warning("Marked %s interrupted job(s) as failed after retries.", exhausted.rowcount)
+            except Exception:
+                conn.rollback()
+                self.app.logger.exception("Could not recover interrupted jobs")
 
     def _cleanup_expired(self) -> None:
         with self.app.app_context():
@@ -379,36 +461,51 @@ class JobManager:
                 conn.commit()
             except Exception:
                 conn.rollback()
+                self.app.logger.exception("Could not clean up expired jobs")
 
     def _worker(self) -> None:
-        while True:
-            job_id = self.queue.get()
-            if job_id is None:
-                self.queue.task_done()
-                break
+        while not self.stop_event.is_set():
+            job_id = self._claim_next_job()
+            if not job_id:
+                self.wake.wait(self.poll_seconds)
+                self.wake.clear()
+                continue
+            self.wake.clear()
             try:
                 self._process(job_id)
-            except Exception as exc:  # Keep the worker alive on unexpected errors.
-                with self.app.app_context():
-                    conn = get_db()
-                    try:
-                        safe = _safe_error(exc, current_app.config["UPLOAD_ROOT"])
-                        conn.execute(
-                            "UPDATE jobs SET status='FAILED', error=?, message='Conversion failed.', completed_at=?, heartbeat_at=? "
-                            "WHERE id=? AND status NOT IN ('COMPLETED','FAILED','CANCELLED')",
-                            (safe, utcnow(), utcnow(), job_id),
-                        )
-                        conn.commit()
-                    except Exception:
-                        conn.rollback()
-            finally:
-                self.queue.task_done()
+            except Exception as exc:  # Keep the worker alive and record the failure.
+                self._handle_unexpected(job_id, exc)
+
+    def _handle_unexpected(self, job_id: str, exc: Exception) -> None:
+        self.app.logger.exception("Worker crashed while processing job %s", job_id)
+        safe = _safe_error(exc, self.app.config["UPLOAD_ROOT"])
+        with self.app.app_context():
+            conn = get_db()
+            try:
+                row = query_one(conn, "SELECT attempts FROM jobs WHERE id=?", (job_id,))
+                if row is None:
+                    return
+                attempts = int(row["attempts"] or 1)
+                if attempts < self.max_attempts:
+                    conn.execute(
+                        "UPDATE jobs SET status='QUEUED', progress=15, message=?, started_at=NULL, heartbeat_at=? WHERE id=?",
+                        (f"Retrying after an error (attempt {attempts + 1} of {self.max_attempts})…", utcnow(), job_id),
+                    )
+                else:
+                    conn.execute(
+                        "UPDATE jobs SET status='FAILED', error=?, message='Conversion failed.', completed_at=?, heartbeat_at=? WHERE id=?",
+                        (safe, utcnow(), utcnow(), job_id),
+                    )
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                self.app.logger.exception("Could not record the worker failure for job %s", job_id)
 
     def _process(self, job_id: str) -> None:
         with self.app.app_context():
             conn = get_db()
             row = query_one(conn, "SELECT * FROM jobs WHERE id=?", (job_id,))
-            if row is None or row["status"] in TERMINAL_STATUSES:
+            if row is None or row["status"] in TERMINAL_STATUSES or row["status"] != "VALIDATING":
                 return
             if row["cancel_requested"]:
                 conn.execute(
@@ -418,16 +515,6 @@ class JobManager:
                 conn.commit()
                 return
 
-            # Claim atomically so another Gunicorn worker can never process the same job twice.
-            claimed = conn.execute(
-                "UPDATE jobs SET status='VALIDATING', progress=25, message='Validating conversion options…', heartbeat_at=? "
-                "WHERE id=? AND status='QUEUED'",
-                (utcnow(), job_id),
-            )
-            conn.commit()
-            if not claimed.rowcount:
-                return
-            row = query_one(conn, "SELECT * FROM jobs WHERE id=?", (job_id,))
             tool = TOOL_MAP.get(row["tool_id"])
             if tool is None:
                 self._fail(conn, job_id, row["user_id"], "Unknown tool.", 25, "Job")
@@ -436,13 +523,15 @@ class JobManager:
             job_dir = Path(self.app.config["UPLOAD_ROOT"]) / job_id
             source_dir = job_dir / "source"
             output_dir = job_dir / "output"
-            output_dir.mkdir(parents=True, exist_ok=True)
             names = json.loads(row["source_names"])
             extensions = [Path(name).suffix.lower() for name in names]
             paths = [str(source_dir / f"{index + 1:03d}{ext}") for index, ext in enumerate(extensions)]
             if not all(Path(path).is_file() for path in paths):
                 self._fail(conn, job_id, row["user_id"], "The uploaded source files are no longer available. Please upload them again.", 25, tool["name"])
                 return
+            if int(row["attempts"] or 1) > 1:
+                shutil.rmtree(output_dir, ignore_errors=True)
+            output_dir.mkdir(parents=True, exist_ok=True)
 
             now = utcnow()
             conn.execute(
@@ -450,10 +539,14 @@ class JobManager:
                 (now, now, job_id),
             )
             conn.commit()
+            self.app.logger.info("Job %s started (%s, attempt %s).", job_id, tool["id"], row["attempts"])
             progress_value = 35
+            deadline = time.monotonic() + self.job_timeout
 
             def progress(percent: int, message: str) -> None:
                 nonlocal progress_value
+                if time.monotonic() > deadline:
+                    raise ProcessingTimeout("Processing exceeded the time limit. Try a smaller file or a simpler tool.")
                 value = max(progress_value, min(99, int(percent)))
                 updated = conn.execute(
                     "UPDATE jobs SET progress=?, message=?, heartbeat_at=? WHERE id=? AND cancel_requested=0",
@@ -465,6 +558,8 @@ class JobManager:
                 progress_value = value
 
             def cancelled() -> bool:
+                if time.monotonic() > deadline:
+                    raise ProcessingTimeout("Processing exceeded the time limit. Try a smaller file or a simpler tool.")
                 current = query_one(conn, "SELECT cancel_requested FROM jobs WHERE id=?", (job_id,))
                 return bool(current and current["cancel_requested"])
 
@@ -485,24 +580,40 @@ class JobManager:
                 size = Path(output_path).stat().st_size
                 conn.execute(
                     """UPDATE jobs SET status='COMPLETED', progress=100, message='Conversion complete.',
-                       output_name=?, output_path=?, output_bytes=?, completed_at=?, heartbeat_at=? WHERE id=?""",
+                       error=NULL, output_name=?, output_path=?, output_bytes=?, completed_at=?, heartbeat_at=? WHERE id=?""",
                     (output_name, output_path, size, utcnow(), utcnow(), job_id),
                 )
                 log_event(conn, "job_completed", f"{tool['name']} completed: {output_name}", row["user_id"])
+                self.app.logger.info("Job %s completed (%s).", job_id, tool["id"])
             except ConversionCancelled:
                 conn.execute(
                     "UPDATE jobs SET status='CANCELLED', message='Cancelled by user.', completed_at=?, heartbeat_at=? WHERE id=?",
                     (utcnow(), utcnow(), job_id),
                 )
                 log_event(conn, "job_cancelled", f"{tool['name']} cancelled", row["user_id"])
+                self.app.logger.info("Job %s cancelled.", job_id)
             except Exception as exc:
-                safe = _safe_error(exc, self.app.config["UPLOAD_ROOT"])
-                conn.execute(
-                    "UPDATE jobs SET status='FAILED', error=?, message='Conversion failed.', progress=?, completed_at=?, heartbeat_at=? WHERE id=?",
-                    (safe, progress_value, utcnow(), utcnow(), job_id),
-                )
-                log_event(conn, "job_failed", f"{tool['name']} failed: {safe[:200]}", row["user_id"])
+                self._handle_conversion_failure(conn, row, job_id, exc, progress_value)
             conn.commit()
+
+    def _handle_conversion_failure(self, conn, row, job_id: str, exc: Exception, progress_value: int) -> None:
+        safe = _safe_error(exc, self.app.config["UPLOAD_ROOT"])
+        attempts = int(row["attempts"] or 1)
+        retryable = not isinstance(exc, (ValueError, ProcessingTimeout))
+        if retryable and attempts < self.max_attempts:
+            conn.execute(
+                "UPDATE jobs SET status='QUEUED', progress=15, message=?, error=?, started_at=NULL, heartbeat_at=? WHERE id=?",
+                (f"Retrying after a temporary error (attempt {attempts + 1} of {self.max_attempts})…", safe, utcnow(), job_id),
+            )
+            log_event(conn, "job_retry", f"Retry {attempts + 1}/{self.max_attempts}: {safe[:200]}", row["user_id"])
+            self.app.logger.warning("Job %s requeued (attempt %s/%s): %s", job_id, attempts, self.max_attempts, safe[:200])
+        else:
+            conn.execute(
+                "UPDATE jobs SET status='FAILED', error=?, message='Conversion failed.', progress=?, completed_at=?, heartbeat_at=? WHERE id=?",
+                (safe, progress_value, utcnow(), utcnow(), job_id),
+            )
+            log_event(conn, "job_failed", f"Job failed: {safe[:200]}", row["user_id"])
+            self.app.logger.error("Job %s failed: %s", job_id, safe[:200])
 
     @staticmethod
     def _fail(conn, job_id: str, user_id: str, message: str, progress: int, tool_name: str) -> None:

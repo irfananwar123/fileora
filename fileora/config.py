@@ -30,6 +30,12 @@ class Config:
     FILEORA_ADMIN_SYNC = _flag("FILEORA_ADMIN_SYNC")
     FILEORA_UPLOAD_ROOT = os.environ.get("FILEORA_UPLOAD_ROOT", "").strip()
     PROXY_COUNT = int(os.environ.get("FILEORA_PROXY_COUNT", "0"))
+    JOB_WORKERS = max(1, min(4, int(os.environ.get("FILEORA_JOB_WORKERS", "1"))))
+    JOB_MAX_ATTEMPTS = max(1, int(os.environ.get("FILEORA_JOB_MAX_ATTEMPTS", "3")))
+    JOB_TIMEOUT_SECONDS = max(30, int(os.environ.get("FILEORA_JOB_TIMEOUT", "480")))
+    JOB_POLL_SECONDS = max(0.2, float(os.environ.get("FILEORA_JOB_POLL", "1")))
+    MAX_PENDING_JOBS = max(1, int(os.environ.get("FILEORA_MAX_PENDING_JOBS", "25")))
+    STALE_JOB_MINUTES = max(5, int(os.environ.get("FILEORA_STALE_JOB_MINUTES", "15")))
 
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
