@@ -18,8 +18,10 @@ from __future__ import annotations
 import argparse
 import getpass
 import os
+import socket
 import sys
 from pathlib import Path
+from urllib.parse import parse_qsl, urlparse
 
 from flask import Flask
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -72,11 +74,36 @@ def read_password(args) -> str:
     return first
 
 
+def describe_target() -> None:
+    """Print host/port/SSL/db only; never user, password or the full URL."""
+    url = Config.DATABASE_URL
+    if not url:
+        print("Database target: SQLite (DATABASE_URL not set)")
+        return
+    parsed = urlparse(url)
+    host = parsed.hostname or "(unknown)"
+    port = parsed.port or 5432
+    params = dict(parse_qsl(parsed.query))
+    print(f"Database target: {host}:{port} sslmode={params.get('sslmode', 'require (default)')} "
+          f"dbname={parsed.path.lstrip('/') or 'postgres'}")
+    if host.endswith(".supabase.co"):
+        print("Note: direct Supabase host. Render cannot reach IPv6-only direct connections; use the Session pooler.")
+    elif host.endswith(".pooler.supabase.com"):
+        print("Note: Supabase pooler host detected.")
+    try:
+        families = {entry[0] for entry in socket.getaddrinfo(host, port)}
+        labels = {socket.AF_INET: "IPv4", socket.AF_INET6: "IPv6"}
+        print("Resolves to:", ", ".join(labels.get(family, str(family)) for family in sorted(families)))
+    except OSError as exc:
+        print(f"DNS lookup failed: {type(exc).__name__}")
+
+
 def status(conn, args) -> int:
     email = configured_email(args)
     password = os.environ.get("FILEORA_ADMIN_PASSWORD") or ""
     print(f"Environment: {Config.FILEORA_ENV}")
     print(f"Database: {'PostgreSQL' if Config.DATABASE_URL else 'SQLite'}")
+    describe_target()
     print(f"Configured email: {mask_email(email)}")
     if not email:
         print("Account found: no (configure FILEORA_ADMIN_EMAIL or pass --email)")
