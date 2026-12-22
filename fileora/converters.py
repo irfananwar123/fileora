@@ -12,7 +12,7 @@ import os
 import zipfile
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, UnidentifiedImageError
 from docx import Document
 from openpyxl import Workbook, load_workbook
 from openpyxl.utils import get_column_letter
@@ -21,9 +21,101 @@ from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 import pymupdf as fitz
 
+MAX_IMAGE_PIXELS = 40_000_000
+MAX_OUTPUT_DIMENSION = 8000
+MAX_BATCH_PIXELS = 80_000_000
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+
 
 class ConversionCancelled(Exception):
     pass
+
+
+def _too_large() -> ValueError:
+    return ValueError(f"This image is too large. The limit is {MAX_IMAGE_PIXELS // 1_000_000} megapixels.")
+
+
+def _open_image(path: str | Path) -> Image.Image:
+    """Decode an image safely: real content, pixel limit, EXIF orientation."""
+    try:
+        opened = Image.open(path)
+    except UnidentifiedImageError as exc:
+        raise ValueError("This image could not be read. It may be corrupted or in an unsupported format.") from exc
+    except Image.DecompressionBombError as exc:
+        raise _too_large() from exc
+    except OSError as exc:
+        raise ValueError("This image could not be read. It may be corrupted or in an unsupported format.") from exc
+    try:
+        width, height = opened.size
+        if width * height > MAX_IMAGE_PIXELS:
+            raise _too_large()
+        image = ImageOps.exif_transpose(opened)
+        if image is opened:
+            image = opened.copy()
+        image.load()
+        return image
+    except ValueError:
+        raise
+    except Image.DecompressionBombError as exc:
+        raise _too_large() from exc
+    except OSError as exc:
+        raise ValueError("This image could not be read. It may be corrupted or in an unsupported format.") from exc
+    finally:
+        opened.close()
+
+
+def _flatten_alpha(image: Image.Image) -> Image.Image:
+    """Composite transparency onto white for formats that cannot store alpha."""
+    if image.mode == "P" and "transparency" in image.info:
+        image = image.convert("RGBA")
+    if image.mode in {"RGBA", "LA"}:
+        rgba = image.convert("RGBA")
+        background = Image.new("RGB", rgba.size, "white")
+        background.paste(rgba, mask=rgba.getchannel("A"))
+        return background
+    if image.mode in {"RGB", "L"}:
+        return image
+    return image.convert("RGB")
+
+
+def _normalize_for_png(image: Image.Image) -> Image.Image:
+    """Keep alpha-capable modes; convert modes PNG cannot represent."""
+    if image.mode in {"RGB", "RGBA", "L", "LA"}:
+        return image
+    if image.mode == "P":
+        return image.convert("RGBA") if "transparency" in image.info else image.convert("RGB")
+    if image.mode in {"1", "I", "I;16", "F"}:
+        return image.convert("L")
+    return _flatten_alpha(image)
+
+
+def _prepare_for_format(image: Image.Image, fmt: str) -> Image.Image:
+    if fmt == "PNG":
+        return _normalize_for_png(image)
+    if fmt == "JPEG":
+        return _flatten_alpha(image)
+    if fmt == "WEBP":
+        if image.mode in {"RGB", "RGBA"}:
+            return image
+        if image.mode == "P":
+            return image.convert("RGBA" if "transparency" in image.info else "RGB")
+        if "A" in image.getbands():
+            return image.convert("RGBA")
+        return image.convert("RGB")
+    if fmt == "PDF":
+        return _flatten_alpha(image)
+    return image
+
+
+def _save_image(image: Image.Image, target: str, fmt: str, quality: int = 90) -> None:
+    if fmt == "PNG":
+        _normalize_for_png(image).save(target, format="PNG", optimize=True)
+    elif fmt == "JPEG":
+        _flatten_alpha(image).save(target, format="JPEG", quality=quality, optimize=True)
+    elif fmt == "WEBP":
+        _prepare_for_format(image, "WEBP").save(target, format="WEBP", quality=quality, method=4)
+    else:
+        image.save(target, format=fmt)
 
 
 def _check(cancel_cb) -> None:
@@ -238,37 +330,33 @@ def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
         fmt = str(options.get("format") or "").upper()
         if not fmt:
             fmt = "PNG" if ext == ".png" else "JPEG" if ext in {".jpg", ".jpeg"} else "WEBP"
-        image = Image.open(first)
-        image = ImageOps.exif_transpose(image)
-        if fmt in {"JPEG", "WEBP"} or ext in {".jpg", ".webp"}:
-            if image.mode not in {"RGB", "L"}:
-                background = Image.new("RGB", image.size, "white")
-                if image.mode == "RGBA":
-                    background.paste(image, mask=image.getchannel("A"))
-                else:
-                    background.paste(image.convert("RGB"))
-                image = background
+        image = _prepare_for_format(_open_image(first), fmt)
         quality = max(1, min(100, int(options.get("quality") or 90)))
         progress_cb(70, "Image decoded")
         _check(cancel_cb)
         target = _output_path(out_dir, f"{_stem(first)}{ext}")
-        save_kwargs = {"optimize": True}
-        if fmt in {"JPEG", "WEBP"}:
-            save_kwargs["quality"] = quality
-        image.save(target, format=fmt, **save_kwargs)
+        _save_image(image, target, fmt, quality)
         progress_cb(95, "Output written")
         return target, f"{_stem(first)}{ext}"
 
     if operation == "resize_image":
-        image = ImageOps.exif_transpose(Image.open(first))
-        width = int(options.get("width") or 0)
-        height = int(options.get("height") or 0)
+        image = _open_image(first)
+        try:
+            width = int(str(options.get("width") or "0").strip())
+            height = int(str(options.get("height") or "0").strip())
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Width and height must be whole numbers.") from exc
         if width < 0 or height < 0 or (not width and not height):
             raise ValueError("Enter a width, a height, or both.")
-        if width > 8000 or height > 8000:
-            raise ValueError("Width and height must be 8000 pixels or less.")
+        if width > MAX_OUTPUT_DIMENSION or height > MAX_OUTPUT_DIMENSION:
+            raise ValueError(f"Width and height must be {MAX_OUTPUT_DIMENSION} pixels or less.")
+        keep_aspect = str(options.get("keep_aspect", "1")).strip().lower() not in {"0", "false", "no", "off"}
         if width and height:
-            size = (width, height)
+            if keep_aspect:
+                scale = min(width / image.width, height / image.height)
+                size = (max(1, round(image.width * scale)), max(1, round(image.height * scale)))
+            else:
+                size = (width, height)
         elif width:
             size = (width, max(1, round(image.height * width / image.width)))
         else:
@@ -277,15 +365,19 @@ def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
         resized = image.resize(size, Image.Resampling.LANCZOS)
         progress_cb(75, f"Resized to {size[0]} × {size[1]}")
         target = _output_path(out_dir, f"{_stem(first)}-resized.png")
-        resized.save(target, format="PNG", optimize=True)
+        _save_image(resized, target, "PNG")
         progress_cb(95, "Output written")
         return target, f"{_stem(first)}-resized.png"
 
     if operation == "image_to_pdf":
         images = []
+        total_pixels = 0
         for index, path in enumerate(paths):
             _check(cancel_cb)
-            image = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
+            image = _prepare_for_format(_open_image(path), "PDF")
+            total_pixels += image.width * image.height
+            if total_pixels > MAX_BATCH_PIXELS:
+                raise ValueError("These images are too large to combine in one PDF. Reduce their size or convert fewer files at once.")
             images.append(image)
             progress_cb(50 + int(40 * (index + 1) / len(paths)), f"Prepared image {index + 1} of {len(paths)}")
         target = _output_path(out_dir, "fileora-images.pdf")

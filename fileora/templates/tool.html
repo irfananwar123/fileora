@@ -94,7 +94,10 @@
               <div class="progress__bar" data-progress-bar></div>
             </div>
             <div class="notice notice--error" data-job-error hidden role="alert">{{ icon('alert') }}<span data-job-error-text></span></div>
-            <button class="btn btn--secondary btn--sm" type="button" data-cancel-job hidden>Cancel conversion</button>
+            <div class="row">
+              <button class="btn btn--secondary btn--sm" type="button" data-cancel-job hidden>Cancel conversion</button>
+              <button class="btn btn--secondary btn--sm" type="button" data-retry hidden>Try again</button>
+            </div>
           </div>
         </section>
 

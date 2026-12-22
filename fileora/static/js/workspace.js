@@ -32,14 +32,25 @@
   const jobError = $("[data-job-error]");
   const jobErrorText = $("[data-job-error-text]");
   const cancelButton = $("[data-cancel-job]");
+  const retryButton = $("[data-retry]");
   const resultCard = $("[data-result-card]");
   const resultName = $("[data-result-name]");
   const resultMeta = $("[data-result-meta]");
   const downloadLink = $("[data-download]");
   const resetButton = $("[data-reset]");
 
+  const ACTIVE_PHASES = new Set(["UPLOADING", "VALIDATING", "QUEUED", "PROCESSING", "FINALIZING"]);
+  const CANCELLABLE = new Set(["QUEUED", "VALIDATING", "PROCESSING", "FINALIZING"]);
+  const PHASE_LABELS = {
+    IDLE: "Idle", FILE_SELECTED: "File selected", UPLOADING: "Uploading", VALIDATING: "Validating",
+    QUEUED: "Queued", PROCESSING: "Processing", FINALIZING: "Finalizing", COMPLETED: "Completed",
+    FAILED: "Failed", CANCELLED: "Cancelled",
+  };
+
   const state = {
     files: [], jobId: null, phase: "IDLE", timer: null, inspecting: 0, dragDepth: 0,
+    submitting: false, pollDelay: 800, lastProgress: -1, lastProgressAt: 0,
+    networkFailures: 0, deadline: 0,
   };
 
   const formatBytes = (bytes) => {
@@ -47,6 +58,21 @@
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
     return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  };
+
+  const describeError = (error) =>
+    error?.name === "AbortError"
+      ? "The request timed out. Check your connection and try again."
+      : error?.message || "Something went wrong.";
+
+  const fetchWithTimeout = async (url, options = {}, timeout = 30000) => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeout);
+    try {
+      return await fetch(url, { ...options, signal: controller.signal });
+    } finally {
+      window.clearTimeout(timer);
+    }
   };
 
   const showUploadError = (message) => {
@@ -65,7 +91,7 @@
   const addFiles = async (incoming) => {
     if (!authenticated) return;
     clearUploadError();
-    if (state.phase === "PROCESSING" || state.phase === "VALIDATING") return;
+    if (ACTIVE_PHASES.has(state.phase) || state.submitting) return;
     const space = maxFiles - state.files.length;
     if (space <= 0) {
       showUploadError(`This tool accepts ${maxFiles} file${maxFiles > 1 ? "s" : ""} at a time.`);
@@ -97,13 +123,15 @@
     form.append("tool_id", toolId);
     form.append("file", record.file, record.file.name);
     try {
-      const response = await fetch("/api/files/inspect", { method: "POST", headers: { "X-CSRF-Token": csrf }, body: form });
+      const response = await fetchWithTimeout("/api/files/inspect", {
+        method: "POST", headers: { "X-CSRF-Token": csrf }, body: form,
+      }, 30000);
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Could not inspect this file.");
       record.info = data;
     } catch (error) {
       state.files = state.files.filter((item) => item.id !== record.id);
-      showUploadError(error.message);
+      showUploadError(describeError(error));
     } finally {
       state.inspecting -= 1;
       renderFiles();
@@ -122,7 +150,7 @@
 
   const renderFiles = () => {
     list.replaceChildren();
-    state.files.forEach((record, index) => {
+    state.files.forEach((record) => {
       const info = record.info;
       const item = document.createElement("div");
       item.className = "file-item";
@@ -197,18 +225,18 @@
         });
       }
       list.append(item);
-      void index;
     });
 
     const ready = state.files.every((record) => record.info);
     list.hidden = state.files.length === 0;
     countLabel.textContent = `${state.files.length} file${state.files.length === 1 ? "" : "s"} selected`;
     actionRow.hidden = state.files.length === 0;
-    startButton.disabled = !ready || state.inspecting > 0 || !authenticated || state.phase === "PROCESSING" || state.phase === "VALIDATING";
-    clearButton.disabled = state.phase === "PROCESSING" || state.phase === "VALIDATING";
+    startButton.disabled = !ready || state.inspecting > 0 || !authenticated || state.submitting || ACTIVE_PHASES.has(state.phase);
+    clearButton.disabled = state.submitting || ACTIVE_PHASES.has(state.phase);
   };
 
   const removeFile = (id) => {
+    if (ACTIVE_PHASES.has(state.phase) || state.submitting) return;
     const item = root.querySelector(`[data-file-id="${id}"]`);
     if (item) {
       item.classList.add("is-removing");
@@ -225,18 +253,16 @@
 
   const setPhase = (phase, message) => {
     state.phase = phase;
-    const labels = {
-      IDLE: "Idle", FILE_SELECTED: "File selected", VALIDATING: "Validating",
-      PROCESSING: "Processing", COMPLETED: "Completed", FAILED: "Failed", CANCELLED: "Cancelled",
-    };
-    statusBadge.textContent = labels[phase] || phase;
+    const label = PHASE_LABELS[phase] || phase;
+    statusBadge.textContent = label;
     statusBadge.className = "badge " + (
       phase === "COMPLETED" ? "badge--success" : phase === "FAILED" ? "badge--danger" :
-        phase === "PROCESSING" || phase === "VALIDATING" ? "badge--warning" : "badge--neutral"
+        ACTIVE_PHASES.has(phase) ? "badge--warning" : "badge--neutral"
     );
-    statusBadge.innerHTML = `<span class="badge__dot"></span>${labels[phase] || phase}`;
+    statusBadge.innerHTML = `<span class="badge__dot"></span>${label}`;
     statusMessage.textContent = message;
-    cancelButton.hidden = !(phase === "VALIDATING" || phase === "PROCESSING");
+    cancelButton.hidden = !CANCELLABLE.has(phase);
+    retryButton.hidden = !(phase === "FAILED" || phase === "CANCELLED");
     progressBar.classList.toggle("is-error", phase === "FAILED");
     progressBar.classList.toggle("is-success", phase === "COMPLETED");
     if (phase === "IDLE" || phase === "FILE_SELECTED") setProgress(0);
@@ -258,68 +284,125 @@
     return options;
   };
 
+  const stopPolling = () => {
+    if (state.timer) window.clearTimeout(state.timer);
+    state.timer = null;
+  };
+
   const startJob = async () => {
-    if (!state.files.length || startButton.disabled) return;
+    if (!state.files.length || state.submitting || ACTIVE_PHASES.has(state.phase)) return;
+    if (state.files.some((record) => !record.info)) return;
+    state.submitting = true;
     clearUploadError();
     jobError.hidden = true;
     resultCard.hidden = true;
-    setPhase("VALIDATING", "Uploading files for validation…");
-    setProgress(10);
+    setPhase("UPLOADING", "Uploading files…");
+    setProgress(5);
     const form = new FormData();
     form.append("tool_id", toolId);
     form.append("options", JSON.stringify(collectOptions()));
     state.files.forEach((record) => form.append("files", record.file, record.file.name));
     try {
-      const response = await fetch("/api/jobs", { method: "POST", headers: { "X-CSRF-Token": csrf }, body: form });
+      const response = await fetchWithTimeout("/api/jobs", {
+        method: "POST", headers: { "X-CSRF-Token": csrf }, body: form,
+      }, 120000);
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Could not start the conversion.");
       state.jobId = data.id;
+      state.pollDelay = 800;
+      state.lastProgress = -1;
+      state.lastProgressAt = Date.now();
+      state.networkFailures = 0;
+      state.deadline = Date.now() + 15 * 60 * 1000;
+      setPhase("QUEUED", "Queued for processing…");
+      setProgress(data.progress || 15);
       pollJob();
     } catch (error) {
-      setPhase("FAILED", error.message);
-      jobErrorText.textContent = error.message;
+      const message = describeError(error);
+      setPhase("FAILED", message);
+      setProgress(0);
+      jobErrorText.textContent = message;
       jobError.hidden = false;
-      startButton.disabled = false;
+    } finally {
+      state.submitting = false;
+      renderFiles();
     }
   };
 
   const pollJob = async () => {
     if (!state.jobId) return;
+    state.timer = null;
     try {
-      const response = await fetch(`/api/jobs/${state.jobId}`, { headers: { Accept: "application/json" } });
+      const response = await fetchWithTimeout(`/api/jobs/${state.jobId}`, {
+        headers: { Accept: "application/json" },
+      }, 15000);
       if (response.status === 401) {
+        stopPolling();
         setPhase("FAILED", "Your session expired. Sign in again to continue.");
         jobErrorText.textContent = "Your session expired. Sign in again to continue.";
         jobError.hidden = false;
         return;
       }
+      if (response.status === 404) {
+        stopPolling();
+        setPhase("FAILED", "This job could not be found.");
+        jobErrorText.textContent = "This job could not be found. Start a new conversion.";
+        jobError.hidden = false;
+        return;
+      }
       if (!response.ok) throw new Error("Could not read the job status.");
       const job = await response.json();
-      if (job.status === "VALIDATING" || job.status === "PROCESSING") {
-        setPhase(job.status, job.message || "Working on your files…");
-        setProgress(job.progress);
-      } else if (job.status === "COMPLETED") {
-        setPhase("COMPLETED", job.message || "Conversion complete.");
-        setProgress(100);
+      state.networkFailures = 0;
+      if (job.progress !== state.lastProgress) {
+        state.lastProgress = job.progress;
+        state.lastProgressAt = Date.now();
+      }
+      setProgress(job.progress);
+      setPhase(job.status, job.message || "Working on your files…");
+
+      if (job.status === "COMPLETED") {
+        stopPolling();
         showResult(job);
         window.Fileora?.toast("Your file is ready to download.", "success", "Conversion complete");
         return;
-      } else if (job.status === "FAILED") {
-        setPhase("FAILED", job.error || "The conversion failed.");
-        jobErrorText.textContent = job.error || "The conversion failed. Check your file and try again.";
+      }
+      if (job.status === "FAILED") {
+        stopPolling();
+        const message = job.error || "The conversion failed. Check your file and try again.";
+        statusMessage.textContent = "Conversion failed.";
+        jobErrorText.textContent = message;
         jobError.hidden = false;
         return;
-      } else if (job.status === "CANCELLED") {
-        setPhase("CANCELLED", job.message || "Conversion cancelled.");
+      }
+      if (job.status === "CANCELLED") {
+        stopPolling();
         jobErrorText.textContent = "This conversion was cancelled. No output was created.";
         jobError.hidden = false;
         return;
       }
+      if (Date.now() > state.deadline) {
+        stopPolling();
+        setPhase("FAILED", "This is taking longer than expected. The job may still be running; check your dashboard.");
+        jobErrorText.textContent = "The request timed out. The job may still be running; check your dashboard or try again.";
+        jobError.hidden = false;
+        return;
+      }
+      if (Date.now() - state.lastProgressAt > 3 * 60 * 1000) {
+        statusMessage.textContent = "Still working… large files can take a few minutes.";
+      }
     } catch (error) {
-      jobErrorText.textContent = error.message;
-      jobError.hidden = false;
+      state.networkFailures += 1;
+      if (state.networkFailures >= 6) {
+        stopPolling();
+        setPhase("FAILED", "The connection was lost. Check your network and try again.");
+        jobErrorText.textContent = "The connection was lost while checking the job. It may still finish; check your dashboard.";
+        jobError.hidden = false;
+        return;
+      }
+      statusMessage.textContent = "Connection lost. Retrying…";
     }
-    state.timer = window.setTimeout(pollJob, 700);
+    state.pollDelay = Math.min(2500, Math.round(state.pollDelay * 1.25));
+    state.timer = window.setTimeout(pollJob, state.pollDelay);
   };
 
   const showResult = (job) => {
@@ -332,16 +415,19 @@
   };
 
   const cancelJob = async () => {
-    if (!state.jobId || cancelButton.hidden) return;
+    if (!state.jobId || cancelButton.hidden || cancelButton.disabled) return;
     cancelButton.disabled = true;
     cancelButton.classList.add("is-loading");
     try {
-      const response = await fetch(`/api/jobs/${state.jobId}/cancel`, { method: "POST", headers: { "X-CSRF-Token": csrf } });
+      const response = await fetchWithTimeout(`/api/jobs/${state.jobId}/cancel`, {
+        method: "POST", headers: { "X-CSRF-Token": csrf },
+      }, 15000);
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Could not cancel this job.");
-      setPhase("CANCELLED", "Cancellation requested.");
+      statusMessage.textContent = data.status === "CANCELLED" ? "Cancelled." : "Cancellation requested…";
+      cancelButton.hidden = true;
     } catch (error) {
-      window.Fileora?.toast(error.message, "error", "Cancel failed");
+      window.Fileora?.toast(describeError(error), "error", "Cancel failed");
     } finally {
       cancelButton.disabled = false;
       cancelButton.classList.remove("is-loading");
@@ -349,11 +435,14 @@
   };
 
   const reset = () => {
-    if (state.timer) window.clearTimeout(state.timer);
-    state.timer = null;
+    stopPolling();
     state.jobId = null;
     state.files = [];
     state.inspecting = 0;
+    state.submitting = false;
+    state.pollDelay = 800;
+    state.lastProgress = -1;
+    state.networkFailures = 0;
     jobError.hidden = true;
     resultCard.hidden = true;
     clearUploadError();
@@ -399,6 +488,7 @@
   clearButton?.addEventListener("click", reset);
   resetButton?.addEventListener("click", reset);
   cancelButton?.addEventListener("click", cancelJob);
+  retryButton?.addEventListener("click", startJob);
 
   if (!authenticated) {
     zone?.setAttribute("tabindex", "-1");

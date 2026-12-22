@@ -5,22 +5,29 @@ import io
 import json
 import os
 import queue
+import re
 import shutil
 import threading
+import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from flask import Blueprint, abort, current_app, g, jsonify, request, send_file, session
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 from werkzeug.utils import secure_filename
 import pymupdf as fitz
 
-from .converters import ConversionCancelled, convert
+from .converters import ConversionCancelled, MAX_IMAGE_PIXELS, convert
 from .db import get_db, log_event, query_all, query_one, setting, utcnow
 from .security import current_user, login_required, new_id
 from .tools import TOOL_MAP
 
 jobs_bp = Blueprint("jobs", __name__)
+
+ACTIVE_STATUSES = ("QUEUED", "VALIDATING", "PROCESSING", "FINALIZING")
+TERMINAL_STATUSES = ("COMPLETED", "FAILED", "CANCELLED")
+IMAGE_FORMATS = {".jpg": {"JPEG"}, ".jpeg": {"JPEG"}, ".png": {"PNG"}, ".webp": {"WEBP"}, ".bmp": {"BMP"}}
+STALE_JOB_MINUTES = max(5, int(os.environ.get("FILEORA_STALE_JOB_MINUTES", "20")))
 
 ALLOWED_SIGNATURES = {
     ".pdf": [b"%PDF"],
@@ -60,6 +67,38 @@ def _validate_file(path: str, filename: str, tool: dict) -> str | None:
             header = handle.read(8)
         if not any(header.startswith(signature) for signature in signatures):
             return f"{filename}: the file contents do not match its extension."
+
+    if ext in IMAGE_FORMATS:
+        try:
+            with Image.open(path) as image:
+                actual, (width, height) = image.format, image.size
+        except Image.DecompressionBombError:
+            return f"{filename}: this image is too large. The limit is {MAX_IMAGE_PIXELS // 1_000_000} megapixels."
+        except (UnidentifiedImageError, OSError, ValueError):
+            return f"{filename}: this image could not be read. It may be corrupted or unsupported."
+        if actual not in IMAGE_FORMATS[ext]:
+            return f"{filename}: the file content is {actual or 'unknown'}, which does not match {ext}."
+        if width * height > MAX_IMAGE_PIXELS:
+            return (f"{filename}: this image is too large ({width} × {height}). "
+                    f"The limit is {MAX_IMAGE_PIXELS // 1_000_000} megapixels.")
+    elif ext == ".pdf":
+        try:
+            document = fitz.open(path)
+            try:
+                if document.page_count < 1:
+                    return f"{filename}: this PDF has no pages."
+            finally:
+                document.close()
+        except Exception:
+            return f"{filename}: this PDF could not be read. It may be corrupted."
+    elif ext in {".docx", ".xlsx"}:
+        required = "word/document.xml" if ext == ".docx" else "xl/workbook.xml"
+        try:
+            with zipfile.ZipFile(path) as archive:
+                if required not in archive.namelist():
+                    return f"{filename}: this is not a valid {ext[1:].upper()} file."
+        except zipfile.BadZipFile:
+            return f"{filename}: this file is not a valid {ext[1:].upper()} document."
     return None
 
 
@@ -116,27 +155,40 @@ def inspect_file():
             "width": None, "height": None, "preview": None,
         }
         ext = _extension(upload.filename)
-        if ext == ".pdf":
-            doc = fitz.open(str(temp_path))
-            try:
-                result["pages"] = doc.page_count
-                if doc.page_count:
-                    pix = doc.load_page(0).get_pixmap(dpi=72, alpha=False)
-                    image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+        try:
+            if ext == ".pdf":
+                document = fitz.open(str(temp_path))
+                try:
+                    result["pages"] = document.page_count
+                    if document.page_count:
+                        pix = document.load_page(0).get_pixmap(dpi=72, alpha=False)
+                        image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+                        buffer = io.BytesIO()
+                        image.save(buffer, format="PNG")
+                        result["preview"] = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
+                finally:
+                    document.close()
+            elif ext in IMAGE_FORMATS:
+                with Image.open(str(temp_path)) as image:
+                    width, height = image.size
+                    if width * height > MAX_IMAGE_PIXELS:
+                        return jsonify({"error": f"{upload.filename}: this image is too large. The limit is {MAX_IMAGE_PIXELS // 1_000_000} megapixels."}), 400
+                    result["width"], result["height"] = width, height
+                    thumb = _thumbnail(image)
                     buffer = io.BytesIO()
-                    image.save(buffer, format="PNG")
+                    thumb.save(buffer, format="PNG")
                     result["preview"] = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
-            finally:
-                doc.close()
-        elif ext in {".jpg", ".jpeg", ".png", ".webp", ".bmp"}:
-            with Image.open(str(temp_path)) as image:
-                result["width"], result["height"] = image.size
-                thumb = ImageOps_thumbnail(image)
-                buffer = io.BytesIO()
-                thumb.save(buffer, format="PNG")
-                result["preview"] = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
-        elif ext in {".docx", ".xlsx"}:
-            result["pages"] = None
+            elif ext in {".docx", ".xlsx"}:
+                result["pages"] = None
+        except Image.DecompressionBombError:
+            return jsonify({"error": f"{upload.filename}: this image is too large. The limit is {MAX_IMAGE_PIXELS // 1_000_000} megapixels."}), 400
+        except UnidentifiedImageError:
+            return jsonify({"error": f"{upload.filename}: this image could not be read. It may be corrupted or unsupported."}), 400
+        except (OSError, ValueError):
+            return jsonify({"error": f"{upload.filename} could not be inspected. It may be corrupted."}), 400
+        except Exception:
+            current_app.logger.exception("File inspection failed")
+            return jsonify({"error": f"{upload.filename} could not be inspected."}), 400
         return jsonify(result)
     finally:
         try:
@@ -145,10 +197,12 @@ def inspect_file():
             pass
 
 
-def ImageOps_thumbnail(image: Image.Image) -> Image.Image:
+def _thumbnail(image: Image.Image) -> Image.Image:
     from PIL import ImageOps
 
-    return ImageOps.contain(image.convert("RGB"), (320, 200))
+    if image.mode not in {"RGB", "RGBA"}:
+        image = image.convert("RGBA" if "A" in image.getbands() else "RGB")
+    return ImageOps.contain(image, (320, 200))
 
 
 @jobs_bp.route("/api/jobs", methods=["POST"])
@@ -192,16 +246,16 @@ def create_job():
     conn = get_db()
     conn.execute(
         """INSERT INTO jobs (id,user_id,tool_id,status,source_names,source_count,total_bytes,
-           progress,message,options,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+           progress,message,options,created_at,heartbeat_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
         (
-            job_id, user["id"], tool["id"], "VALIDATING",
-            json.dumps(names), len(names), total_bytes, 10,
-            "Files received. Validating…", json.dumps(options), utcnow(),
+            job_id, user["id"], tool["id"], "QUEUED",
+            json.dumps(names), len(names), total_bytes, 15,
+            "Queued for processing.", json.dumps(options), utcnow(), utcnow(),
         ),
     )
-    log_event(conn, "job_created", f"{tool['name']} started with {len(names)} file(s)", user["id"], request.remote_addr)
+    log_event(conn, "job_created", f"{tool['name']} queued with {len(names)} file(s)", user["id"], request.remote_addr)
     current_app.extensions["job_manager"].enqueue(job_id)
-    return jsonify({"id": job_id, "status": "VALIDATING"}), 202
+    return jsonify({"id": job_id, "status": "QUEUED", "progress": 15}), 202
 
 
 def _load_job(job_id: str):
@@ -224,12 +278,22 @@ def get_job(job_id: str):
 @login_required
 def cancel_job(job_id: str):
     row = _load_job(job_id)
-    if row["status"] not in {"VALIDATING", "PROCESSING"}:
-        return jsonify({"error": "This job can no longer be cancelled."}), 409
+    if row["status"] in TERMINAL_STATUSES:
+        return jsonify({"error": "This job has already finished."}), 409
     conn = get_db()
-    conn.execute("UPDATE jobs SET cancel_requested=1 WHERE id=?", (job_id,))
+    now = utcnow()
+    if row["status"] == "QUEUED":
+        claimed = conn.execute(
+            "UPDATE jobs SET status='CANCELLED', message='Cancelled before processing.', completed_at=?, heartbeat_at=? "
+            "WHERE id=? AND status='QUEUED'",
+            (now, now, job_id),
+        )
+        conn.commit()
+        if claimed.rowcount:
+            return jsonify({"ok": True, "status": "CANCELLED"})
+    conn.execute("UPDATE jobs SET cancel_requested=1, heartbeat_at=? WHERE id=?", (now, job_id))
     conn.commit()
-    return jsonify({"ok": True})
+    return jsonify({"ok": True, "status": "CANCEL_REQUESTED"})
 
 
 @jobs_bp.route("/api/jobs/<job_id>/download")
@@ -252,6 +316,7 @@ class JobManager:
         self.stop_event = threading.Event()
 
     def start(self) -> None:
+        self._recover_stale_jobs()
         self._cleanup_expired()
         self.running = True
         for index in range(2):
@@ -276,6 +341,25 @@ class JobManager:
     def _cleanup_loop(self) -> None:
         while not self.stop_event.wait(3600):
             self._cleanup_expired()
+
+    def _recover_stale_jobs(self) -> None:
+        """Fail jobs interrupted by a Render restart instead of leaving them at 10%."""
+        with self.app.app_context():
+            conn = get_db()
+            cutoff = (datetime.now(timezone.utc) - timedelta(minutes=STALE_JOB_MINUTES)).isoformat()
+            try:
+                result = conn.execute(
+                    "UPDATE jobs SET status='FAILED', error=?, message='Job interrupted.', completed_at=?, heartbeat_at=? "
+                    "WHERE status IN ('QUEUED','VALIDATING','PROCESSING','FINALIZING') "
+                    "AND COALESCE(heartbeat_at, started_at, created_at) < ?",
+                    ("The server restarted before this job finished. Please retry.", utcnow(), utcnow(), cutoff),
+                )
+                conn.commit()
+                if result.rowcount:
+                    self.app.logger.warning("Marked %s stale job(s) as failed after restart.", result.rowcount)
+            except Exception:
+                conn.rollback()
+                self.app.logger.exception("Could not recover stale jobs")
 
     def _cleanup_expired(self) -> None:
         with self.app.app_context():
@@ -305,14 +389,17 @@ class JobManager:
                 self._process(job_id)
             except Exception as exc:  # Keep the worker alive on unexpected errors.
                 with self.app.app_context():
+                    conn = get_db()
                     try:
-                        get_db().execute(
-                            "UPDATE jobs SET status='FAILED', error=?, completed_at=? WHERE id=?",
-                            (f"Unexpected worker error: {exc}", utcnow(), job_id),
+                        safe = _safe_error(exc, current_app.config["UPLOAD_ROOT"])
+                        conn.execute(
+                            "UPDATE jobs SET status='FAILED', error=?, message='Conversion failed.', completed_at=?, heartbeat_at=? "
+                            "WHERE id=? AND status NOT IN ('COMPLETED','FAILED','CANCELLED')",
+                            (safe, utcnow(), utcnow(), job_id),
                         )
-                        get_db().commit()
+                        conn.commit()
                     except Exception:
-                        pass
+                        conn.rollback()
             finally:
                 self.queue.task_done()
 
@@ -320,17 +407,29 @@ class JobManager:
         with self.app.app_context():
             conn = get_db()
             row = query_one(conn, "SELECT * FROM jobs WHERE id=?", (job_id,))
-            if row is None:
+            if row is None or row["status"] in TERMINAL_STATUSES:
                 return
             if row["cancel_requested"]:
-                conn.execute("UPDATE jobs SET status='CANCELLED', completed_at=?, message='Cancelled before processing.' WHERE id=?", (utcnow(), job_id))
+                conn.execute(
+                    "UPDATE jobs SET status='CANCELLED', message='Cancelled before processing.', completed_at=?, heartbeat_at=? WHERE id=?",
+                    (utcnow(), utcnow(), job_id),
+                )
                 conn.commit()
                 return
 
+            # Claim atomically so another Gunicorn worker can never process the same job twice.
+            claimed = conn.execute(
+                "UPDATE jobs SET status='VALIDATING', progress=25, message='Validating conversion options…', heartbeat_at=? "
+                "WHERE id=? AND status='QUEUED'",
+                (utcnow(), job_id),
+            )
+            conn.commit()
+            if not claimed.rowcount:
+                return
+            row = query_one(conn, "SELECT * FROM jobs WHERE id=?", (job_id,))
             tool = TOOL_MAP.get(row["tool_id"])
             if tool is None:
-                conn.execute("UPDATE jobs SET status='FAILED', error='Unknown tool.', completed_at=? WHERE id=?", (utcnow(), job_id))
-                conn.commit()
+                self._fail(conn, job_id, row["user_id"], "Unknown tool.", 25, "Job")
                 return
 
             job_dir = Path(self.app.config["UPLOAD_ROOT"]) / job_id
@@ -341,22 +440,28 @@ class JobManager:
             extensions = [Path(name).suffix.lower() for name in names]
             paths = [str(source_dir / f"{index + 1:03d}{ext}") for index, ext in enumerate(extensions)]
             if not all(Path(path).is_file() for path in paths):
-                conn.execute("UPDATE jobs SET status='FAILED', error='Source files are missing.', completed_at=? WHERE id=?", (utcnow(), job_id))
-                conn.commit()
+                self._fail(conn, job_id, row["user_id"], "The uploaded source files are no longer available. Please upload them again.", 25, tool["name"])
                 return
 
+            now = utcnow()
             conn.execute(
-                "UPDATE jobs SET status='PROCESSING', progress=30, message='Processing started.', started_at=? WHERE id=?",
-                (utcnow(), job_id),
+                "UPDATE jobs SET status='PROCESSING', progress=35, message='Processing files…', started_at=COALESCE(started_at, ?), heartbeat_at=? WHERE id=?",
+                (now, now, job_id),
             )
             conn.commit()
+            progress_value = 35
 
             def progress(percent: int, message: str) -> None:
-                current = query_one(conn, "SELECT cancel_requested FROM jobs WHERE id=?", (job_id,))
-                if current and current["cancel_requested"]:
-                    raise ConversionCancelled("Conversion was cancelled.")
-                conn.execute("UPDATE jobs SET progress=?, message=? WHERE id=?", (percent, message[:200], job_id))
+                nonlocal progress_value
+                value = max(progress_value, min(99, int(percent)))
+                updated = conn.execute(
+                    "UPDATE jobs SET progress=?, message=?, heartbeat_at=? WHERE id=? AND cancel_requested=0",
+                    (value, message[:200], utcnow(), job_id),
+                )
                 conn.commit()
+                if not updated.rowcount:
+                    raise ConversionCancelled("Conversion was cancelled.")
+                progress_value = value
 
             def cancelled() -> bool:
                 current = query_one(conn, "SELECT cancel_requested FROM jobs WHERE id=?", (job_id,))
@@ -367,29 +472,56 @@ class JobManager:
                     tool, paths, json.loads(row["options"] or "{}"), str(output_dir),
                     progress, cancelled, names,
                 )
+                conn.execute(
+                    "UPDATE jobs SET status='FINALIZING', progress=96, message='Verifying the generated file…', heartbeat_at=? WHERE id=?",
+                    (utcnow(), job_id),
+                )
+                conn.commit()
+                progress_value = 96
                 problem = verify_output(output_path)
                 if problem:
-                    raise ValueError(f"Output verification failed: {problem}")
+                    raise ValueError(f"The generated file could not be verified: {problem}")
                 size = Path(output_path).stat().st_size
                 conn.execute(
                     """UPDATE jobs SET status='COMPLETED', progress=100, message='Conversion complete.',
-                       output_name=?, output_path=?, output_bytes=?, completed_at=? WHERE id=?""",
-                    (output_name, output_path, size, utcnow(), job_id),
+                       output_name=?, output_path=?, output_bytes=?, completed_at=?, heartbeat_at=? WHERE id=?""",
+                    (output_name, output_path, size, utcnow(), utcnow(), job_id),
                 )
                 log_event(conn, "job_completed", f"{tool['name']} completed: {output_name}", row["user_id"])
             except ConversionCancelled:
                 conn.execute(
-                    "UPDATE jobs SET status='CANCELLED', message='Cancelled by user.', completed_at=? WHERE id=?",
-                    (utcnow(), job_id),
+                    "UPDATE jobs SET status='CANCELLED', message='Cancelled by user.', completed_at=?, heartbeat_at=? WHERE id=?",
+                    (utcnow(), utcnow(), job_id),
                 )
                 log_event(conn, "job_cancelled", f"{tool['name']} cancelled", row["user_id"])
             except Exception as exc:
+                safe = _safe_error(exc, self.app.config["UPLOAD_ROOT"])
                 conn.execute(
-                    "UPDATE jobs SET status='FAILED', error=?, message='Conversion failed.', completed_at=? WHERE id=?",
-                    (str(exc)[:500], utcnow(), job_id),
+                    "UPDATE jobs SET status='FAILED', error=?, message='Conversion failed.', progress=?, completed_at=?, heartbeat_at=? WHERE id=?",
+                    (safe, progress_value, utcnow(), utcnow(), job_id),
                 )
-                log_event(conn, "job_failed", f"{tool['name']} failed: {str(exc)[:200]}", row["user_id"])
+                log_event(conn, "job_failed", f"{tool['name']} failed: {safe[:200]}", row["user_id"])
             conn.commit()
+
+    @staticmethod
+    def _fail(conn, job_id: str, user_id: str, message: str, progress: int, tool_name: str) -> None:
+        conn.execute(
+            "UPDATE jobs SET status='FAILED', error=?, message='Conversion failed.', progress=?, completed_at=?, heartbeat_at=? WHERE id=?",
+            (message[:500], progress, utcnow(), utcnow(), job_id),
+        )
+        log_event(conn, "job_failed", f"{tool_name} failed: {message[:200]}", user_id)
+        conn.commit()
+
+
+def _safe_error(exc: Exception, upload_root: str) -> str:
+    """Keep useful messages, but never expose server paths or connection details."""
+    message = str(exc) or type(exc).__name__
+    for prefix in {upload_root, str(Path(upload_root)), str(Path(upload_root).parent)}:
+        if prefix:
+            message = message.replace(prefix, "[file]")
+    message = re.sub(r"[A-Za-z]:\\[^\s'\"]+", "[path]", message)
+    message = re.sub(r"/(?:[\w.\-]+/)+[\w.\-]+", "[path]", message)
+    return (message.strip() or type(exc).__name__)[:300]
 
 
 def verify_output(path: str) -> str | None:
@@ -410,7 +542,40 @@ def verify_output(path: str) -> str | None:
     }
     if suffix in expected and not expected[suffix]:
         return f"unexpected file signature for {suffix}"
-    if suffix in {".txt", ".csv"}:
+    if suffix == ".pdf":
+        try:
+            document = fitz.open(path)
+            try:
+                if document.page_count < 1:
+                    return "the generated PDF has no pages"
+            finally:
+                document.close()
+        except Exception:
+            return "the generated PDF could not be opened"
+    elif suffix in {".png", ".jpg", ".jpeg", ".webp", ".bmp"}:
+        try:
+            with Image.open(path) as image:
+                image.load()
+                if image.width < 1 or image.height < 1:
+                    return "the generated image has no pixels"
+        except Exception:
+            return "the generated image could not be decoded"
+    elif suffix in {".docx", ".xlsx"}:
+        required = "word/document.xml" if suffix == ".docx" else "xl/workbook.xml"
+        try:
+            with zipfile.ZipFile(path) as archive:
+                if required not in archive.namelist():
+                    return f"the generated {suffix[1:]} is missing required content"
+        except zipfile.BadZipFile:
+            return f"the generated {suffix[1:]} is not a valid archive"
+    elif suffix == ".zip":
+        try:
+            with zipfile.ZipFile(path) as archive:
+                if not archive.namelist():
+                    return "the generated ZIP archive is empty"
+        except zipfile.BadZipFile:
+            return "the generated ZIP archive is invalid"
+    elif suffix in {".txt", ".csv"}:
         try:
             file.read_text(encoding="utf-8")
         except UnicodeDecodeError:

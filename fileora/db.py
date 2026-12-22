@@ -49,7 +49,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     options TEXT,
     created_at TEXT NOT NULL,
     started_at TEXT,
-    completed_at TEXT
+    completed_at TEXT,
+    heartbeat_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_jobs_user_created ON jobs(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
@@ -99,7 +100,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     options TEXT,
     created_at TEXT NOT NULL,
     started_at TEXT,
-    completed_at TEXT
+    completed_at TEXT,
+    heartbeat_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_jobs_user_created ON jobs(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
@@ -339,6 +341,20 @@ def init_db() -> None:
         else:
             conn.executescript(SCHEMA_SQLITE)
             conn.commit()
+    ensure_schema_upgrades()
+
+
+def ensure_schema_upgrades() -> None:
+    """Apply additive upgrades to databases created by earlier releases."""
+    with closing(connect_db()) as conn:
+        if is_postgres():
+            conn.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS heartbeat_at TEXT")
+            conn.commit()
+            return
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(jobs)").fetchall()}
+        if "heartbeat_at" not in columns:
+            conn.execute("ALTER TABLE jobs ADD COLUMN heartbeat_at TEXT")
+        conn.commit()
 
 
 def query_one(conn: Any, sql: str, params: tuple = ()) -> Any | None:

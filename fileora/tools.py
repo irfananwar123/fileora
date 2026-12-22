@@ -103,12 +103,14 @@ TOOLS = [
     },
     {
         "id": "resize-image", "name": "Resize Image", "category": "image",
-        "description": "Scale an image by width, height or both.",
+        "description": "Scale an image by width, height or both, preserving proportions by default.",
         "accept": [".jpg", ".jpeg", ".png", ".webp", ".bmp"], "multiple": False,
         "output": ".png", "operation": "resize_image", "icon": "crop", "popular": False,
         "options": [
             {"key": "width", "label": "Width (px)", "type": "number", "default": "", "placeholder": "Auto"},
             {"key": "height", "label": "Height (px)", "type": "number", "default": "", "placeholder": "Auto"},
+            {"key": "keep_aspect", "label": "Aspect ratio", "type": "select", "default": "1",
+             "choices": [("1", "Keep proportions"), ("0", "Exact width × height")]},
         ],
     },
     # Office
