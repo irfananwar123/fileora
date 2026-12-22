@@ -4,8 +4,22 @@ import os
 from datetime import timedelta
 
 
+def _flag(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _environment() -> str:
+    """Explicit FILEORA_ENV wins; otherwise Render deployments are production."""
+    explicit = os.environ.get("FILEORA_ENV", "").strip().lower()
+    if explicit:
+        return explicit
+    if _flag("RENDER"):
+        return "production"
+    return "development"
+
+
 class Config:
-    FILEORA_ENV = os.environ.get("FILEORA_ENV", "development").strip().lower()
+    FILEORA_ENV = _environment()
     SECRET_KEY = os.environ.get("FILEORA_SECRET_KEY", "fileora-dev-secret-change-me")
     DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
     DB_POOL_MIN = max(1, int(os.environ.get("FILEORA_DB_POOL_MIN", "1")))
@@ -13,6 +27,7 @@ class Config:
     DB_SSLMODE = os.environ.get("FILEORA_DB_SSLMODE", "").strip()
     FILEORA_ADMIN_EMAIL = os.environ.get("FILEORA_ADMIN_EMAIL", "").strip().lower()
     FILEORA_ADMIN_PASSWORD = os.environ.get("FILEORA_ADMIN_PASSWORD", "")
+    FILEORA_ADMIN_SYNC = _flag("FILEORA_ADMIN_SYNC")
     FILEORA_UPLOAD_ROOT = os.environ.get("FILEORA_UPLOAD_ROOT", "").strip()
     PROXY_COUNT = int(os.environ.get("FILEORA_PROXY_COUNT", "0"))
 

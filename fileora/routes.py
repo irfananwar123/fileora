@@ -6,10 +6,13 @@ from flask import Blueprint, abort, current_app, flash, jsonify, redirect, rende
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .db import get_db, log_event, query_one, utcnow
+from .demo import is_legacy_demo_account
 from .security import admin_required, current_user, login_required, login_user, logout_user, new_id
 from .tools import CATEGORIES, POPULAR_TOOLS, TOOL_MAP, TOOLS
 
 routes_bp = Blueprint("routes", __name__)
+
+PRODUCTION_ENVIRONMENTS = {"production", "staging", "prod"}
 
 
 def _safe_next(value: str, default: str) -> str:
@@ -66,7 +69,11 @@ def login():
         password = request.form.get("password", "")
         conn = get_db()
         row = query_one(conn, "SELECT * FROM users WHERE LOWER(email)=LOWER(?)", (email,))
-        if row is None or not check_password_hash(row["password_hash"], password):
+        valid = row is not None and check_password_hash(row["password_hash"], password)
+        if valid and current_app.config["FILEORA_ENV"] in PRODUCTION_ENVIRONMENTS and is_legacy_demo_account(row):
+            valid = False
+            current_app.logger.warning("Blocked sign-in for an unchanged legacy demo account in production.")
+        if not valid:
             error = "Incorrect email or password."
             log_event(conn, "login_failed", f"Failed sign-in for {email or 'unknown'}", None, request.remote_addr)
         else:

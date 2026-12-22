@@ -10,10 +10,11 @@ from pathlib import Path
 
 from flask import Flask, render_template, request, session
 from werkzeug.middleware.proxy_fix import ProxyFix
-from werkzeug.security import generate_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from .config import Config, DevelopmentConfig, ProductionConfig
 from .db import close_db, connect_db, init_db, init_pool, is_postgres, query_one
+from .demo import DEMO_ACCOUNTS
 from .jobs import JobManager
 from .security import csrf_token
 
@@ -111,7 +112,7 @@ def create_app(config_object=None) -> Flask:
 
 
 def _seed(app: Flask) -> None:
-    """Initialize default settings and (development only) demo accounts."""
+    """Initialize default settings and seed accounts appropriate to the environment."""
     conn = connect_db()
     try:
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -122,30 +123,67 @@ def _seed(app: Flask) -> None:
             )
 
         production = app.config["FILEORA_ENV"] in {"production", "staging", "prod"}
-        if not production and query_one(conn, "SELECT COUNT(*) AS n FROM users")["n"] == 0:
+        if production:
+            _bootstrap_admin(app, conn, now)
+        elif query_one(conn, "SELECT COUNT(*) AS n FROM users")["n"] == 0:
             users = [
-                (uuid.uuid4().hex, "Demo User", "demo@fileora.app", generate_password_hash("demo12345"), "user", "Free", now),
-                (uuid.uuid4().hex, "Fileora Admin", "admin@fileora.app", generate_password_hash("admin12345"), "admin", "Team", now),
+                (uuid.uuid4().hex, name, email, generate_password_hash(password), role, plan, now)
+                for name, email, password, role, plan in DEMO_ACCOUNTS
             ]
             conn.executemany(
                 "INSERT INTO users (id,name,email,password_hash,role,plan,created_at) "
                 "VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
                 users,
             )
-        elif production:
-            email = app.config.get("FILEORA_ADMIN_EMAIL", "").strip().lower()
-            password = app.config.get("FILEORA_ADMIN_PASSWORD", "")
-            if email and len(password) >= 8:
-                existing = query_one(conn, "SELECT id FROM users WHERE LOWER(email)=LOWER(?)", (email,))
-                if existing is None:
-                    conn.execute(
-                        "INSERT INTO users (id,name,email,password_hash,role,plan,created_at) "
-                        "VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
-                        (uuid.uuid4().hex, "Fileora Admin", email, generate_password_hash(password), "admin", "Team", now),
-                    )
-                    logger.info("Production administrator account created from environment variables.")
-            else:
-                logger.warning("No FILEORA_ADMIN_EMAIL / FILEORA_ADMIN_PASSWORD set; create an administrator manually before first login.")
         conn.commit()
     finally:
         conn.close()
+
+
+def _bootstrap_admin(app: Flask, conn, now: str) -> None:
+    """Create or explicitly synchronize the production administrator account.
+
+    Never logs the email, password, hash or connection details. An existing
+    account is only modified when FILEORA_ADMIN_SYNC is explicitly enabled, so
+    passwords are never rotated silently.
+    """
+    email = (app.config.get("FILEORA_ADMIN_EMAIL") or "").strip().lower()
+    password = app.config.get("FILEORA_ADMIN_PASSWORD") or ""
+    if not email:
+        logger.warning("FILEORA_ADMIN_EMAIL is not set; no production administrator was bootstrapped.")
+        return
+    if len(password) < 8:
+        logger.warning("FILEORA_ADMIN_PASSWORD is missing or shorter than 8 characters; administrator bootstrap skipped.")
+        return
+
+    row = query_one(
+        conn,
+        "SELECT id,role,password_hash FROM users WHERE LOWER(email)=LOWER(?)",
+        (email,),
+    )
+    if row is None:
+        conn.execute(
+            "INSERT INTO users (id,name,email,password_hash,role,plan,created_at) "
+            "VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
+            (uuid.uuid4().hex, "Fileora Admin", email, generate_password_hash(password), "admin", "Team", now),
+        )
+        logger.info("Production administrator account created from environment variables.")
+        return
+
+    if app.config.get("FILEORA_ADMIN_SYNC"):
+        password_matches = check_password_hash(row["password_hash"], password)
+        if not password_matches or row["role"] != "admin":
+            conn.execute(
+                "UPDATE users SET role='admin', password_hash=? WHERE id=?",
+                (generate_password_hash(password), row["id"]),
+            )
+            logger.info("Production administrator credentials synchronized from environment variables.")
+        return
+
+    if row["role"] != "admin":
+        logger.warning("The configured administrator email belongs to a non-admin account; run scripts/manage_admin.py promote.")
+    elif not check_password_hash(row["password_hash"], password):
+        logger.warning(
+            "An administrator exists for the configured email but its password differs from FILEORA_ADMIN_PASSWORD; "
+            "set FILEORA_ADMIN_SYNC=1 or run scripts/manage_admin.py set-password."
+        )
