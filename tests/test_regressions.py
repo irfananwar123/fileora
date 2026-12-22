@@ -243,6 +243,11 @@ class FileoraRegressionTests(unittest.TestCase):
         for job_id in job_ids:
             self.assertEqual(self.wait(job_id, limit=600)["status"], "COMPLETED")
 
+    def tearDown(self):
+        breaker = self.app.extensions.get("db_breaker")
+        if breaker is not None:
+            breaker.reset()
+
     def test_health(self):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)

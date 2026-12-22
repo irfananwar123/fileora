@@ -109,6 +109,9 @@ class PostgresResilienceTests(unittest.TestCase):
             stats = pool.get_stats()
             self.assertEqual(stats["pool_available"], stats["pool_size"],
                              f"connection leak after {self._testMethodName}: {stats}")
+        breaker = self.app.extensions.get("db_breaker")
+        if breaker is not None:
+            breaker.reset()
 
     def test_normal_connection(self):
         from fileora.db import connect_db, query_one

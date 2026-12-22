@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+import threading
+import time
 from contextlib import closing
 from datetime import datetime, timezone
 from typing import Any
@@ -17,6 +19,50 @@ from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 from flask import g, current_app, has_app_context
 
 logger = logging.getLogger(__name__)
+
+
+class DatabaseUnavailable(RuntimeError):
+    """Raised when recent connection attempts failed; callers should fail fast."""
+
+
+class ConnectionBreaker:
+    """Short per-process circuit breaker so an outage does not stall every request."""
+
+    def __init__(self, max_delay: float = 30.0) -> None:
+        self._lock = threading.Lock()
+        self._failures = 0
+        self._until = 0.0
+        self._max_delay = max(0.0, max_delay)
+
+    def check(self) -> None:
+        with self._lock:
+            remaining = self._until - time.monotonic()
+        if remaining > 0:
+            raise DatabaseUnavailable("The database is temporarily unavailable. Please retry shortly.")
+
+    def success(self) -> None:
+        with self._lock:
+            recovered = self._failures > 0
+            self._failures = 0
+            self._until = 0.0
+        if recovered:
+            logger.info("Database connection restored.")
+
+    def failure(self) -> None:
+        if self._max_delay <= 0:
+            return
+        with self._lock:
+            self._failures = min(self._failures + 1, 6)
+            delay = min(self._max_delay, 2.0 ** (self._failures - 1))
+            self._until = time.monotonic() + delay
+            first = self._failures == 1
+        if first:
+            logger.warning("Database connection failed; failing fast for %.0f s.", delay)
+
+    def reset(self) -> None:
+        with self._lock:
+            self._failures = 0
+            self._until = 0.0
 
 
 def utcnow() -> str:
@@ -316,6 +362,7 @@ def init_pool(app) -> None:
     )
     app.extensions["db_pool"] = pool
     app.extensions["db_dsn"] = dsn
+    app.extensions["db_breaker"] = ConnectionBreaker(float(app.config.get("DB_FAIL_FAST_SECONDS", 30)))
     import atexit
 
     atexit.register(pool.close)
@@ -325,8 +372,19 @@ def connect_db() -> Any:
     if not has_app_context():
         raise RuntimeError("Database access requires a Flask application context.")
     if is_postgres():
+        breaker = current_app.extensions.get("db_breaker")
+        if breaker is not None:
+            breaker.check()
         pool = current_app.extensions["db_pool"]
-        return PostgresConnection(pool.getconn(), pool)
+        try:
+            raw = pool.getconn()
+        except Exception:
+            if breaker is not None:
+                breaker.failure()
+            raise
+        if breaker is not None:
+            breaker.success()
+        return PostgresConnection(raw, pool)
     conn = sqlite3.connect(current_app.config["DATABASE"], timeout=30)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")

@@ -151,22 +151,29 @@ def admin():
 
 @routes_bp.get("/health")
 def health():
+    try:
+        conn = get_db()
+    except Exception:
+        current_app.logger.exception("Health check could not reach the database")
+        return jsonify({"ok": False, "service": "fileora", "database": "unavailable"}), 503
     for attempt in (1, 2):
-        conn = None
         try:
-            conn = get_db()
             if is_postgres():
                 conn.execute("SET LOCAL statement_timeout = 5000")
             query_one(conn, "SELECT 1 AS ok")
             return jsonify({"ok": True, "service": "fileora", "database": "ok"})
         except Exception:
-            if conn is not None:
-                try:
-                    conn.rollback()
-                except Exception:
-                    pass
+            try:
+                conn.rollback()
+            except Exception:
+                pass
             if attempt == 2:
                 current_app.logger.exception("Health check database query failed")
+                return jsonify({"ok": False, "service": "fileora", "database": "unavailable"}), 503
+            try:
+                conn = get_db()  # a broken connection is replaced by the pool
+            except Exception:
+                current_app.logger.exception("Health check could not reconnect")
                 return jsonify({"ok": False, "service": "fileora", "database": "unavailable"}), 503
     return jsonify({"ok": False, "service": "fileora", "database": "unavailable"}), 503
 

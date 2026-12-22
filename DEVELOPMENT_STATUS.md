@@ -78,6 +78,8 @@
 - `current_user()` now uses a short-lived pooled connection instead of pinning `g.db` for the entire request, so long uploads/inspections do not exhaust the pool.
 - Download responses release their database connection before streaming the file.
 - The pasted `PoolTimeout` in `current_user()` is consistent with connections being held by long-running work; both long-hold paths (conversion workers, request-lifetime `current_user`) are now removed.
+- Fast-fail during outages: a per-process `ConnectionBreaker` makes requests fail immediately for 1 s (doubling to a 30 s cap) after a pool acquire fails, instead of every request waiting the full pool timeout. It resets after a successful connection.
+- `/health` now performs at most one pool wait, then up to two quick query attempts on fresh connections; it returns 503 with safe JSON instead of hanging.
 
 ### Verification performed
 - `gunicorn app:app --bind 0.0.0.0:$PORT --check-config` and `gunicorn.util.import_app("app:app")` pass (with local POSIX shims on Windows; Gunicorn itself requires Linux, as on Render).
@@ -96,6 +98,7 @@
 - All 21 conversion tools pass over HTTP on SQLite and PostgreSQL with the short-lived connection architecture.
 - Browser measurements after the UI changes: search icon 15×15 px, no header overlap from 390 px to 1440 px, no external font request, HTML and CSS served gzip-compressed with `Cache-Control: public, max-age=3600`.
 - Playwright interaction tests pass with no console or page errors: mobile drawer → search opens the palette and closes the drawer, Escape closes it, back-to-top appears after scrolling and returns to the top, and command-palette search + Enter navigates to the tool.
+- Real PostgreSQL outage with the final code: `/health` 200 → server stopped → first request 503 in 5.01 s, immediate retry 503 in 0.00 s (circuit breaker) → server restarted → 200.
 - Resize reproduction matrix (13 real cases) passes: RGB/CMYK JPEG, RGBA/LA palette/gray PNG, WebP, BMP, EXIF-rotated JPEG, truncated JPEG, corrupt PNG, empty file, fake WebP, renamed PNG, 50 MP and 400 MP images.
 - Lifecycle suite passes on SQLite and PostgreSQL: stale job recovery, exact vs preserved aspect ratio, failure progress, cancellation paths and ownership checks.
 - All 21 tools verified with real files: 19 through the HTTP API on both engines, PPTX tools through the regression suite.

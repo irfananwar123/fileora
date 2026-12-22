@@ -30,6 +30,7 @@ class Config:
     DB_RECONNECT_TIMEOUT = max(1, int(os.environ.get("FILEORA_DB_RECONNECT_TIMEOUT", "30")))
     DB_STATEMENT_TIMEOUT_MS = max(1000, int(os.environ.get("FILEORA_DB_STATEMENT_TIMEOUT_MS", "60000")))
     DB_IDLE_TX_TIMEOUT_MS = max(1000, int(os.environ.get("FILEORA_DB_IDLE_TX_TIMEOUT_MS", "60000")))
+    DB_FAIL_FAST_SECONDS = max(0, int(os.environ.get("FILEORA_DB_FAIL_FAST_SECONDS", "30")))
     DB_SSLMODE = os.environ.get("FILEORA_DB_SSLMODE", "").strip()
     FILEORA_ADMIN_EMAIL = os.environ.get("FILEORA_ADMIN_EMAIL", "").strip().lower()
     FILEORA_ADMIN_PASSWORD = os.environ.get("FILEORA_ADMIN_PASSWORD", "")
