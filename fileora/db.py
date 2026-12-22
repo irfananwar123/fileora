@@ -200,6 +200,21 @@ CREATE TABLE IF NOT EXISTS settings (
 """
 
 
+def _neon_direct_host(hostname: str) -> str:
+    """Use the direct Neon endpoint for session state instead of its pooler.
+
+    Fileora already maintains a small connection pool per process, while Neon's
+    pooled endpoint runs PgBouncer in transaction mode and does not reliably
+    support session-level SET commands or long-lived session state.
+    """
+    if not hostname or not hostname.endswith(".neon.tech"):
+        return hostname
+    labels = hostname.split(".")
+    if labels[0].endswith("-pooler"):
+        labels[0] = labels[0][: -len("-pooler")]
+    return ".".join(labels)
+
+
 def build_dsn(url: str, sslmode: str = "") -> str:
     """Normalize a PostgreSQL URL without discarding credentials or query options."""
     if not url:
@@ -208,6 +223,13 @@ def build_dsn(url: str, sslmode: str = "") -> str:
     params = parse_qsl(parsed.query, keep_blank_values=True)
     if sslmode and not any(key == "sslmode" for key, _ in params):
         params.append(("sslmode", sslmode))
+    host = parsed.hostname or ""
+    direct_host = _neon_direct_host(host)
+    if direct_host != host:
+        userinfo, at, hostport = parsed.netloc.rpartition("@")
+        host_part = hostport.split(":", 1)[0]
+        rewritten = direct_host + hostport[len(host_part):]
+        parsed = parsed._replace(netloc=f"{userinfo}{at}{rewritten}")
     return urlunparse(parsed._replace(query=urlencode(params)))
 
 
@@ -250,17 +272,42 @@ class PostgresConnection:
     second exception while cleaning up a broken transaction.
     """
 
-    def __init__(self, raw: Any, pool: Any, leases: ConnectionLeases | None = None, label: str = "database") -> None:
+    def __init__(
+        self,
+        raw: Any,
+        pool: Any,
+        leases: ConnectionLeases | None = None,
+        label: str = "database",
+        statement_timeout_ms: int = 0,
+        idle_tx_timeout_ms: int = 0,
+    ) -> None:
         self._raw = raw
         self._pool = pool
         self._leases = leases
         self._label = label
+        self._statement_timeout_ms = max(0, int(statement_timeout_ms))
+        self._idle_tx_timeout_ms = max(0, int(idle_tx_timeout_ms))
         self._cursors: list[Any] = []
         self._returned = False
         self._acquired_at = time.monotonic()
         self._thread_name = threading.current_thread().name
         if self._leases is not None:
             self._leases.register(self, self._label, self._thread_name)
+
+    def _apply_local_timeouts(self) -> None:
+        """Set transaction-local timeouts; poolers reject session/startup SETs."""
+        if self._statement_timeout_ms <= 0 and self._idle_tx_timeout_ms <= 0:
+            return
+        from psycopg.pq import TransactionStatus
+
+        if self._raw.info.transaction_status != TransactionStatus.IDLE:
+            return
+        with self._raw.cursor() as setup:
+            setup.execute(
+                "SELECT set_config('statement_timeout', %s, true), "
+                "set_config('idle_in_transaction_session_timeout', %s, true)",
+                (str(self._statement_timeout_ms), str(self._idle_tx_timeout_ms)),
+            )
 
     def is_broken(self) -> bool:
         """True when the connection cannot be reused for another transaction."""
@@ -304,6 +351,7 @@ class PostgresConnection:
         cursor = self._raw.cursor()
         self._cursors.append(cursor)
         try:
+            self._apply_local_timeouts()
             if operation == "many":
                 cursor.executemany(to_psycopg_sql(sql), params)
             else:
@@ -381,19 +429,6 @@ def init_pool(app) -> None:
         from psycopg_pool import ConnectionPool
     except ImportError as exc:
         raise RuntimeError("PostgreSQL requires psycopg[binary] and psycopg-pool in requirements.txt") from exc
-    statement_timeout = int(app.config.get("DB_STATEMENT_TIMEOUT_MS", 60000))
-    idle_tx_timeout = int(app.config.get("DB_IDLE_TX_TIMEOUT_MS", 60000))
-
-    def configure(conn) -> None:
-        """Apply timeouts as session settings; poolers reject them as startup options."""
-        try:
-            with conn.cursor() as cursor:
-                # SET does not accept bind parameters; both values are validated ints.
-                cursor.execute(f"SET statement_timeout = {int(statement_timeout)}")
-                cursor.execute(f"SET idle_in_transaction_session_timeout = {int(idle_tx_timeout)}")
-            conn.commit()
-        except Exception:
-            logger.warning("Could not apply session timeouts on this database connection")
 
     pool = ConnectionPool(
         conninfo=dsn,
@@ -405,7 +440,6 @@ def init_pool(app) -> None:
         max_lifetime=app.config.get("DB_MAX_LIFETIME", 1800),
         reconnect_timeout=app.config.get("DB_RECONNECT_TIMEOUT", 30),
         check=ConnectionPool.check_connection,
-        configure=configure,
         kwargs={
             "row_factory": rows.dict_row,
             "connect_timeout": 10,
@@ -424,6 +458,12 @@ def init_pool(app) -> None:
     app.extensions["db_breaker"] = ConnectionBreaker(float(app.config.get("DB_FAIL_FAST_SECONDS", 30)))
     app.extensions["db_leases"] = ConnectionLeases()
     target = urlparse(dsn)
+    original_host = urlparse(app.config["DATABASE_URL"]).hostname or ""
+    if original_host != target.hostname:
+        logger.info(
+            "Using Neon direct host %s instead of the transaction pooler (application-managed pool).",
+            target.hostname,
+        )
     logger.info(
         "Database pool configured: host=%s port=%s dbname=%s max_size=%s sslmode=%s.",
         target.hostname, target.port or 5432, target.path.lstrip("/") or "postgres",
@@ -470,7 +510,14 @@ def connect_db(label: str | None = None) -> Any:
             if breaker is not None:
                 breaker.success()
             leases = current_app.extensions.get("db_leases")
-            return PostgresConnection(raw, pool, leases=leases, label=label or _default_db_label())
+            return PostgresConnection(
+                raw,
+                pool,
+                leases=leases,
+                label=label or _default_db_label(),
+                statement_timeout_ms=current_app.config.get("DB_STATEMENT_TIMEOUT_MS", 60000),
+                idle_tx_timeout_ms=current_app.config.get("DB_IDLE_TX_TIMEOUT_MS", 60000),
+            )
         except BaseException:
             # Never lose a raw connection if wrapper creation fails.
             try:

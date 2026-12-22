@@ -35,7 +35,7 @@ sys.path.insert(0, str(ROOT))
 
 from fileora import create_app  # noqa: E402
 from fileora.config import DevelopmentConfig  # noqa: E402
-from fileora.db import connect_db, query_one, utcnow  # noqa: E402
+from fileora.db import build_dsn, connect_db, query_one, utcnow  # noqa: E402
 
 
 def png_chunk(kind: bytes, data: bytes) -> bytes:
@@ -71,6 +71,24 @@ def pptx_bytes() -> bytes:
     out = io.BytesIO()
     presentation.save(out)
     return out.getvalue()
+
+
+class DatabaseUrlTests(unittest.TestCase):
+    def test_neon_pooler_host_is_rewritten_to_direct(self):
+        url = (
+            "postgresql://demo_user:fake-pass@ep-example-123456-pooler.us-east-2.aws.neon.tech/"
+            "neondb?sslmode=require&channel_binding=require"
+        )
+        dsn = build_dsn(url)
+        self.assertIn("@ep-example-123456.us-east-2.aws.neon.tech/neondb", dsn)
+        self.assertIn("demo_user:fake-pass@", dsn)
+        self.assertIn("sslmode=require", dsn)
+        self.assertIn("channel_binding=require", dsn)
+
+    def test_other_pooler_hosts_and_sslmode_are_preserved(self):
+        url = "postgresql://user:pass@my-pooler.internal.example/appdb"
+        dsn = build_dsn(url, "require")
+        self.assertEqual(dsn, "postgresql://user:pass@my-pooler.internal.example/appdb?sslmode=require")
 
 
 class FileoraRegressionTests(unittest.TestCase):
