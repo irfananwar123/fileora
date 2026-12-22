@@ -312,7 +312,14 @@ class PostgresConnection:
             if not self.is_broken():
                 from psycopg.pq import TransactionStatus
 
-                if self._raw.info.transaction_status != TransactionStatus.IDLE:
+                status = self._raw.info.transaction_status
+                held = time.monotonic() - self._acquired_at
+                if status not in (TransactionStatus.IDLE,) and (held > 2.0 or status.name in {"INERROR", "UNKNOWN"}):
+                    logger.warning(
+                        "Closing %s connection held %.1fs by thread %s; rollback may block.",
+                        status.name, held, self._thread_name,
+                    )
+                if status != TransactionStatus.IDLE:
                     self._raw.rollback()
         except Exception:
             logger.exception("Discarding database connection after failed cleanup")
@@ -358,9 +365,10 @@ def init_pool(app) -> None:
             "application_name": "fileora",
             # Detect half-open SSL sockets instead of discovering them mid-query.
             "keepalives": 1,
-            "keepalives_idle": 30,
-            "keepalives_interval": 10,
-            "keepalives_count": 5,
+            "keepalives_idle": 10,
+            "keepalives_interval": 5,
+            "keepalives_count": 3,
+            "tcp_user_timeout": 30000,
             "options": f"-c statement_timeout={statement_timeout} -c idle_in_transaction_session_timeout={idle_tx_timeout}",
         },
         open=True,
