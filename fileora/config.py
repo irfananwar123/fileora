@@ -52,6 +52,7 @@ class Config:
     MAX_FILE_BYTES = 50 * 1024 * 1024
     TEMPLATES_AUTO_RELOAD = True
     JSON_SORT_KEYS = False
+    SEND_FILE_MAX_AGE_DEFAULT = max(0, int(os.environ.get("FILEORA_STATIC_CACHE_SECONDS", "3600")))
 
 
 class DevelopmentConfig(Config):

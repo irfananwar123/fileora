@@ -8,11 +8,22 @@
 
   $$("[data-shortcut]").forEach((node) => { node.textContent = isMac ? "⌘K" : "Ctrl K"; });
 
-  /* Sticky header state */
+  /* Sticky header + back-to-top share one passive scroll listener */
   const header = $("#site-header");
-  const updateHeader = () => header && header.classList.toggle("is-scrolled", window.scrollY > 8);
-  updateHeader();
-  window.addEventListener("scroll", updateHeader, { passive: true });
+  const toTop = $("[data-back-to-top]");
+  const updateScrollUI = () => {
+    if (header) header.classList.toggle("is-scrolled", window.scrollY > 8);
+    if (toTop) {
+      const show = window.scrollY > 640;
+      toTop.hidden = !show;
+      toTop.classList.toggle("is-visible", show);
+    }
+  };
+  updateScrollUI();
+  window.addEventListener("scroll", updateScrollUI, { passive: true });
+  toTop?.addEventListener("click", () => {
+    window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  });
 
   /* Dropdown navigation */
   const navItems = $$("[data-nav-item]");

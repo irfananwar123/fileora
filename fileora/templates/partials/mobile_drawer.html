@@ -8,6 +8,9 @@
       </button>
     </div>
     <div class="mobile-drawer__body">
+      <button class="mobile-drawer__link mobile-drawer__search" type="button" data-command-open data-drawer-close>
+        Search tools <svg aria-hidden="true"><use href="#i-search"/></svg>
+      </button>
       <a class="mobile-drawer__link" href="{{ url_for('routes.home') }}">Home <svg aria-hidden="true"><use href="#i-arrow-right"/></svg></a>
       <a class="mobile-drawer__link" href="{{ url_for('routes.tools_index') }}">All tools <svg aria-hidden="true"><use href="#i-arrow-right"/></svg></a>
       <a class="mobile-drawer__link" href="{{ url_for('routes.pricing') }}">Pricing &amp; usage <svg aria-hidden="true"><use href="#i-arrow-right"/></svg></a>

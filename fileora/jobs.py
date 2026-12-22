@@ -19,7 +19,7 @@ from werkzeug.utils import secure_filename
 import pymupdf as fitz
 
 from .converters import ConversionCancelled, MAX_IMAGE_PIXELS, convert
-from .db import get_db, is_postgres, log_event, query_all, query_one, setting, utcnow
+from .db import close_db, get_db, is_postgres, log_event, query_all, query_one, setting, utcnow
 from .security import current_user, login_required, new_id
 from .tools import TOOL_MAP
 
@@ -326,6 +326,8 @@ def download_job(job_id: str):
         abort(404)
     user = current_user()
     log_event(get_db(), "download", f"Downloaded {row['output_name'] or job_id}", user["id"], request.remote_addr)
+    # Release the pooled connection before streaming the file to the client.
+    close_db()
     return send_file(row["output_path"], as_attachment=True, download_name=row["output_name"] or "fileora-output")
 
 

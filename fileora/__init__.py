@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import atexit
+import gzip
 import logging
 import uuid
 from datetime import datetime, timezone
@@ -85,6 +86,35 @@ def create_app(config_object=None) -> Flask:
         response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
         if production:
             response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        return response
+
+    compressible = {
+        "text/html", "text/css", "text/plain", "application/javascript", "text/javascript",
+        "application/json", "image/svg+xml", "application/xml",
+    }
+
+    @app.after_request
+    def compress_response(response):
+        """Gzip text assets in-process; no extra dependency or paid service."""
+        if response.status_code not in {200, 404} or response.headers.get("Content-Encoding"):
+            return response
+        if response.mimetype not in compressible or not request.accept_encodings["gzip"]:
+            return response
+        if response.direct_passthrough:
+            response.direct_passthrough = False
+        try:
+            data = response.get_data()
+        except Exception:
+            return response
+        if len(data) < 700:
+            return response
+        compressed = gzip.compress(data, 6)
+        if len(compressed) >= len(data):
+            return response
+        response.set_data(compressed)
+        response.headers["Content-Encoding"] = "gzip"
+        response.headers["Content-Length"] = str(len(compressed))
+        response.headers["Vary"] = "Accept-Encoding"
         return response
 
     from .api import api_bp

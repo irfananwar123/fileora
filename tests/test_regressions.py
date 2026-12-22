@@ -338,7 +338,7 @@ class FileoraRegressionTests(unittest.TestCase):
         self.assertEqual(other.get("/api/jobs/" + job["id"] + "/download").status_code, 404)
 
     def test_homepage_survives_database_error(self):
-        with patch("fileora.security.get_db", side_effect=RuntimeError("database unavailable")):
+        with patch("fileora.security.connect_db", side_effect=RuntimeError("database unavailable")):
             response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
 

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 from flask import current_app, g, jsonify, redirect, request, session, url_for
 
-from .db import get_db, query_one, utcnow
+from .db import connect_db, query_one, utcnow
 
 
 def csrf_token() -> str:
@@ -23,8 +23,12 @@ def current_user() -> dict | None:
     user = None
     if uid:
         try:
-            conn = get_db()
-            row = query_one(conn, "SELECT id,name,email,role,plan,created_at,last_login_at FROM users WHERE id=?", (uid,))
+            # Short-lived read: never pin a pool connection for the whole request.
+            conn = connect_db()
+            try:
+                row = query_one(conn, "SELECT id,name,email,role,plan,created_at,last_login_at FROM users WHERE id=?", (uid,))
+            finally:
+                conn.close()
             if row:
                 user = dict(row)
         except Exception:

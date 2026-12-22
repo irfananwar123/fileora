@@ -68,6 +68,17 @@
 - `/health` retries once with a fresh connection after a mass disconnect, then returns 503 with safe JSON.
 - SQLite: WAL is enabled once at initialization and each connection sets `busy_timeout`, avoiding lock contention from short-lived connections.
 
+### Frontend performance and UI polish
+- Removed the render-blocking Google Fonts stylesheet; the existing Inter → system font stack is used. In a real browser, local TTFB fell from 716 ms to 497 ms and full load from 2121 ms to 1227 ms.
+- Fixed the oversized search control: `.nav__search svg` had no size rule and rendered at the SVG default 300×150 px, overlapping the header. It is now 15×15 px and the search button shrank from 479 px to 180 px wide.
+- Added in-process gzip compression for HTML, CSS, JS, JSON and SVG (design-system.css: 46,660 → 8,240 bytes) plus one-hour static asset caching.
+- UI refinements: animated nav underline, refined button hover/press states, input focus ring, monochrome custom scrollbar, back-to-top control, mobile drawer search, and a single shared passive scroll listener.
+
+### Request-level connection lifetime
+- `current_user()` now uses a short-lived pooled connection instead of pinning `g.db` for the entire request, so long uploads/inspections do not exhaust the pool.
+- Download responses release their database connection before streaming the file.
+- The pasted `PoolTimeout` in `current_user()` is consistent with connections being held by long-running work; both long-hold paths (conversion workers, request-lifetime `current_user`) are now removed.
+
 ### Verification performed
 - `gunicorn app:app --bind 0.0.0.0:$PORT --check-config` and `gunicorn.util.import_app("app:app")` pass (with local POSIX shims on Windows; Gunicorn itself requires Linux, as on Render).
 - `/health` is registered at the root URL (`/health`, GET) in development and production. The live Render URL currently returns HTTP 200 `{"database":"ok","ok":true,"service":"fileora"}`.
@@ -83,6 +94,8 @@
 - Pool exhaustion regression: with all `DB_POOL_MAX` connections deliberately held by another thread, the homepage still returns 200 (previously it would raise the pool timeout into template rendering), and the pool is fully available again afterwards.
 - Additional PostgreSQL tests pass: repeated requests return connections, failed requests return connections, concurrent requests (12 across 6 threads), login shows a temporary service error during a database outage, the 500 page renders with `current_user` patched to raise, and a per-test tearDown asserts no connection remains checked out.
 - All 21 conversion tools pass over HTTP on SQLite and PostgreSQL with the short-lived connection architecture.
+- Browser measurements after the UI changes: search icon 15×15 px, no header overlap from 390 px to 1440 px, no external font request, HTML and CSS served gzip-compressed with `Cache-Control: public, max-age=3600`.
+- Playwright interaction tests pass with no console or page errors: mobile drawer → search opens the palette and closes the drawer, Escape closes it, back-to-top appears after scrolling and returns to the top, and command-palette search + Enter navigates to the tool.
 - Resize reproduction matrix (13 real cases) passes: RGB/CMYK JPEG, RGBA/LA palette/gray PNG, WebP, BMP, EXIF-rotated JPEG, truncated JPEG, corrupt PNG, empty file, fake WebP, renamed PNG, 50 MP and 400 MP images.
 - Lifecycle suite passes on SQLite and PostgreSQL: stale job recovery, exact vs preserved aspect ratio, failure progress, cancellation paths and ownership checks.
 - All 21 tools verified with real files: 19 through the HTTP API on both engines, PPTX tools through the regression suite.
