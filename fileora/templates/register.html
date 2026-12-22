@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon %}
+
+{% block title %}Create account — Fileora{% endblock %}
+{% block header %}{% endblock %}
+{% block footer %}{% endblock %}
+
+{% block content %}
+<div class="auth-page">
+  <aside class="auth-aside">
+    <a class="auth-aside__brand" href="{{ url_for('routes.home') }}" aria-label="Fileora home">
+      <img src="{{ url_for('static', filename='assets/logo-dark.svg') }}" alt="Fileora" width="136" height="22">
+    </a>
+    <div class="auth-aside__copy">
+      <span class="eyebrow"><span class="eyebrow__line"></span> Get started</span>
+      <h2>A cleaner way to handle files.</h2>
+      <p>One account for every conversion, with a complete history and verified results.</p>
+    </div>
+    <div class="auth-aside__foot">Free to use. No watermarks. No clutter.</div>
+  </aside>
+
+  <main class="auth-main">
+    <div class="auth-card">
+      <h1 class="auth-card__title">Create your account</h1>
+      <p class="auth-card__sub">Set up in under a minute. Your files stay tied to your account.</p>
+
+      {% if error %}
+        <div class="notice notice--error auth-error" role="alert">{{ icon('alert') }}<span>{{ error }}</span></div>
+      {% endif %}
+
+      <form class="auth-card__form" method="post" action="{{ url_for('routes.register') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token_value }}">
+        <div class="field">
+          <label class="label" for="name">Full name</label>
+          <input class="input" id="name" name="name" type="text" autocomplete="name" required minlength="2" placeholder="Alex Morgan">
+        </div>
+        <div class="field">
+          <label class="label" for="email">Email address</label>
+          <input class="input" id="email" name="email" type="email" autocomplete="email" required placeholder="you@company.com">
+        </div>
+        <div class="field">
+          <label class="label" for="password">Password</label>
+          <input class="input" id="password" name="password" type="password" autocomplete="new-password" required minlength="8" placeholder="At least 8 characters">
+        </div>
+        <button class="btn btn--primary btn--lg btn--block" type="submit">Create account {{ icon('arrow-right') }}</button>
+      </form>
+
+      <div class="auth-card__foot">Already have an account? <a href="{{ url_for('routes.login') }}">Sign in</a></div>
+    </div>
+  </main>
+</div>
+{% endblock %}

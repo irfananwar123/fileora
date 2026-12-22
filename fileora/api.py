@@ -1,0 +1,299 @@
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from flask import Blueprint, current_app, jsonify, request
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from .db import get_db, log_event, query_all, query_one, setting, utcnow
+from .jobs import job_to_dict
+from .security import admin_required, current_user, login_required
+from .tools import CATEGORIES, public_tools
+
+api_bp = Blueprint("api", __name__)
+
+
+def _pagination() -> tuple[int, int]:
+    try:
+        page = max(1, int(request.args.get("page", 1)))
+    except ValueError:
+        page = 1
+    return page, min(100, max(1, int(request.args.get("per_page", 10))))
+
+
+def _bool(value) -> bool:
+    return value in (1, True, "1", "true", "True")
+
+
+@api_bp.get("/tools")
+def tools():
+    payload = {"tools": public_tools(), "categories": CATEGORIES}
+    return jsonify(payload)
+
+
+@api_bp.get("/me")
+def me():
+    return jsonify({"user": current_user()})
+
+
+@api_bp.get("/me/stats")
+@login_required
+def my_stats():
+    conn = get_db()
+    user = current_user()
+    row = query_one(
+        conn,
+        """SELECT COUNT(*) AS total,
+           SUM(CASE WHEN status='COMPLETED' THEN 1 ELSE 0 END) AS completed,
+           SUM(CASE WHEN status='FAILED' THEN 1 ELSE 0 END) AS failed,
+           SUM(CASE WHEN status IN ('VALIDATING','PROCESSING') THEN 1 ELSE 0 END) AS active,
+           COALESCE(SUM(total_bytes),0) AS input_bytes,
+           COALESCE(SUM(output_bytes),0) AS output_bytes
+           FROM jobs WHERE user_id=?""",
+        (user["id"],),
+    )
+    return jsonify({
+        "total": row["total"], "completed": row["completed"] or 0,
+        "failed": row["failed"] or 0, "active": row["active"] or 0,
+        "inputBytes": row["input_bytes"] or 0, "outputBytes": row["output_bytes"] or 0,
+        "plan": user["plan"],
+    })
+
+
+@api_bp.get("/me/jobs")
+@login_required
+def my_jobs():
+    conn = get_db()
+    user = current_user()
+    page, per_page = _pagination()
+    status = request.args.get("status", "all")
+    query = request.args.get("q", "").strip()
+    where = ["user_id=?"]
+    params: list = [user["id"]]
+    if status in {"COMPLETED", "FAILED", "PROCESSING", "VALIDATING", "CANCELLED"}:
+        where.append("status=?")
+        params.append(status)
+    if query:
+        where.append("source_names LIKE ?")
+        params.append(f"%{query}%")
+    clause = " AND ".join(where)
+    total = query_one(conn, f"SELECT COUNT(*) AS n FROM jobs WHERE {clause}", tuple(params))["n"]
+    rows = query_all(
+        conn,
+        f"SELECT * FROM jobs WHERE {clause} ORDER BY created_at DESC LIMIT ? OFFSET ?",
+        tuple(params) + (per_page, (page - 1) * per_page),
+    )
+    return jsonify({
+        "jobs": [job_to_dict(row, user) for row in rows],
+        "total": total, "page": page, "perPage": per_page,
+    })
+
+
+@api_bp.post("/account/profile")
+@login_required
+def update_profile():
+    user = current_user()
+    data = request.get_json(silent=True) or {}
+    name = str(data.get("name", "")).strip()[:100]
+    email = str(data.get("email", "")).strip().lower()[:255]
+    if len(name) < 2:
+        return jsonify({"error": "Enter your full name."}), 400
+    if "@" not in email or "." not in email:
+        return jsonify({"error": "Enter a valid email address."}), 400
+    conn = get_db()
+    exists = query_one(conn, "SELECT id FROM users WHERE email=? AND id<>?", (email, user["id"]))
+    if exists:
+        return jsonify({"error": "That email address is already in use."}), 409
+    conn.execute("UPDATE users SET name=?, email=? WHERE id=?", (name, email, user["id"]))
+    log_event(conn, "profile_updated", "Profile details updated", user["id"], request.remote_addr)
+    return jsonify({"user": {"name": name, "email": email}})
+
+
+@api_bp.post("/account/password")
+@login_required
+def update_password():
+    user = current_user()
+    data = request.get_json(silent=True) or {}
+    current = str(data.get("current", ""))
+    new = str(data.get("new", ""))
+    row = query_one(get_db(), "SELECT password_hash FROM users WHERE id=?", (user["id"],))
+    if not row or not check_password_hash(row["password_hash"], current):
+        return jsonify({"error": "Your current password is incorrect."}), 400
+    if len(new) < 8:
+        return jsonify({"error": "Use at least 8 characters for your new password."}), 400
+    conn = get_db()
+    conn.execute("UPDATE users SET password_hash=? WHERE id=?", (generate_password_hash(new), user["id"]))
+    log_event(conn, "password_changed", "Password changed", user["id"], request.remote_addr)
+    return jsonify({"ok": True})
+
+
+@api_bp.get("/admin/summary")
+@admin_required
+def admin_summary():
+    conn = get_db()
+    since = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+    row = query_one(
+        conn,
+        """SELECT
+           (SELECT COUNT(*) FROM users) AS users,
+           (SELECT COUNT(*) FROM jobs) AS jobs,
+           (SELECT COUNT(*) FROM jobs WHERE status='COMPLETED') AS completed,
+           (SELECT COUNT(*) FROM jobs WHERE status='FAILED') AS failed,
+           (SELECT COUNT(*) FROM jobs WHERE status IN ('VALIDATING','PROCESSING')) AS active,
+           (SELECT COALESCE(SUM(output_bytes),0) FROM jobs) AS output_bytes,
+           (SELECT COUNT(*) FROM events WHERE created_at>=?) AS events_24h
+           """,
+        (since,),
+    )
+    root = Path(current_app.config["UPLOAD_ROOT"])
+    storage = 0
+    for path in root.rglob("*"):
+        if path.is_file():
+            storage += path.stat().st_size
+    by_status = query_all(conn, "SELECT status, COUNT(*) AS n FROM jobs GROUP BY status")
+    by_tool = query_all(conn, "SELECT tool_id, COUNT(*) AS n FROM jobs GROUP BY tool_id ORDER BY n DESC LIMIT 6")
+    return jsonify({
+        "users": row["users"], "jobs": row["jobs"], "completed": row["completed"],
+        "failed": row["failed"], "active": row["active"],
+        "outputBytes": row["output_bytes"] or 0, "storageBytes": storage,
+        "events24h": row["events_24h"],
+        "byStatus": [dict(item) for item in by_status],
+        "byTool": [dict(item) for item in by_tool],
+    })
+
+
+@api_bp.get("/admin/users")
+@admin_required
+def admin_users():
+    conn = get_db()
+    page, per_page = _pagination()
+    q = request.args.get("q", "").strip()
+    role = request.args.get("role", "all")
+    where, params = [], []
+    if q:
+        where.append("(u.name LIKE ? OR u.email LIKE ?)")
+        params.extend([f"%{q}%", f"%{q}%"])
+    if role in {"user", "admin"}:
+        where.append("u.role=?")
+        params.append(role)
+    clause = " WHERE " + " AND ".join(where) if where else ""
+    total = query_one(conn, f"SELECT COUNT(*) AS n FROM users u{clause}", tuple(params))["n"]
+    rows = query_all(
+        conn,
+        f"""SELECT u.id,u.name,u.email,u.role,u.plan,u.created_at,u.last_login_at,
+            COUNT(j.id) AS jobs, COALESCE(SUM(j.total_bytes),0) AS bytes
+            FROM users u LEFT JOIN jobs j ON j.user_id=u.id{clause}
+            GROUP BY u.id ORDER BY u.created_at DESC LIMIT ? OFFSET ?""",
+        tuple(params) + (per_page, (page - 1) * per_page),
+    )
+    return jsonify({
+        "users": [dict(row) for row in rows], "total": total,
+        "page": page, "perPage": per_page,
+    })
+
+
+@api_bp.get("/admin/jobs")
+@admin_required
+def admin_jobs():
+    conn = get_db()
+    page, per_page = _pagination()
+    q = request.args.get("q", "").strip()
+    status = request.args.get("status", "all")
+    where, params = [], []
+    if q:
+        where.append("(j.source_names LIKE ? OR u.email LIKE ? OR j.tool_id LIKE ?)")
+        params.extend([f"%{q}%", f"%{q}%", f"%{q}%"])
+    if status in {"COMPLETED", "FAILED", "PROCESSING", "VALIDATING", "CANCELLED"}:
+        where.append("j.status=?")
+        params.append(status)
+    clause = " WHERE " + " AND ".join(where) if where else ""
+    total = query_one(
+        conn, f"SELECT COUNT(*) AS n FROM jobs j JOIN users u ON u.id=j.user_id{clause}", tuple(params)
+    )["n"]
+    rows = query_all(
+        conn,
+        f"""SELECT j.*, u.name AS user_name, u.email AS user_email FROM jobs j
+            JOIN users u ON u.id=j.user_id{clause}
+            ORDER BY j.created_at DESC LIMIT ? OFFSET ?""",
+        tuple(params) + (per_page, (page - 1) * per_page),
+    )
+    return jsonify({
+        "jobs": [{**job_to_dict(row, current_user()), "user": row["user_email"], "userName": row["user_name"]} for row in rows],
+        "total": total, "page": page, "perPage": per_page,
+    })
+
+
+@api_bp.get("/admin/events")
+@admin_required
+def admin_events():
+    conn = get_db()
+    page, per_page = _pagination()
+    q = request.args.get("q", "").strip()
+    where, params = [], []
+    if q:
+        where.append("(type LIKE ? OR message LIKE ?)")
+        params.extend([f"%{q}%", f"%{q}%"])
+    clause = " WHERE " + " AND ".join(where) if where else ""
+    total = query_one(conn, f"SELECT COUNT(*) AS n FROM events{clause}", tuple(params))["n"]
+    rows = query_all(
+        conn,
+        f"""SELECT e.*, u.email AS user_email FROM events e LEFT JOIN users u ON u.id=e.user_id
+            {clause} ORDER BY e.id DESC LIMIT ? OFFSET ?""",
+        tuple(params) + (per_page, (page - 1) * per_page),
+    )
+    return jsonify({
+        "events": [{key: row[key] for key in row.keys()} for row in rows],
+        "total": total, "page": page, "perPage": per_page,
+    })
+
+
+@api_bp.get("/admin/settings")
+@admin_required
+def get_settings():
+    conn = get_db()
+    rows = query_all(conn, "SELECT key,value,updated_at FROM settings ORDER BY key")
+    return jsonify({"settings": [dict(row) for row in rows]})
+
+
+@api_bp.post("/admin/settings")
+@admin_required
+def update_settings():
+    data = request.get_json(silent=True) or {}
+    conn = get_db()
+    allowed = {"max_file_mb", "retention_hours", "require_login"}
+    for key, value in data.items():
+        if key not in allowed:
+            continue
+        value = str(value).strip()
+        if key == "max_file_mb" and not value.isdigit():
+            return jsonify({"error": "File limit must be a number."}), 400
+        if key == "retention_hours" and not value.isdigit():
+            return jsonify({"error": "Retention must be a number of hours."}), 400
+        conn.execute(
+            "INSERT INTO settings (key,value,updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+            (key, value, utcnow()),
+        )
+    log_event(conn, "settings_updated", "Administrative settings updated", current_user()["id"], request.remote_addr)
+    return jsonify({"ok": True})
+
+
+@api_bp.post("/admin/users/<user_id>/role")
+@admin_required
+def change_role(user_id: str):
+    data = request.get_json(silent=True) or {}
+    role = data.get("role")
+    if role not in {"user", "admin"}:
+        return jsonify({"error": "Invalid role."}), 400
+    conn = get_db()
+    target = query_one(conn, "SELECT id FROM users WHERE id=?", (user_id,))
+    if not target:
+        return jsonify({"error": "User not found."}), 404
+    admin = query_one(conn, "SELECT COUNT(*) AS n FROM users WHERE role='admin'")["n"]
+    current = query_one(conn, "SELECT role FROM users WHERE id=?", (user_id,))
+    if current["role"] == "admin" and role == "user" and admin <= 1:
+        return jsonify({"error": "At least one administrator must remain."}), 400
+    conn.execute("UPDATE users SET role=? WHERE id=?", (role, user_id))
+    log_event(conn, "role_changed", f"Role changed to {role}", current_user()["id"], request.remote_addr)
+    return jsonify({"ok": True})

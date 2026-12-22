@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon %}
+
+{% block title %}{{ code }} — Fileora{% endblock %}
+
+{% block content %}
+<section class="container error-page">
+  <div>
+    <div class="error-code">{{ code }}</div>
+    <div class="error-page__body">
+      <h1>{{ 'Page not found' if code == 404 else 'Something went wrong' }}</h1>
+      <p class="lead text-center">{{ message }}</p>
+      <div class="row">
+        <a class="btn btn--primary" href="{{ url_for('routes.home') }}">Back to home {{ icon('arrow-right') }}</a>
+        <a class="btn btn--secondary" href="{{ url_for('routes.tools_index') }}">Browse tools</a>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

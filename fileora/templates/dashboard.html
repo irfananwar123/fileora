@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon, status_badge %}
+
+{% block title %}Dashboard — Fileora{% endblock %}
+{% block header %}{% endblock %}
+{% block footer %}{% endblock %}
+
+{% block content %}
+<div class="app-shell" data-dashboard data-user="{{ current_user.id }}">
+  <div class="sidebar-backdrop" data-sidebar-close></div>
+
+  <aside class="app-sidebar">
+    <div class="app-sidebar__brand"><img src="{{ url_for('static', filename='assets/logo-dark.svg') }}" alt="Fileora" width="126" height="21"></div>
+    <div class="app-sidebar__label">Workspace</div>
+    <button class="app-sidebar__link is-active" type="button" data-view-target="overview">{{ icon('home') }} Overview</button>
+    <button class="app-sidebar__link" type="button" data-view-target="history">{{ icon('clock') }} Conversions</button>
+    <button class="app-sidebar__link" type="button" data-view-target="settings">{{ icon('settings') }} Settings</button>
+
+    <div class="app-sidebar__label">Quick access</div>
+    <a class="app-sidebar__link" href="{{ url_for('routes.tools_index') }}">{{ icon('grid') }} All tools</a>
+    <a class="app-sidebar__link" href="{{ url_for('routes.tool_detail', tool_id='merge-pdf') }}">{{ icon('layers') }} Merge PDF</a>
+    <a class="app-sidebar__link" href="{{ url_for('routes.tool_detail', tool_id='pdf-to-text') }}">{{ icon('text') }} PDF to Text</a>
+
+    {% if current_user.role == 'admin' %}
+      <div class="app-sidebar__label">Administration</div>
+      <a class="app-sidebar__link" href="{{ url_for('routes.admin') }}">{{ icon('shield') }} Admin console</a>
+    {% endif %}
+
+    <div class="app-sidebar__footer">
+      <a class="app-sidebar__link" href="{{ url_for('routes.home') }}">{{ icon('arrow-right') }} Back to website</a>
+    </div>
+  </aside>
+
+  <div class="app-main">
+    <header class="app-header">
+      <button class="btn btn--icon btn--ghost mobile-sidebar-toggle" type="button" data-sidebar-toggle aria-label="Open sidebar">{{ icon('menu') }}</button>
+      <div>
+        <div class="app-header__title" data-page-title>Overview</div>
+        <div class="app-header__sub">Signed in as {{ current_user.email }}</div>
+      </div>
+      <div class="spacer"></div>
+      <a class="btn btn--secondary btn--sm app-header__action" href="{{ url_for('routes.tools_index') }}" aria-label="New conversion">{{ icon('plus') }}<span>New conversion</span></a>
+      <span class="avatar app-header__avatar" aria-hidden="true">{{ current_user.name[:1]|upper }}</span>
+    </header>
+
+    <div class="app-content">
+      <div class="dashboard-tabs" role="tablist" aria-label="Dashboard sections">
+        <button class="dashboard-tab is-active" type="button" role="tab" aria-selected="true" data-view-target="overview">Overview</button>
+        <button class="dashboard-tab" type="button" role="tab" aria-selected="false" data-view-target="history">Conversions</button>
+        <button class="dashboard-tab" type="button" role="tab" aria-selected="false" data-view-target="settings">Settings</button>
+      </div>
+
+      <section class="dashboard-view is-active" data-dashboard-view="overview" role="tabpanel">
+        <div class="stat-grid">
+          <div class="stat-card"><div class="stat-card__label">Total conversions</div><div class="stat-card__value" data-stat="total"><span class="skeleton skeleton--title"></span></div><div class="stat-card__note">All time</div></div>
+          <div class="stat-card"><div class="stat-card__label">Completed</div><div class="stat-card__value" data-stat="completed"><span class="skeleton skeleton--title"></span></div><div class="stat-card__note">Verified outputs</div></div>
+          <div class="stat-card"><div class="stat-card__label">Failed</div><div class="stat-card__value" data-stat="failed"><span class="skeleton skeleton--title"></span></div><div class="stat-card__note">Never shown as complete</div></div>
+          <div class="stat-card"><div class="stat-card__label">Output generated</div><div class="stat-card__value" data-stat="output"><span class="skeleton skeleton--title"></span></div><div class="stat-card__note">Across completed jobs</div></div>
+        </div>
+
+        <div class="grid grid--2">
+          <div class="card">
+            <div class="card__header"><div class="card__title">Usage</div><span class="badge badge--neutral" data-plan>Loading…</span></div>
+            <div class="card__body usage-bar">
+              <div class="usage-bar__meta"><span>Conversions this month</span><span data-usage-count>—</span></div>
+              <div class="progress"><div class="progress__bar" data-usage-bar></div></div>
+              <p class="text-sm muted">Your plan has no hard monthly cap. File size is limited to 50 MB per file.</p>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card__header"><div class="card__title">Quick start</div><a class="text-sm muted" href="{{ url_for('routes.tools_index') }}">All tools {{ icon('arrow-right') }}</a></div>
+            <div class="card__body feature-list">
+              <a class="feature-list__item" href="{{ url_for('routes.tool_detail', tool_id='merge-pdf') }}"><span class="feature-list__icon">{{ icon('layers') }}</span><div><div class="feature-list__title">Merge PDF</div><div class="feature-list__text">Combine documents in order</div></div></a>
+              <a class="feature-list__item" href="{{ url_for('routes.tool_detail', tool_id='pdf-to-text') }}"><span class="feature-list__icon">{{ icon('text') }}</span><div><div class="feature-list__title">PDF to Text</div><div class="feature-list__text">Extract selectable content</div></div></a>
+              <a class="feature-list__item" href="{{ url_for('routes.tool_detail', tool_id='image-to-pdf') }}"><span class="feature-list__icon">{{ icon('image') }}</span><div><div class="feature-list__title">Image to PDF</div><div class="feature-list__text">Build a PDF from images</div></div></a>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card__header"><div class="card__title">Recent conversions</div><button class="btn btn--ghost btn--sm" type="button" data-view-target="history">View all {{ icon('arrow-right') }}</button></div>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>File</th><th>Tool</th><th>Status</th><th>Created</th><th class="text-right">Result</th></tr></thead>
+              <tbody data-recent-body>
+                <tr><td colspan="5"><div class="skeleton skeleton--line"></div></td></tr>
+                <tr><td colspan="5"><div class="skeleton skeleton--line"></div></td></tr>
+                <tr><td colspan="5"><div class="skeleton skeleton--line"></div></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="dashboard-view" data-dashboard-view="history" role="tabpanel">
+        <div class="card">
+          <div class="card__header"><div class="card__title">Conversion history</div><span class="text-sm subtle" data-history-total></span></div>
+          <div class="filter-bar">
+            <div class="input-group">{{ icon('search') }}<label class="sr-only" for="history-search">Search history</label><input class="input" id="history-search" type="search" placeholder="Search file names…" data-history-search></div>
+            <select class="select" data-history-status aria-label="Filter by status">
+              <option value="all">All statuses</option><option value="COMPLETED">Completed</option>
+              <option value="PROCESSING">Processing</option><option value="FAILED">Failed</option>
+              <option value="CANCELLED">Cancelled</option>
+            </select>
+            <button class="btn btn--secondary btn--sm" type="button" data-history-refresh>{{ icon('refresh') }} Refresh</button>
+          </div>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>File</th><th>Tool</th><th>Status</th><th>Created</th><th class="text-right">Result</th></tr></thead>
+              <tbody data-history-body><tr><td colspan="5"><div class="skeleton skeleton--line"></div></td></tr></tbody>
+            </table>
+          </div>
+          <div class="pagination">
+            <span data-history-range>Loading…</span>
+            <div class="pagination__pages">
+              <button class="btn btn--icon btn--sm btn--secondary" type="button" data-history-prev aria-label="Previous page">{{ icon('chevron-left') }}</button>
+              <span data-history-page>1</span>
+              <button class="btn btn--icon btn--sm btn--secondary" type="button" data-history-next aria-label="Next page">{{ icon('chevron-right') }}</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="dashboard-view" data-dashboard-view="settings" id="settings" role="tabpanel">
+        <div class="profile-grid">
+          <div class="card">
+            <div class="card__header"><div class="card__title">Profile details</div></div>
+            <div class="card__body">
+              <form class="stack" data-profile-form>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token_value }}">
+                <div class="field"><label class="label" for="profile-name">Full name</label><input class="input" id="profile-name" name="name" value="{{ current_user.name }}" required></div>
+                <div class="field"><label class="label" for="profile-email">Email address</label><input class="input" id="profile-email" name="email" type="email" value="{{ current_user.email }}" required></div>
+                <div class="field"><label class="label">Plan</label><input class="input" value="{{ current_user.plan }}" disabled></div>
+                <div><button class="btn btn--primary" type="submit">Save changes</button></div>
+                <div class="form-error" data-profile-error hidden></div>
+              </form>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card__header"><div class="card__title">Password</div></div>
+            <div class="card__body">
+              <form class="stack" data-password-form>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token_value }}">
+                <div class="field"><label class="label" for="current-password">Current password</label><input class="input" id="current-password" name="current" type="password" autocomplete="current-password" required></div>
+                <div class="field"><label class="label" for="new-password">New password</label><input class="input" id="new-password" name="new" type="password" autocomplete="new-password" minlength="8" required></div>
+                <div><button class="btn btn--secondary" type="submit">Update password</button></div>
+                <div class="form-error" data-password-error hidden></div>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/dashboard.js') }}" defer></script>
+{% endblock %}

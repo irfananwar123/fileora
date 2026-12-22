@@ -1,0 +1,143 @@
+from __future__ import annotations
+
+from urllib.parse import urlparse
+
+from flask import Blueprint, abort, current_app, flash, jsonify, redirect, render_template, request, session, url_for
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from .db import get_db, log_event, query_one, utcnow
+from .security import admin_required, current_user, login_required, login_user, logout_user, new_id
+from .tools import CATEGORIES, POPULAR_TOOLS, TOOL_MAP, TOOLS
+
+routes_bp = Blueprint("routes", __name__)
+
+
+def _safe_next(value: str, default: str) -> str:
+    if not value:
+        return default
+    parsed = urlparse(value)
+    if parsed.netloc or not parsed.path.startswith("/") or parsed.path.startswith("//"):
+        return default
+    return value + (f"?{parsed.query}" if parsed.query else "")
+
+
+@routes_bp.get("/")
+def home():
+    return render_template(
+        "home.html",
+        tools=TOOLS,
+        popular_tools=POPULAR_TOOLS,
+        categories=CATEGORIES,
+        section="home",
+    )
+
+
+@routes_bp.get("/tools")
+def tools_index():
+    return render_template(
+        "tools.html",
+        tools=TOOLS,
+        categories=CATEGORIES,
+        section="tools",
+    )
+
+
+@routes_bp.get("/tools/<tool_id>")
+def tool_detail(tool_id: str):
+    tool = TOOL_MAP.get(tool_id)
+    if tool is None:
+        abort(404)
+    related = [item for item in TOOLS if item["category"] == tool["category"] and item["id"] != tool["id"]][:4]
+    return render_template("tool.html", tool=tool, related=related, section="tools")
+
+
+@routes_bp.get("/pricing")
+def pricing():
+    return render_template("pricing.html", section="pricing")
+
+
+@routes_bp.route("/login", methods=["GET", "POST"])
+def login():
+    if current_user():
+        return redirect(url_for("routes.dashboard"))
+    error = None
+    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+        conn = get_db()
+        row = query_one(conn, "SELECT * FROM users WHERE email=?", (email,))
+        if row is None or not check_password_hash(row["password_hash"], password):
+            error = "Incorrect email or password."
+            log_event(conn, "login_failed", f"Failed sign-in for {email or 'unknown'}", None, request.remote_addr)
+        else:
+            conn.execute("UPDATE users SET last_login_at=? WHERE id=?", (utcnow(), row["id"]))
+            log_event(conn, "login", "Signed in", row["id"], request.remote_addr)
+            login_user(row["id"], row["role"])
+            return redirect(_safe_next(request.form.get("next", ""), url_for("routes.dashboard")))
+    return render_template("login.html", error=error, next=request.args.get("next", ""))
+
+
+@routes_bp.route("/register", methods=["GET", "POST"])
+def register():
+    if current_user():
+        return redirect(url_for("routes.dashboard"))
+    error = None
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()[:100]
+        email = request.form.get("email", "").strip().lower()[:255]
+        password = request.form.get("password", "")
+        if len(name) < 2:
+            error = "Please enter your name."
+        elif "@" not in email or "." not in email:
+            error = "Please enter a valid email address."
+        elif len(password) < 8:
+            error = "Your password must be at least 8 characters."
+        else:
+            conn = get_db()
+            if query_one(conn, "SELECT id FROM users WHERE email=?", (email,)):
+                error = "An account with that email already exists."
+            else:
+                user_id = new_id()
+                conn.execute(
+                    "INSERT INTO users (id,name,email,password_hash,role,plan,created_at,last_login_at) VALUES (?,?,?,?,?,?,?,?)",
+                    (user_id, name, email, generate_password_hash(password), "user", "Free", utcnow(), utcnow()),
+                )
+                log_event(conn, "registered", "New account created", user_id, request.remote_addr)
+                login_user(user_id, "user")
+                return redirect(url_for("routes.dashboard"))
+    return render_template("register.html", error=error)
+
+
+@routes_bp.post("/logout")
+def logout():
+    if current_user():
+        log_event(get_db(), "logout", "Signed out", current_user()["id"], request.remote_addr)
+    logout_user()
+    return redirect(url_for("routes.home"))
+
+
+@routes_bp.get("/dashboard")
+@login_required
+def dashboard():
+    return render_template("dashboard.html", section="dashboard")
+
+
+@routes_bp.get("/admin")
+@admin_required
+def admin():
+    return render_template("admin.html", section="admin")
+
+
+@routes_bp.get("/health")
+def health():
+    return jsonify({"ok": True, "service": "fileora"})
+
+
+@routes_bp.app_errorhandler(404)
+def not_found(_error):
+    return render_template("errors.html", code=404, message="We couldn't find that page or file."), 404
+
+
+@routes_bp.app_errorhandler(500)
+def server_error(_error):
+    return render_template("errors.html", code=500, message="Something went wrong. Please try again."), 500

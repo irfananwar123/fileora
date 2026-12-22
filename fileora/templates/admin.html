@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon %}
+
+{% block title %}Admin console — Fileora{% endblock %}
+{% block header %}{% endblock %}
+{% block footer %}{% endblock %}
+
+{% block content %}
+<div class="app-shell" data-admin>
+  <div class="sidebar-backdrop" data-sidebar-close></div>
+  <aside class="app-sidebar">
+    <div class="app-sidebar__brand"><img src="{{ url_for('static', filename='assets/logo-dark.svg') }}" alt="Fileora" width="126" height="21"></div>
+    <div class="app-sidebar__label">Administration</div>
+    <button class="app-sidebar__link is-active" type="button" data-admin-target="overview">{{ icon('activity') }} Overview</button>
+    <button class="app-sidebar__link" type="button" data-admin-target="users">{{ icon('user') }} Users</button>
+    <button class="app-sidebar__link" type="button" data-admin-target="jobs">{{ icon('refresh') }} Jobs</button>
+    <button class="app-sidebar__link" type="button" data-admin-target="events">{{ icon('shield') }} Security events</button>
+    <button class="app-sidebar__link" type="button" data-admin-target="settings">{{ icon('settings') }} Settings</button>
+    <div class="app-sidebar__label">Workspace</div>
+    <a class="app-sidebar__link" href="{{ url_for('routes.dashboard') }}">{{ icon('grid') }} User dashboard</a>
+    <a class="app-sidebar__link" href="{{ url_for('routes.home') }}">{{ icon('home') }} Back to website</a>
+  </aside>
+
+  <div class="app-main">
+    <header class="app-header">
+      <button class="btn btn--icon btn--ghost mobile-sidebar-toggle" type="button" data-sidebar-toggle aria-label="Open sidebar">{{ icon('menu') }}</button>
+      <div><div class="app-header__title" data-admin-title>Overview</div><div class="app-header__sub">Signed in as {{ current_user.email }}</div></div>
+      <div class="spacer"></div>
+      <span class="badge badge--neutral app-header__role">Administrator</span>
+      <span class="avatar app-header__avatar" aria-hidden="true">{{ current_user.name[:1]|upper }}</span>
+    </header>
+
+    <div class="app-content">
+      <div class="admin-tabs" role="tablist" aria-label="Admin sections">
+        <button class="tab is-active" type="button" role="tab" aria-selected="true" data-admin-target="overview">Overview</button>
+        <button class="tab" type="button" role="tab" aria-selected="false" data-admin-target="users">Users</button>
+        <button class="tab" type="button" role="tab" aria-selected="false" data-admin-target="jobs">Jobs</button>
+        <button class="tab" type="button" role="tab" aria-selected="false" data-admin-target="events">Security events</button>
+        <button class="tab" type="button" role="tab" aria-selected="false" data-admin-target="settings">Settings</button>
+      </div>
+
+      <section class="admin-view is-active" data-admin-view="overview" role="tabpanel">
+        <div class="admin-stat-grid">
+          <div class="stat-card"><div class="stat-card__label">Users</div><div class="stat-card__value" data-summary="users">—</div><div class="stat-card__note">Registered accounts</div></div>
+          <div class="stat-card"><div class="stat-card__label">Jobs</div><div class="stat-card__value" data-summary="jobs">—</div><div class="stat-card__note">All conversions</div></div>
+          <div class="stat-card"><div class="stat-card__label">Completed</div><div class="stat-card__value" data-summary="completed">—</div><div class="stat-card__note">Verified outputs</div></div>
+          <div class="stat-card"><div class="stat-card__label">Failed jobs</div><div class="stat-card__value" data-summary="failed">—</div><div class="stat-card__note">Needs attention</div></div>
+          <div class="stat-card"><div class="stat-card__label">Active now</div><div class="stat-card__value" data-summary="active">—</div><div class="stat-card__note">Queued or processing</div></div>
+        </div>
+
+        <div class="grid grid--2">
+          <div class="card">
+            <div class="card__header"><div class="card__title">Job status</div><span class="text-sm subtle">Live from database</span></div>
+            <div class="card__body stack" data-status-breakdown><div class="skeleton skeleton--line"></div></div>
+          </div>
+          <div class="card">
+            <div class="card__header"><div class="card__title">Most used tools</div></div>
+            <div class="card__body stack" data-tool-breakdown><div class="skeleton skeleton--line"></div></div>
+          </div>
+        </div>
+
+        <div class="grid grid--3">
+          <div class="stat-card"><div class="stat-card__label">Output generated</div><div class="stat-card__value text-sm" data-summary="outputBytes">—</div></div>
+          <div class="stat-card"><div class="stat-card__label">Storage on disk</div><div class="stat-card__value text-sm" data-summary="storageBytes">—</div></div>
+          <div class="stat-card"><div class="stat-card__label">Events (24h)</div><div class="stat-card__value text-sm" data-summary="events24h">—</div></div>
+        </div>
+      </section>
+
+      <section class="admin-view" data-admin-view="users" role="tabpanel">
+        <div class="card">
+          <div class="card__header"><div class="card__title">Users</div><span class="text-sm subtle" data-users-total></span></div>
+          <div class="filter-bar">
+            <div class="input-group">{{ icon('search') }}<label class="sr-only" for="admin-user-search">Search users</label><input class="input" id="admin-user-search" type="search" placeholder="Search name or email…" data-users-search></div>
+            <select class="select" data-users-role aria-label="Filter by role"><option value="all">All roles</option><option value="user">Users</option><option value="admin">Admins</option></select>
+          </div>
+          <div class="table-wrap"><table class="table">
+            <thead><tr><th>User</th><th>Role</th><th>Plan</th><th>Jobs</th><th>Data</th><th>Joined</th><th class="text-right">Action</th></tr></thead>
+            <tbody data-users-body><tr><td colspan="7"><div class="skeleton skeleton--line"></div></td></tr></tbody>
+          </table></div>
+          <div class="pagination"><span data-users-range>—</span><div class="pagination__pages">
+            <button class="btn btn--icon btn--sm btn--secondary" type="button" data-users-prev aria-label="Previous page">{{ icon('chevron-left') }}</button>
+            <span data-users-page>1</span>
+            <button class="btn btn--icon btn--sm btn--secondary" type="button" data-users-next aria-label="Next page">{{ icon('chevron-right') }}</button>
+          </div></div>
+        </div>
+      </section>
+
+      <section class="admin-view" data-admin-view="jobs" role="tabpanel">
+        <div class="card">
+          <div class="card__header"><div class="card__title">Job monitoring</div><span class="text-sm subtle" data-jobs-total></span></div>
+          <div class="filter-bar">
+            <div class="input-group">{{ icon('search') }}<label class="sr-only" for="admin-job-search">Search jobs</label><input class="input" id="admin-job-search" type="search" placeholder="Search files, tools or users…" data-jobs-search></div>
+            <select class="select" data-jobs-status aria-label="Filter by status">
+              <option value="all">All statuses</option><option value="FAILED">Failed</option>
+              <option value="PROCESSING">Processing</option><option value="COMPLETED">Completed</option>
+              <option value="CANCELLED">Cancelled</option>
+            </select>
+          </div>
+          <div class="table-wrap"><table class="table">
+            <thead><tr><th>File</th><th>Tool</th><th>User</th><th>Status</th><th>Created</th><th class="text-right">Output</th></tr></thead>
+            <tbody data-jobs-body><tr><td colspan="6"><div class="skeleton skeleton--line"></div></td></tr></tbody>
+          </table></div>
+          <div class="pagination"><span data-jobs-range>—</span><div class="pagination__pages">
+            <button class="btn btn--icon btn--sm btn--secondary" type="button" data-jobs-prev aria-label="Previous page">{{ icon('chevron-left') }}</button>
+            <span data-jobs-page>1</span>
+            <button class="btn btn--icon btn--sm btn--secondary" type="button" data-jobs-next aria-label="Next page">{{ icon('chevron-right') }}</button>
+          </div></div>
+        </div>
+      </section>
+
+      <section class="admin-view" data-admin-view="events" role="tabpanel">
+        <div class="card">
+          <div class="card__header"><div class="card__title">Security &amp; system events</div><span class="text-sm subtle" data-events-total></span></div>
+          <div class="filter-bar">
+            <div class="input-group">{{ icon('search') }}<label class="sr-only" for="admin-event-search">Search events</label><input class="input" id="admin-event-search" type="search" placeholder="Search events…" data-events-search></div>
+          </div>
+          <div class="table-wrap"><table class="table">
+            <thead><tr><th>Event</th><th>Message</th><th>User</th><th>IP</th><th>When</th></tr></thead>
+            <tbody data-events-body><tr><td colspan="5"><div class="skeleton skeleton--line"></div></td></tr></tbody>
+          </table></div>
+          <div class="pagination"><span data-events-range>—</span><div class="pagination__pages">
+            <button class="btn btn--icon btn--sm btn--secondary" type="button" data-events-prev aria-label="Previous page">{{ icon('chevron-left') }}</button>
+            <span data-events-page>1</span>
+            <button class="btn btn--icon btn--sm btn--secondary" type="button" data-events-next aria-label="Next page">{{ icon('chevron-right') }}</button>
+          </div></div>
+        </div>
+      </section>
+
+      <section class="admin-view" data-admin-view="settings" role="tabpanel">
+        <div class="card">
+          <div class="card__header"><div class="card__title">Platform settings</div><span class="text-sm subtle">Changes apply immediately</span></div>
+          <div class="card__body">
+            <form class="stack settings-form" data-settings-form>
+              <input type="hidden" name="csrf_token" value="{{ csrf_token_value }}">
+              <div class="field"><label class="label" for="setting-max">Maximum file size (MB)</label><input class="input" id="setting-max" type="number" min="1" max="500" data-setting="max_file_mb"></div>
+              <div class="field"><label class="label" for="setting-retention">Retention period (hours)</label><input class="input" id="setting-retention" type="number" min="1" max="720" data-setting="retention_hours"></div>
+              <div><button class="btn btn--primary" type="submit">Save settings</button></div>
+              <div class="form-error" data-settings-error hidden></div>
+            </form>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/admin.js') }}" defer></script>
+{% endblock %}

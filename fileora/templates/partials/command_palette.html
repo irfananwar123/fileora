@@ -1,0 +1,18 @@
+<div class="command-overlay" id="command-overlay" aria-hidden="true">
+  <div class="command-panel" role="dialog" aria-modal="true" aria-label="Search tools and pages">
+    <div class="command-panel__search">
+      <svg aria-hidden="true"><use href="#i-search"/></svg>
+      <label class="sr-only" for="command-input">Search tools and pages</label>
+      <input id="command-input" type="search" autocomplete="off" placeholder="Search tools, pages and actions…" role="combobox" aria-expanded="true" aria-controls="command-results">
+      <kbd>Esc</kbd>
+    </div>
+    <div class="command-panel__results" id="command-results" role="listbox" aria-label="Search results">
+      <div class="command-empty">Type to find a tool.</div>
+    </div>
+    <div class="command-panel__footer">
+      <span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span>
+      <span><kbd data-shortcut>↵</kbd> Open</span>
+      <span><kbd>Esc</kbd> Close</span>
+    </div>
+  </div>
+</div>

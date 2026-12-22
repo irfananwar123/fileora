@@ -1,0 +1,18 @@
+{% macro icon(name, class='') -%}
+<svg{% if class %} class="{{ class }}"{% endif %} aria-hidden="true"><use href="#i-{{ name }}"/></svg>
+{%- endmacro %}
+
+{% macro tool_card(tool) -%}
+<a class="tool-card" href="{{ url_for('routes.tool_detail', tool_id=tool.id) }}" aria-label="Open {{ tool.name }}">
+  <span class="tool-card__icon">{{ icon(tool.icon) }}</span>
+  {{ icon('arrow-up-right', 'tool-card__arrow') }}
+  <span class="tool-card__title">{{ tool.name }}</span>
+  <span class="tool-card__desc">{{ tool.description }}</span>
+  <span class="tool-card__tag">{{ tool.output|upper }} output</span>
+</a>
+{%- endmacro %}
+
+{% macro status_badge(status) -%}
+{% set map = {'COMPLETED':'success','FAILED':'danger','PROCESSING':'warning','VALIDATING':'warning','CANCELLED':'neutral'} %}
+<span class="badge badge--{{ map.get(status, 'neutral') }}"><span class="badge__dot"></span>{{ status|title }}</span>
+{%- endmacro %}

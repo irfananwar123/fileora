@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon, tool_card %}
+
+{% block title %}Fileora — All your files. Handled beautifully.{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <div class="container hero__inner">
+    <div class="hero__copy">
+      <span class="eyebrow"><span class="eyebrow__line"></span> Document tools, refined</span>
+      <h1 class="hero__title">All your files. Handled beautifully.</h1>
+      <p class="hero__text">Convert, edit and manage your documents with powerful online tools.</p>
+
+      <div class="hero-search" role="search">
+        {{ icon('search') }}
+        <label class="sr-only" for="hero-search-input">Search tools</label>
+        <input id="hero-search-input" type="search" placeholder="Search for a tool — try “merge PDF”">
+        <button class="btn btn--primary btn--lg" type="button" data-hero-search-button>Find a tool</button>
+      </div>
+
+      <div class="hero-actions">
+        <a class="btn btn--primary btn--lg" href="{{ url_for('routes.tools_index') }}">Browse all tools {{ icon('arrow-right') }}</a>
+        <a class="btn btn--secondary btn--lg" href="{{ url_for('routes.register') }}">Create free account</a>
+      </div>
+
+      <div class="hero-meta">
+        <span>{{ icon('shield') }} Secure processing</span><i></i>
+        <span>{{ icon('check') }} No watermarks</span><i></i>
+        <span>{{ icon('clock') }} Files removed after 24 hours</span>
+      </div>
+    </div>
+
+    <div class="hero__visual" aria-hidden="true">
+      <div class="product-frame">
+        <div class="product-frame__bar"><i></i><i></i><i></i><span>fileora.app / tools</span></div>
+        <div class="product-frame__body">
+          <div class="product-frame__search">{{ icon('search') }} <span>Search all tools</span><kbd data-shortcut>⌘K</kbd></div>
+          <div class="product-frame__label">Recommended</div>
+          <div class="product-row">
+            <span class="product-row__icon">{{ icon('layers') }}</span>
+            <span><span class="product-row__title">Merge PDF</span><br><span class="product-row__desc">Combine documents in order</span></span>
+            {{ icon('arrow-right', 'product-row__arrow') }}
+          </div>
+          <div class="product-row">
+            <span class="product-row__icon">{{ icon('text') }}</span>
+            <span><span class="product-row__title">PDF to Text</span><br><span class="product-row__desc">Extract selectable content</span></span>
+            {{ icon('arrow-right', 'product-row__arrow') }}
+          </div>
+          <div class="product-row">
+            <span class="product-row__icon">{{ icon('image') }}</span>
+            <span><span class="product-row__title">JPG to PNG</span><br><span class="product-row__desc">Lossless image conversion</span></span>
+            {{ icon('arrow-right', 'product-row__arrow') }}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="container">
+  <div class="value-strip">
+    <div class="value-strip__item">
+      {{ icon('shield') }}
+      <div><div class="value-strip__title">Private by design</div><div class="value-strip__text">Uploads are tied to your account and removed on schedule.</div></div>
+    </div>
+    <div class="value-strip__item">
+      {{ icon('activity') }}
+      <div><div class="value-strip__title">Real processing</div><div class="value-strip__text">Conversions run on actual files with verified output.</div></div>
+    </div>
+    <div class="value-strip__item">
+      {{ icon('check') }}
+      <div><div class="value-strip__title">Clean results</div><div class="value-strip__text">No watermarks, no degraded previews, no guesswork.</div></div>
+    </div>
+  </div>
+</div>
+
+<section class="section" id="popular">
+  <div class="container">
+    <div class="section__head section__head--split">
+      <div>
+        <span class="eyebrow"><span class="eyebrow__line"></span> Popular tools</span>
+        <h2>Start with what you use most.</h2>
+        <p class="lead">A focused set of tools for everyday document work — each one built to do its job properly.</p>
+      </div>
+      <a class="btn btn--secondary" href="{{ url_for('routes.tools_index') }}">View all {{ tools|length }} tools {{ icon('arrow-right') }}</a>
+    </div>
+    <div class="tool-grid">
+      {% for tool in popular_tools %}{{ tool_card(tool) }}{% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="section section--bordered section--tight" id="all-tools">
+  <div class="container">
+    <div class="section__head">
+      <span class="eyebrow"><span class="eyebrow__line"></span> Full catalogue</span>
+      <h2>Every tool, one place.</h2>
+      <p class="lead">Search by name, filter by category, and open a working tool in one click.</p>
+    </div>
+    <div class="catalog-toolbar" data-catalog-toolbar>
+      <div class="input-group">
+        {{ icon('search') }}
+        <label class="sr-only" for="catalog-search">Search tools</label>
+        <input class="input" id="catalog-search" type="search" placeholder="Search tools…" data-catalog-search>
+      </div>
+      <div class="chip-filters" role="group" aria-label="Filter tools by category">
+        {% for category in categories %}
+          <button class="chip{% if loop.first %} is-active{% endif %}" type="button" data-catalog-filter="{{ category.id }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ category.name }}</button>
+        {% endfor %}
+      </div>
+      <span class="catalog-count" data-catalog-count aria-live="polite"></span>
+    </div>
+    <div data-catalog>
+      {% for category in categories %}
+        {% if category.id != 'all' %}
+          <div class="catalog-group" data-catalog-group>
+            <div class="catalog-group__head"><h2>{{ category.name }}</h2><span>{{ tools|selectattr('category','equalto',category.id)|list|length }} tools</span></div>
+            <div class="tool-grid">
+              {% for tool in tools if tool.category == category.id %}
+                <div data-tool-card data-tool-name="{{ tool.name|lower }}" data-tool-desc="{{ tool.description|lower }}" data-tool-category="{{ tool.category }}">{{ tool_card(tool) }}</div>
+              {% endfor %}
+            </div>
+          </div>
+        {% endif %}
+      {% endfor %}
+      <div class="empty-state" data-catalog-empty hidden>
+        <span class="empty-state__icon">{{ icon('search') }}</span>
+        <div class="empty-state__title">No tools match that search</div>
+        <div class="empty-state__desc">Try a different name or choose another category.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section section--bordered" id="how-it-works">
+  <div class="container">
+    <div class="section__head">
+      <span class="eyebrow"><span class="eyebrow__line"></span> How it works</span>
+      <h2>Three steps. No friction.</h2>
+    </div>
+    <div class="how-grid">
+      <article class="how-card">
+        <span class="step-number">01</span>
+        <h3 class="how-card__title">Choose a tool</h3>
+        <p class="how-card__text">Pick from the catalogue or find what you need with the command palette.</p>
+      </article>
+      <article class="how-card">
+        <span class="step-number">02</span>
+        <h3 class="how-card__title">Add your files</h3>
+        <p class="how-card__text">Drag and drop, browse, reorder and inspect files before anything runs.</p>
+      </article>
+      <article class="how-card">
+        <span class="step-number">03</span>
+        <h3 class="how-card__title">Download the result</h3>
+        <p class="how-card__text">Watch real processing states, then download a verified output file.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section section--bordered" id="privacy">
+  <div class="container">
+    <div class="privacy-panel">
+      <div class="privacy-panel__text">
+        <span class="eyebrow"><span class="eyebrow__line"></span> Privacy</span>
+        <h2>Your documents stay yours.</h2>
+        <p>Fileora processes files on secured servers so conversions are real and consistent. Uploads are stored under your account, never used to train models, and never sold or shared.</p>
+        <p>Finished files are retained for 24 hours so you can download them, then removed automatically. You can cancel a running job at any time.</p>
+      </div>
+      <div class="feature-list">
+        <div class="feature-list__item">
+          <span class="feature-list__icon">{{ icon('lock') }}</span>
+          <div><div class="feature-list__title">Encrypted in transit</div><div class="feature-list__text">All uploads and API requests use HTTPS in production deployments.</div></div>
+        </div>
+        <div class="feature-list__item">
+          <span class="feature-list__icon">{{ icon('shield') }}</span>
+          <div><div class="feature-list__title">Account-scoped access</div><div class="feature-list__text">Jobs and downloads are only available to the account that created them.</div></div>
+        </div>
+        <div class="feature-list__item">
+          <span class="feature-list__icon">{{ icon('database') }}</span>
+          <div><div class="feature-list__title">No reuse of your content</div><div class="feature-list__text">Document data is used only to complete the tool you selected.</div></div>
+        </div>
+        <div class="feature-list__item">
+          <span class="feature-list__icon">{{ icon('clock') }}</span>
+          <div><div class="feature-list__title">Automatic cleanup</div><div class="feature-list__text">Expired outputs and their source files are deleted on a schedule.</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section section--bordered" id="faq">
+  <div class="container faq-wrap">
+    <div class="section__head">
+      <span class="eyebrow"><span class="eyebrow__line"></span> Questions</span>
+      <h2>Good to know.</h2>
+      <p class="lead">Clear answers about how Fileora handles files and conversions.</p>
+    </div>
+    <div class="accordion">
+      {% set faqs = [
+        ('Do conversions really process my files?', 'Yes. Each tool runs a server-side conversion engine on the files you upload. The interface only reports completed after an output file has been written and verified.'),
+        ('Are there watermarks or fake previews?', 'No. Outputs are the real converted files, available to download from your dashboard and the tool workspace.'),
+        ('How long are my files kept?', 'Source files and completed outputs are retained for 24 hours by default, then removed automatically. Administrators can adjust the retention period.'),
+        ('Can I convert multiple files at once?', 'Tools that support batches — such as Merge PDF and Image to PDF — accept multiple files. Single-file tools tell you when only one file is accepted.'),
+        ('What happens if a conversion fails?', 'The job is marked as failed with a specific message. You can correct the input and run it again; failed jobs never appear as completed.'),
+        ('Do I need an account?', 'You can browse every tool without an account. Signing in is required to upload files, run conversions and access your history.')
+      ] %}
+      {% for question, answer in faqs %}
+        <div class="accordion__item">
+          <button class="accordion__trigger" type="button" data-accordion-trigger aria-expanded="{{ 'true' if loop.first else 'false' }}">
+            <span>{{ question }}</span>{{ icon('chevron-down', 'accordion__chevron') }}
+          </button>
+          <div class="accordion__panel"><div><p class="accordion__content">{{ answer }}</p></div></div>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="section section--tight section--bordered">
+  <div class="container">
+    <div class="cta-band">
+      <div>
+        <h2>Ready when you are.</h2>
+        <p class="lead">Open a tool, add a file and get a real result in moments.</p>
+      </div>
+      <a class="btn btn--primary btn--lg" href="{{ url_for('routes.tools_index') }}">Explore the tools {{ icon('arrow-right') }}</a>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/catalog.js') }}" defer></script>
+{% endblock %}

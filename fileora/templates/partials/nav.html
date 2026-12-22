@@ -1,0 +1,90 @@
+<header class="site-header" id="site-header">
+  <div class="container nav">
+    <a class="nav__brand" href="{{ url_for('routes.home') }}" aria-label="Fileora home">
+      <img src="{{ url_for('static', filename='assets/logo-dark.svg') }}" alt="Fileora" width="132" height="22">
+    </a>
+
+    <nav class="nav__links" aria-label="Primary navigation">
+      <div class="nav__item" data-nav-item>
+        <button class="nav__link" type="button" aria-expanded="false" aria-controls="mega-tools">
+          Tools <svg aria-hidden="true"><use href="#i-chevron-down"/></svg>
+        </button>
+        <div class="mega" id="mega-tools">
+          <div class="mega__grid">
+            {% for category in [('pdf','PDF tools'),('image','Image tools'),('office','Office tools')] %}
+              <div>
+                <div class="mega__title">{{ category[1] }}</div>
+                <div class="mega__list">
+                  {% for tool in all_tools if tool.category == category[0] %}
+                    <a class="mega__link" href="{{ url_for('routes.tool_detail', tool_id=tool.id) }}">
+                      <svg aria-hidden="true"><use href="#i-{{ tool.icon }}"/></svg>
+                      <span>{{ tool.name }}</span>
+                    </a>
+                  {% endfor %}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+          <div class="mega__footer">
+            <span>Every tool works on real files — no watermarks.</span>
+            <a class="btn btn--ghost btn--sm" href="{{ url_for('routes.tools_index') }}">Browse all tools <svg aria-hidden="true"><use href="#i-arrow-right"/></svg></a>
+          </div>
+        </div>
+      </div>
+
+      <div class="nav__item" data-nav-item>
+        <a class="nav__link" href="{{ url_for('routes.tools_index', category='pdf') }}">PDF tools</a>
+      </div>
+      <div class="nav__item" data-nav-item>
+        <a class="nav__link" href="{{ url_for('routes.tools_index', category='image') }}">Image tools</a>
+      </div>
+      <div class="nav__item" data-nav-item>
+        <a class="nav__link" href="{{ url_for('routes.tools_index', category='office') }}">Office tools</a>
+      </div>
+      <div class="nav__item" data-nav-item>
+        <a class="nav__link" href="{{ url_for('routes.pricing') }}">Pricing</a>
+      </div>
+    </nav>
+
+    <div class="nav__actions">
+      <button class="nav__search" type="button" data-command-open aria-label="Search all tools">
+        <svg aria-hidden="true"><use href="#i-search"/></svg>
+        <span>Search tools</span>
+        <kbd data-shortcut>⌘K</kbd>
+      </button>
+
+      {% if current_user %}
+        <div class="nav__item" data-nav-item>
+          <button class="nav__link" type="button" aria-expanded="false" aria-controls="account-menu">
+            <span class="avatar" aria-hidden="true">{{ current_user.name[:1]|upper }}</span>
+            <svg aria-hidden="true"><use href="#i-chevron-down"/></svg>
+          </button>
+          <div class="nav__dropdown nav__dropdown--right" id="account-menu">
+            <div class="nav__dropdown-label">{{ current_user.name }}</div>
+            <div class="nav__dropdown-item nav__dropdown-static">
+              <span class="truncate">{{ current_user.email }}</span>
+            </div>
+            <div class="nav__divider"></div>
+            <a class="nav__dropdown-item" href="{{ url_for('routes.dashboard') }}">Dashboard <svg aria-hidden="true"><use href="#i-grid"/></svg></a>
+            <a class="nav__dropdown-item" href="{{ url_for('routes.dashboard') }}#settings">Profile settings <svg aria-hidden="true"><use href="#i-settings"/></svg></a>
+            {% if current_user.role == 'admin' %}
+              <a class="nav__dropdown-item" href="{{ url_for('routes.admin') }}">Admin console <svg aria-hidden="true"><use href="#i-shield"/></svg></a>
+            {% endif %}
+            <div class="nav__divider"></div>
+            <form method="post" action="{{ url_for('routes.logout') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token_value }}">
+              <button class="nav__dropdown-item nav__dropdown-button" type="submit">Sign out <svg aria-hidden="true"><use href="#i-logout"/></svg></button>
+            </form>
+          </div>
+        </div>
+      {% else %}
+        <a class="btn btn--ghost btn--sm" href="{{ url_for('routes.login') }}">Login</a>
+        <a class="btn btn--primary btn--sm" href="{{ url_for('routes.register') }}">Get started</a>
+      {% endif %}
+
+      <button class="btn btn--icon btn--ghost nav__toggle" type="button" data-drawer-open aria-label="Open navigation menu">
+        <svg aria-hidden="true"><use href="#i-menu"/></svg>
+      </button>
+    </div>
+  </div>
+</header>

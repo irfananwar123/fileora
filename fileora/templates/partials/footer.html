@@ -1,0 +1,59 @@
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <img src="{{ url_for('static', filename='assets/logo-dark.svg') }}" alt="Fileora" width="132" height="22">
+        <p>Convert, edit and manage documents with precise, dependable tools. Built for real work.</p>
+      </div>
+      <div>
+        <div class="footer-title">Tools</div>
+        <div class="footer-links">
+          <a href="{{ url_for('routes.tools_index', category='pdf') }}">PDF tools</a>
+          <a href="{{ url_for('routes.tools_index', category='image') }}">Image tools</a>
+          <a href="{{ url_for('routes.tools_index', category='office') }}">Office tools</a>
+          <a href="{{ url_for('routes.tools_index') }}">All tools</a>
+        </div>
+      </div>
+      <div>
+        <div class="footer-title">Product</div>
+        <div class="footer-links">
+          <a href="{{ url_for('routes.home') }}#how-it-works">How it works</a>
+          <a href="{{ url_for('routes.pricing') }}">Pricing &amp; usage</a>
+          <a href="{{ url_for('routes.home') }}#privacy">Privacy</a>
+          <a href="{{ url_for('routes.home') }}#faq">FAQ</a>
+        </div>
+      </div>
+      <div>
+        <div class="footer-title">Account</div>
+        <div class="footer-links">
+          {% if current_user %}
+            <a href="{{ url_for('routes.dashboard') }}">Dashboard</a>
+            <a href="{{ url_for('routes.dashboard') }}#settings">Settings</a>
+            {% if current_user.role == 'admin' %}<a href="{{ url_for('routes.admin') }}">Admin console</a>{% endif %}
+          {% else %}
+            <a href="{{ url_for('routes.login') }}">Sign in</a>
+            <a href="{{ url_for('routes.register') }}">Create account</a>
+          {% endif %}
+          <a href="{{ url_for('routes.health') }}">System status</a>
+        </div>
+      </div>
+      <div>
+        <div class="footer-title">Popular</div>
+        <div class="footer-links">
+          <a href="{{ url_for('routes.tool_detail', tool_id='merge-pdf') }}">Merge PDF</a>
+          <a href="{{ url_for('routes.tool_detail', tool_id='pdf-to-text') }}">PDF to text</a>
+          <a href="{{ url_for('routes.tool_detail', tool_id='jpg-to-png') }}">JPG to PNG</a>
+          <a href="{{ url_for('routes.tool_detail', tool_id='csv-to-xlsx') }}">CSV to XLSX</a>
+        </div>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>© 2026 Fileora. All rights reserved.</span>
+      <div class="footer-bottom__links">
+        <span>Encrypted in transit</span>
+        <span>Real processing, no watermarks</span>
+        <span>Files removed after retention period</span>
+      </div>
+    </div>
+  </div>
+</footer>

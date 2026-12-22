@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon, tool_card %}
+
+{% block title %}{{ tool.name }} — Fileora{% endblock %}
+
+{% block content %}
+<section class="tool-hero">
+  <div class="container">
+    <nav class="breadcrumbs" aria-label="Breadcrumb">
+      <a href="{{ url_for('routes.home') }}">Home</a>{{ icon('chevron-right') }}
+      <a href="{{ url_for('routes.tools_index') }}">Tools</a>{{ icon('chevron-right') }}<span>{{ tool.name }}</span>
+    </nav>
+    <div class="tool-hero__head">
+      <span class="tool-hero__icon">{{ icon(tool.icon) }}</span>
+      <div>
+        <h1 class="tool-hero__title">{{ tool.name }}</h1>
+        <p class="lead tool-hero__desc">{{ tool.description }}</p>
+      </div>
+    </div>
+    <div class="tool-hero__chips">
+      <span class="badge">{{ 'Multiple files' if tool.multiple else 'Single file' }}</span>
+      <span class="badge">Accepts {{ tool.accept|join(', ') }}</span>
+      <span class="badge">{{ tool.output|upper }} output</span>
+      <span class="badge badge--success">Verified result</span>
+    </div>
+  </div>
+</section>
+
+<section class="workspace-area">
+  <div class="container">
+    {% if not current_user %}
+      <div class="notice notice--warning">
+        {{ icon('lock') }}
+        <div>
+          <strong>Sign in to use this tool.</strong>
+          <div>Your files and conversion history stay attached to your account.
+            <a href="{{ url_for('routes.login', next=request.full_path) }}">Sign in</a> or
+            <a href="{{ url_for('routes.register') }}">create an account</a> to continue.
+          </div>
+        </div>
+      </div>
+    {% endif %}
+
+    <div class="workspace" data-workspace
+         data-tool-id="{{ tool.id }}"
+         data-tool-name="{{ tool.name }}"
+         data-multiple="{{ 'true' if tool.multiple else 'false' }}"
+         data-accept="{{ tool.accept|join(',') }}"
+         data-output="{{ tool.output }}"
+         data-authenticated="{{ 'true' if current_user else 'false' }}">
+
+      <div class="workspace__main">
+        <section class="workspace-card" aria-labelledby="upload-heading">
+          <div class="workspace-card__head">
+            <h3 id="upload-heading">Your files</h3>
+            <span class="text-xs subtle" data-file-count>0 file selected</span>
+          </div>
+
+          <div class="upload-zone" data-upload-zone tabindex="0" role="button" aria-label="Choose files or drag and drop them here">
+            <span class="upload-zone__icon">{{ icon('upload') }}</span>
+            <div class="upload-zone__title">Drag files here or click to browse</div>
+            <div class="upload-zone__desc">{{ 'Add up to 10 files' if tool.multiple else 'Add one file' }} · {{ tool.accept|join(', ') }}</div>
+            <div class="upload-zone__hint">Maximum 50 MB per file</div>
+            <input type="file" class="sr-only" data-file-input
+                   accept="{{ tool.accept|join(',') }}" {{ 'multiple' if tool.multiple else '' }} aria-label="Select files">
+          </div>
+
+          <div class="notice notice--error" data-upload-error hidden role="alert">
+            {{ icon('alert') }}<span data-upload-error-text></span>
+          </div>
+
+          <div class="file-list" data-file-list hidden aria-live="polite"></div>
+
+          <div class="row row--between workspace-actions" data-action-row hidden>
+            <span class="text-xs subtle">Files are validated before processing begins.</span>
+            <div class="row">
+              <button class="btn btn--ghost btn--sm" type="button" data-clear-files>Clear</button>
+              <button class="btn btn--primary" type="button" data-start>{{ 'Convert files' if tool.multiple else 'Convert file' }} {{ icon('arrow-right') }}</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="workspace-card" data-status-card aria-labelledby="status-heading">
+          <div class="workspace-card__head">
+            <h3 id="status-heading">Conversion status</h3>
+            <span data-status-badge class="badge badge--neutral"><span class="badge__dot"></span>Idle</span>
+          </div>
+          <div class="status-block">
+            <div class="status-block__row">
+              <span class="status-block__message" data-status-message>Choose a file to begin.</span>
+              <span class="text-xs subtle" data-status-percent>0%</span>
+            </div>
+            <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-progress>
+              <div class="progress__bar" data-progress-bar></div>
+            </div>
+            <div class="notice notice--error" data-job-error hidden role="alert">{{ icon('alert') }}<span data-job-error-text></span></div>
+            <button class="btn btn--secondary btn--sm" type="button" data-cancel-job hidden>Cancel conversion</button>
+          </div>
+        </section>
+
+        <section class="workspace-card" data-result-card hidden aria-labelledby="result-heading">
+          <div class="workspace-card__head"><h3 id="result-heading">Result</h3></div>
+          <div class="result-card">
+            <span class="result-card__icon">{{ icon('check-circle') }}</span>
+            <div class="result-card__body">
+              <div class="result-card__title" data-result-name></div>
+              <div class="result-card__meta" data-result-meta></div>
+            </div>
+            <a class="btn btn--primary" href="#" download data-download>{{ icon('download') }} Download</a>
+          </div>
+          <div class="row result-actions">
+            <button class="btn btn--secondary btn--sm" type="button" data-reset>Convert another file</button>
+            <a class="btn btn--ghost btn--sm" href="{{ url_for('routes.dashboard') }}">View history {{ icon('arrow-right') }}</a>
+          </div>
+        </section>
+
+        <p class="workspace-note">{{ icon('shield') }} Files are processed only to complete this tool, then removed after the retention period.</p>
+      </div>
+
+      <aside class="option-panel" aria-label="Conversion options">
+        <div class="workspace-card">
+          <div class="workspace-card__head"><h3>Options</h3></div>
+          <div class="stack">
+            {% for option in tool.options %}
+              {% if option.type == 'hidden' %}
+                <input type="hidden" data-option-key="{{ option.key }}" value="{{ option.value }}">
+              {% elif option.type == 'select' %}
+                <div class="field">
+                  <label class="label" for="option-{{ option.key }}">{{ option.label }}</label>
+                  <select class="select" id="option-{{ option.key }}" data-option-key="{{ option.key }}">
+                    {% for value, label in option.choices %}
+                      <option value="{{ value }}" {{ 'selected' if value == option.default else '' }}>{{ label }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+              {% elif option.type == 'number' %}
+                <div class="field">
+                  <label class="label" for="option-{{ option.key }}">{{ option.label }}</label>
+                  <input class="input" id="option-{{ option.key }}" type="number" min="1" max="8000"
+                         value="{{ option.default }}" placeholder="{{ option.placeholder|default('') }}" data-option-key="{{ option.key }}">
+                </div>
+              {% else %}
+                <div class="field">
+                  <label class="label" for="option-{{ option.key }}">{{ option.label }}</label>
+                  <input class="input" id="option-{{ option.key }}" type="text" value="{{ option.default|default('') }}"
+                         placeholder="{{ option.placeholder|default('') }}" data-option-key="{{ option.key }}">
+                </div>
+              {% endif %}
+            {% endfor %}
+            {% if not tool.options %}
+              <p class="text-sm muted">This tool has no additional options.</p>
+            {% endif %}
+          </div>
+        </div>
+        <div class="card card--flat card--pad">
+          <div class="feature-list__title">Before you start</div>
+          <div class="stack option-tip-list">
+            <div class="feature-list__item">
+              <span class="feature-list__icon">{{ icon('info') }}</span>
+              <div class="feature-list__text">Check that your files match the accepted formats.</div>
+            </div>
+            <div class="feature-list__item">
+              <span class="feature-list__icon">{{ icon('clock') }}</span>
+              <div class="feature-list__text">You can cancel while a job is processing.</div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<section class="related-tools">
+  <div class="container">
+    <div class="section__head section__head--split">
+      <div><span class="eyebrow"><span class="eyebrow__line"></span> Keep working</span><h2>Related tools</h2></div>
+      <a class="btn btn--secondary btn--sm" href="{{ url_for('routes.tools_index') }}">All tools {{ icon('arrow-right') }}</a>
+    </div>
+    <div class="tool-grid">{% for item in related %}{{ tool_card(item) }}{% endfor %}</div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/workspace.js') }}" defer></script>
+{% endblock %}

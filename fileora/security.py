@@ -1,0 +1,75 @@
+from __future__ import annotations
+
+import functools
+import secrets
+import uuid
+from datetime import datetime, timezone
+
+from flask import current_app, g, jsonify, redirect, request, session, url_for
+
+from .db import get_db, query_one, utcnow
+
+
+def csrf_token() -> str:
+    if "csrf_token" not in session:
+        session["csrf_token"] = secrets.token_urlsafe(32)
+    return session["csrf_token"]
+
+
+def current_user() -> dict | None:
+    if hasattr(g, "_current_user"):
+        return g._current_user
+    uid = session.get("uid")
+    user = None
+    if uid:
+        conn = get_db()
+        row = query_one(conn, "SELECT id,name,email,role,plan,created_at,last_login_at FROM users WHERE id=?", (uid,))
+        if row:
+            user = dict(row)
+    g._current_user = user
+    return user
+
+
+def login_user(user_id: str, role: str) -> None:
+    session.clear()
+    session["uid"] = user_id
+    session["role"] = role
+    session.permanent = True
+    csrf_token()
+
+
+def logout_user() -> None:
+    session.clear()
+
+
+def login_required(view):
+    @functools.wraps(view)
+    def wrapped(*args, **kwargs):
+        if current_user() is None:
+            if request.path.startswith("/api/"):
+                return jsonify({"error": "You need to sign in to continue."}), 401
+            return redirect(url_for("routes.login", next=request.full_path.rstrip("?")))
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
+def admin_required(view):
+    @functools.wraps(login_required(view))
+    def wrapped(*args, **kwargs):
+        user = current_user()
+        if user is None:
+            if request.path.startswith("/api/"):
+                return jsonify({"error": "You need to sign in to continue."}), 401
+            return redirect(url_for("routes.login", next=request.full_path.rstrip("?")))
+        if user["role"] != "admin":
+            if request.path.startswith("/api/"):
+                return jsonify({"error": "Administrator access required."}), 403
+            return redirect(url_for("routes.dashboard"))
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
+def new_id() -> str:
+    return uuid.uuid4().hex

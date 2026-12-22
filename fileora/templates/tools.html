@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon, tool_card %}
+
+{% block title %}All tools — Fileora{% endblock %}
+
+{% block content %}
+<section class="catalog-hero">
+  <div class="container">
+    <nav class="breadcrumbs" aria-label="Breadcrumb">
+      <a href="{{ url_for('routes.home') }}">Home</a>{{ icon('chevron-right') }}<span>All tools</span>
+    </nav>
+    <div class="section__head section__head--hero">
+      <span class="eyebrow"><span class="eyebrow__line"></span> Catalogue</span>
+      <h1>Every tool you need.</h1>
+      <p class="lead">Search the complete Fileora toolkit. Every card opens a real conversion workspace.</p>
+    </div>
+  </div>
+</section>
+
+<section class="section section--tight">
+  <div class="container">
+    <div class="catalog-toolbar" data-catalog-toolbar>
+      <div class="input-group">
+        {{ icon('search') }}
+        <label class="sr-only" for="catalog-search">Search tools</label>
+        <input class="input" id="catalog-search" type="search" placeholder="Search all tools…" data-catalog-search>
+      </div>
+      <div class="chip-filters" role="group" aria-label="Filter tools by category">
+        {% for category in categories %}
+          <button class="chip" type="button" data-catalog-filter="{{ category.id }}" aria-pressed="false">{{ category.name }}</button>
+        {% endfor %}
+      </div>
+      <span class="catalog-count" data-catalog-count aria-live="polite"></span>
+    </div>
+
+    <div class="catalog-section" data-catalog>
+      {% for category in categories %}
+        {% if category.id != 'all' %}
+          <section class="catalog-group" data-catalog-group>
+            <div class="catalog-group__head"><h2>{{ category.name }}</h2><span>{{ tools|selectattr('category','equalto',category.id)|list|length }} tools</span></div>
+            <div class="tool-grid">
+              {% for tool in tools if tool.category == category.id %}
+                <div data-tool-card data-tool-name="{{ tool.name|lower }}" data-tool-desc="{{ tool.description|lower }}" data-tool-category="{{ tool.category }}">{{ tool_card(tool) }}</div>
+              {% endfor %}
+            </div>
+          </section>
+        {% endif %}
+      {% endfor %}
+      <div class="empty-state" data-catalog-empty hidden>
+        <span class="empty-state__icon">{{ icon('search') }}</span>
+        <div class="empty-state__title">No tools found</div>
+        <div class="empty-state__desc">Try a different search term or category.</div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/catalog.js') }}" defer></script>
+{% endblock %}

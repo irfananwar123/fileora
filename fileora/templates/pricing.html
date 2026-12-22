@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon %}
+
+{% block title %}Pricing & usage — Fileora{% endblock %}
+
+{% block content %}
+<section class="catalog-hero">
+  <div class="container">
+    <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="{{ url_for('routes.home') }}">Home</a>{{ icon('chevron-right') }}<span>Pricing &amp; usage</span></nav>
+    <div class="section__head section__head--hero">
+      <span class="eyebrow"><span class="eyebrow__line"></span> Simple usage</span>
+      <h1>Clear limits. No surprises.</h1>
+      <p class="lead">Fileora is free to use during this release. Every conversion produces a real, unwatermarked file.</p>
+    </div>
+  </div>
+</section>
+
+<section class="section section--tight">
+  <div class="container">
+    <div class="pricing-grid">
+      <article class="price-card">
+        <div class="price-card__name">Free</div>
+        <div class="price-card__price">$0 <span>/ month</span></div>
+        <p class="text-sm muted">Everything you need for everyday document work.</p>
+        <ul class="price-card__list">
+          <li>{{ icon('check') }} All conversion tools</li>
+          <li>{{ icon('check') }} 50 MB maximum per file</li>
+          <li>{{ icon('check') }} Up to 10 files per batch</li>
+          <li>{{ icon('check') }} 24-hour output retention</li>
+        </ul>
+        <a class="btn btn--secondary btn--block" href="{{ url_for('routes.register') }}">Create account</a>
+      </article>
+      <article class="price-card price-card--featured">
+        <div class="row row--between"><div class="price-card__name">Standard</div><span class="badge badge--neutral">Current release</span></div>
+        <div class="price-card__price">Included <span>for all accounts</span></div>
+        <p class="text-sm muted">The full Fileora toolkit, available now without a subscription.</p>
+        <ul class="price-card__list">
+          <li>{{ icon('check') }} Everything in Free</li>
+          <li>{{ icon('check') }} Complete conversion history</li>
+          <li>{{ icon('check') }} File inspection before processing</li>
+          <li>{{ icon('check') }} Real processing states and errors</li>
+        </ul>
+        <a class="btn btn--primary btn--block" href="{{ url_for('routes.tools_index') }}">Browse tools</a>
+      </article>
+      <article class="price-card">
+        <div class="price-card__name">Team</div>
+        <div class="price-card__price">Contact <span>for deployment</span></div>
+        <p class="text-sm muted">Self-host Fileora with your own storage and retention policies.</p>
+        <ul class="price-card__list">
+          <li>{{ icon('check') }} Private deployment</li>
+          <li>{{ icon('check') }} Configurable file limits</li>
+          <li>{{ icon('check') }} Administrative controls</li>
+          <li>{{ icon('check') }} Security event monitoring</li>
+        </ul>
+        <a class="btn btn--secondary btn--block" href="{{ url_for('routes.home') }}#privacy">Read our approach</a>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section section--bordered section--tight">
+  <div class="container faq-wrap">
+    <div class="section__head"><span class="eyebrow"><span class="eyebrow__line"></span> Usage details</span><h2>How limits work.</h2></div>
+    <div class="feature-list">
+      <div class="feature-list__item"><span class="feature-list__icon">{{ icon('upload') }}</span><div><div class="feature-list__title">Per-file limit</div><div class="feature-list__text">Each uploaded file can be up to 50 MB. Batch tools accept up to 10 files.</div></div></div>
+      <div class="feature-list__item"><span class="feature-list__icon">{{ icon('clock') }}</span><div><div class="feature-list__title">Retention</div><div class="feature-list__text">Completed outputs are available for 24 hours and then removed automatically.</div></div></div>
+      <div class="feature-list__item"><span class="feature-list__icon">{{ icon('check') }}</span><div><div class="feature-list__title">No watermarks</div><div class="feature-list__text">Outputs are the actual converted files, not previews or samples.</div></div></div>
+      <div class="feature-list__item"><span class="feature-list__icon">{{ icon('shield') }}</span><div><div class="feature-list__title">Account access</div><div class="feature-list__text">Conversions and downloads are scoped to the account that created them.</div></div></div>
+    </div>
+  </div>
+</section>
+{% endblock %}
