@@ -24,6 +24,7 @@ import unittest
 import uuid
 import zlib
 from pathlib import Path
+from unittest.mock import patch
 
 from PIL import Image
 from pptx import Presentation
@@ -88,6 +89,7 @@ class FileoraRegressionTests(unittest.TestCase):
             DB_SSLMODE = os.environ.get("FILEORA_DB_SSLMODE", "").strip()
             DB_POOL_MIN = 1
             DB_POOL_MAX = 3
+            DB_POOL_TIMEOUT = 1
             PROXY_COUNT = 0
             JOB_WORKERS = 2
             JOB_MAX_ATTEMPTS = 2
@@ -95,6 +97,7 @@ class FileoraRegressionTests(unittest.TestCase):
             MAX_PENDING_JOBS = 50
 
         cls.app = create_app(TestConfig)
+        cls.app.add_url_rule("/boom-test", "boom_test", lambda: (_ for _ in ()).throw(RuntimeError("boom")))
         cls.client = cls.app.test_client()
         token = cls.csrf("/login")
         response = cls.client.post("/login", data={"csrf_token": token, "email": "demo@fileora.app",
@@ -333,6 +336,32 @@ class FileoraRegressionTests(unittest.TestCase):
                                       "email": f"other-{uuid.uuid4().hex[:8]}@fileora.test", "password": "OtherPass123!"})
         self.assertEqual(other.get("/api/jobs/" + job["id"]).status_code, 404)
         self.assertEqual(other.get("/api/jobs/" + job["id"] + "/download").status_code, 404)
+
+    def test_homepage_survives_database_error(self):
+        with patch("fileora.security.get_db", side_effect=RuntimeError("database unavailable")):
+            response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+
+    def test_login_reports_service_unavailable(self):
+        fresh = self.app.test_client()
+        token = re.search(r'name="csrf-token" content="([^"]+)"', fresh.get("/login").text).group(1)
+        with patch("fileora.routes.get_db", side_effect=RuntimeError("database unavailable")):
+            response = fresh.post("/login", data={"csrf_token": token, "email": "user@example.test",
+                                                  "password": "whatever"})
+        self.assertEqual(response.status_code, 503)
+        self.assertIn(b"temporarily unavailable", response.data)
+
+    def test_error_page_renders_without_database(self):
+        previous = self.app.config.get("PROPAGATE_EXCEPTIONS")
+        self.app.config["PROPAGATE_EXCEPTIONS"] = False
+        try:
+            with patch("fileora.security.current_user",
+                       side_effect=AssertionError("the error page must not call current_user")):
+                response = self.client.get("/boom-test")
+        finally:
+            self.app.config["PROPAGATE_EXCEPTIONS"] = previous
+        self.assertEqual(response.status_code, 500)
+        self.assertIn(b"Something went wrong", response.data)
 
 
 if __name__ == "__main__":

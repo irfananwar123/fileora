@@ -22,10 +22,15 @@ def current_user() -> dict | None:
     uid = session.get("uid")
     user = None
     if uid:
-        conn = get_db()
-        row = query_one(conn, "SELECT id,name,email,role,plan,created_at,last_login_at FROM users WHERE id=?", (uid,))
-        if row:
-            user = dict(row)
+        try:
+            conn = get_db()
+            row = query_one(conn, "SELECT id,name,email,role,plan,created_at,last_login_at FROM users WHERE id=?", (uid,))
+            if row:
+                user = dict(row)
+        except Exception:
+            # Temporary database failure: continue anonymously, never authenticated.
+            current_app.logger.exception("Could not load the signed-in user")
+            user = None
     g._current_user = user
     return user
 

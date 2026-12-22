@@ -59,6 +59,15 @@
 - Maintenance and worker loops catch disconnects at the operation boundary, use exponential backoff with jitter, retry on fresh connections, and keep running. Permanent errors are still logged and not retried forever. Maintenance is a single thread per process, so runs do not overlap within a process.
 - `/health` runs `SELECT 1` with a 5 s statement timeout, returns 200 on success and safe 503 JSON on failure, and never crashes the app or workers.
 
+### Connection pool exhaustion and homepage HTTP 500
+- Root cause: conversion workers kept a pooled connection checked out for the entire conversion. With `DB_POOL_MAX=3` per Gunicorn process, long conversions occupied pool slots while request threads and maintenance also needed connections, producing `psycopg_pool.PoolTimeout: couldn't get a connection after 10.00 sec`. No connection leak was found in the request teardown path: connections were returned, but held too long.
+- `_process()` now performs each database operation (claim state, progress, finalize, complete, failure) through a short-lived connection and runs the converter itself outside any database connection. A conversion no longer occupies a pool slot while it computes.
+- `current_user()` handles database unavailability by continuing anonymously (never authenticated) and caching the result for the request.
+- The 500 handler renders a standalone minimal page directly through the Jinja environment, bypassing Flask context processors, so an error page never queries the database or recurses.
+- Login and registration return HTTP 503 with a safe, meaningful message when the database is unavailable; upload returns 503 JSON instead of pretending to succeed.
+- `/health` retries once with a fresh connection after a mass disconnect, then returns 503 with safe JSON.
+- SQLite: WAL is enabled once at initialization and each connection sets `busy_timeout`, avoiding lock contention from short-lived connections.
+
 ### Verification performed
 - `gunicorn app:app --bind 0.0.0.0:$PORT --check-config` and `gunicorn.util.import_app("app:app")` pass (with local POSIX shims on Windows; Gunicorn itself requires Linux, as on Render).
 - `/health` is registered at the root URL (`/health`, GET) in development and production. The live Render URL currently returns HTTP 200 `{"database":"ok","ok":true,"service":"fileora"}`.
@@ -70,7 +79,10 @@
 - Local timing on real files: queue pickup 92–143 ms; 1600×1200 JPEG resize 0.24 s; 5-page PDF→PNG at 150 DPI 0.56 s; 5-slide PPTX→PDF 0.22 s. These are local measurements, not Render benchmarks.
 - PostgreSQL resilience suite (`tests/test_postgres_resilience.py`, 7 tests) passes on real PostgreSQL 18.6: normal connection, connection killed during a query, rollback after loss without a second exception, broken connection discarded, fresh connection works, maintenance survives a disconnect, worker survives and completes a job exactly once, health 200 after reconnect, health 503 when unavailable, and existing data unchanged.
 - Real outage test with the final code: `/health` 200 → PostgreSQL stopped → 503 `{"database":"unavailable"}` → PostgreSQL restarted → 200 `{"database":"ok"}`.
-- Full discovery: 21 tests pass on PostgreSQL; 21 tests pass on SQLite with the 7 PostgreSQL-only resilience tests skipped.
+- Full discovery: 29 tests pass on PostgreSQL; 29 tests pass on SQLite with the 12 PostgreSQL-only tests skipped.
+- Pool exhaustion regression: with all `DB_POOL_MAX` connections deliberately held by another thread, the homepage still returns 200 (previously it would raise the pool timeout into template rendering), and the pool is fully available again afterwards.
+- Additional PostgreSQL tests pass: repeated requests return connections, failed requests return connections, concurrent requests (12 across 6 threads), login shows a temporary service error during a database outage, the 500 page renders with `current_user` patched to raise, and a per-test tearDown asserts no connection remains checked out.
+- All 21 conversion tools pass over HTTP on SQLite and PostgreSQL with the short-lived connection architecture.
 - Resize reproduction matrix (13 real cases) passes: RGB/CMYK JPEG, RGBA/LA palette/gray PNG, WebP, BMP, EXIF-rotated JPEG, truncated JPEG, corrupt PNG, empty file, fake WebP, renamed PNG, 50 MP and 400 MP images.
 - Lifecycle suite passes on SQLite and PostgreSQL: stale job recovery, exact vs preserved aspect ratio, failure progress, cancellation paths and ownership checks.
 - All 21 tools verified with real files: 19 through the HTTP API on both engines, PPTX tools through the regression suite.

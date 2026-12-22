@@ -244,26 +244,37 @@ def create_job():
         names.append(original)
         total_bytes += size
 
-    conn = get_db()
-    active = query_one(
-        conn,
-        "SELECT COUNT(*) AS n FROM jobs WHERE status IN ('QUEUED','VALIDATING','PROCESSING','FINALIZING')",
-    )["n"]
-    if active >= current_app.config["MAX_PENDING_JOBS"]:
+    conn = None
+    try:
+        conn = get_db()
+        active = query_one(
+            conn,
+            "SELECT COUNT(*) AS n FROM jobs WHERE status IN ('QUEUED','VALIDATING','PROCESSING','FINALIZING')",
+        )["n"]
+        if active >= current_app.config["MAX_PENDING_JOBS"]:
+            shutil.rmtree(job_dir, ignore_errors=True)
+            response = jsonify({"error": "The conversion service is busy right now. Please try again in a moment."})
+            response.headers["Retry-After"] = "30"
+            return response, 503
+        conn.execute(
+            """INSERT INTO jobs (id,user_id,tool_id,status,source_names,source_count,total_bytes,
+               progress,message,options,created_at,heartbeat_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (
+                job_id, user["id"], tool["id"], "QUEUED",
+                json.dumps(names), len(names), total_bytes, 15,
+                "Queued for processing.", json.dumps(options), utcnow(), utcnow(),
+            ),
+        )
+        log_event(conn, "job_created", f"{tool['name']} queued with {len(names)} file(s)", user["id"], request.remote_addr)
+    except Exception:
+        current_app.logger.exception("Could not create the conversion job")
+        if conn is not None:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
         shutil.rmtree(job_dir, ignore_errors=True)
-        response = jsonify({"error": "The conversion service is busy right now. Please try again in a moment."})
-        response.headers["Retry-After"] = "30"
-        return response, 503
-    conn.execute(
-        """INSERT INTO jobs (id,user_id,tool_id,status,source_names,source_count,total_bytes,
-           progress,message,options,created_at,heartbeat_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
-        (
-            job_id, user["id"], tool["id"], "QUEUED",
-            json.dumps(names), len(names), total_bytes, 15,
-            "Queued for processing.", json.dumps(options), utcnow(), utcnow(),
-        ),
-    )
-    log_event(conn, "job_created", f"{tool['name']} queued with {len(names)} file(s)", user["id"], request.remote_addr)
+        return jsonify({"error": "The conversion service is temporarily unavailable. Please try again."}), 503
     current_app.extensions["job_manager"].notify()
     current_app.logger.info("Job %s accepted (%s).", job_id, tool["id"])
     return jsonify({"id": job_id, "status": "QUEUED", "progress": 15}), 202
@@ -517,8 +528,9 @@ class JobManager:
         with self.app.app_context():
             conn = get_db()
             try:
-                row = query_one(conn, "SELECT attempts FROM jobs WHERE id=?", (job_id,))
-                if row is None:
+                row = query_one(conn, "SELECT attempts,status FROM jobs WHERE id=?", (job_id,))
+                if row is None or row["status"] in TERMINAL_STATUSES:
+                    conn.rollback()
                     return
                 attempts = int(row["attempts"] or 1)
                 if attempts < self.max_attempts:
@@ -539,102 +551,128 @@ class JobManager:
                     pass
                 self.app.logger.exception("Could not record the worker failure for job %s", job_id)
 
-    def _process(self, job_id: str) -> None:
+    def _db(self, operation):
+        """Run one short database operation; the connection returns at context exit."""
         with self.app.app_context():
-            conn = get_db()
-            row = query_one(conn, "SELECT * FROM jobs WHERE id=?", (job_id,))
-            if row is None or row["status"] in TERMINAL_STATUSES or row["status"] != "VALIDATING":
-                return
-            if row["cancel_requested"]:
-                conn.execute(
-                    "UPDATE jobs SET status='CANCELLED', message='Cancelled before processing.', completed_at=?, heartbeat_at=? WHERE id=?",
-                    (utcnow(), utcnow(), job_id),
-                )
-                conn.commit()
-                return
+            return operation(get_db())
 
-            tool = TOOL_MAP.get(row["tool_id"])
-            if tool is None:
-                self._fail(conn, job_id, row["user_id"], "Unknown tool.", 25, "Job")
-                return
+    def _cancel(self, conn, job_id: str, message: str) -> None:
+        conn.execute(
+            "UPDATE jobs SET status='CANCELLED', message=?, completed_at=?, heartbeat_at=? WHERE id=?",
+            (message, utcnow(), utcnow(), job_id),
+        )
+        conn.commit()
 
-            job_dir = Path(self.app.config["UPLOAD_ROOT"]) / job_id
-            source_dir = job_dir / "source"
-            output_dir = job_dir / "output"
-            names = json.loads(row["source_names"])
-            extensions = [Path(name).suffix.lower() for name in names]
-            paths = [str(source_dir / f"{index + 1:03d}{ext}") for index, ext in enumerate(extensions)]
-            if not all(Path(path).is_file() for path in paths):
-                self._fail(conn, job_id, row["user_id"], "The uploaded source files are no longer available. Please upload them again.", 25, tool["name"])
-                return
-            if int(row["attempts"] or 1) > 1:
-                shutil.rmtree(output_dir, ignore_errors=True)
-            output_dir.mkdir(parents=True, exist_ok=True)
+    def _process(self, job_id: str) -> None:
+        row = self._db(lambda conn: query_one(conn, "SELECT * FROM jobs WHERE id=?", (job_id,)))
+        if row is None or row["status"] in TERMINAL_STATUSES or row["status"] != "VALIDATING":
+            return
+        if row["cancel_requested"]:
+            self._db(lambda conn: self._cancel(conn, job_id, "Cancelled before processing."))
+            return
 
+        tool = TOOL_MAP.get(row["tool_id"])
+        if tool is None:
+            self._db(lambda conn: self._fail(conn, job_id, row["user_id"], "Unknown tool.", 25, "Job"))
+            return
+
+        job_dir = Path(self.app.config["UPLOAD_ROOT"]) / job_id
+        source_dir = job_dir / "source"
+        output_dir = job_dir / "output"
+        names = json.loads(row["source_names"])
+        extensions = [Path(name).suffix.lower() for name in names]
+        paths = [str(source_dir / f"{index + 1:03d}{ext}") for index, ext in enumerate(extensions)]
+        if not all(Path(path).is_file() for path in paths):
+            self._db(lambda conn: self._fail(
+                conn, job_id, row["user_id"],
+                "The uploaded source files are no longer available. Please upload them again.",
+                25, tool["name"],
+            ))
+            return
+        if int(row["attempts"] or 1) > 1:
+            shutil.rmtree(output_dir, ignore_errors=True)
+        output_dir.mkdir(parents=True, exist_ok=True)
+
+        def mark_processing(conn) -> None:
             now = utcnow()
             conn.execute(
-                "UPDATE jobs SET status='PROCESSING', progress=35, message='Processing files…', started_at=COALESCE(started_at, ?), heartbeat_at=? WHERE id=?",
+                "UPDATE jobs SET status='PROCESSING', progress=35, message='Processing files…', "
+                "started_at=COALESCE(started_at, ?), heartbeat_at=? WHERE id=?",
                 (now, now, job_id),
             )
             conn.commit()
-            self.app.logger.info("Job %s started (%s, attempt %s).", job_id, tool["id"], row["attempts"])
-            progress_value = 35
-            deadline = time.monotonic() + self.job_timeout
 
-            def progress(percent: int, message: str) -> None:
-                nonlocal progress_value
-                if time.monotonic() > deadline:
-                    raise ProcessingTimeout("Processing exceeded the time limit. Try a smaller file or a simpler tool.")
-                value = max(progress_value, min(99, int(percent)))
+        self._db(mark_processing)
+        self.app.logger.info("Job %s started (%s, attempt %s).", job_id, tool["id"], row["attempts"])
+        progress_value = 35
+        deadline = time.monotonic() + self.job_timeout
+
+        def progress(percent: int, message: str) -> None:
+            nonlocal progress_value
+            if time.monotonic() > deadline:
+                raise ProcessingTimeout("Processing exceeded the time limit. Try a smaller file or a simpler tool.")
+            value = max(progress_value, min(99, int(percent)))
+
+            def update(conn) -> int:
                 updated = conn.execute(
                     "UPDATE jobs SET progress=?, message=?, heartbeat_at=? WHERE id=? AND cancel_requested=0",
                     (value, message[:200], utcnow(), job_id),
                 )
                 conn.commit()
-                if not updated.rowcount:
-                    raise ConversionCancelled("Conversion was cancelled.")
-                progress_value = value
+                return updated.rowcount
 
-            def cancelled() -> bool:
-                if time.monotonic() > deadline:
-                    raise ProcessingTimeout("Processing exceeded the time limit. Try a smaller file or a simpler tool.")
-                current = query_one(conn, "SELECT cancel_requested FROM jobs WHERE id=?", (job_id,))
-                return bool(current and current["cancel_requested"])
+            if not self._db(update):
+                raise ConversionCancelled("Conversion was cancelled.")
+            progress_value = value
 
-            try:
-                output_path, output_name = convert(
-                    tool, paths, json.loads(row["options"] or "{}"), str(output_dir),
-                    progress, cancelled, names,
-                )
+        def cancelled() -> bool:
+            if time.monotonic() > deadline:
+                raise ProcessingTimeout("Processing exceeded the time limit. Try a smaller file or a simpler tool.")
+            current = self._db(lambda conn: query_one(conn, "SELECT cancel_requested FROM jobs WHERE id=?", (job_id,)))
+            return bool(current and current["cancel_requested"])
+
+        try:
+            output_path, output_name = convert(
+                tool, paths, json.loads(row["options"] or "{}"), str(output_dir),
+                progress, cancelled, names,
+            )
+
+            def mark_finalizing(conn) -> None:
                 conn.execute(
                     "UPDATE jobs SET status='FINALIZING', progress=96, message='Verifying the generated file…', heartbeat_at=? WHERE id=?",
                     (utcnow(), job_id),
                 )
                 conn.commit()
-                progress_value = 96
-                problem = verify_output(output_path)
-                if problem:
-                    raise ValueError(f"The generated file could not be verified: {problem}")
-                size = Path(output_path).stat().st_size
+
+            self._db(mark_finalizing)
+            progress_value = 96
+            problem = verify_output(output_path)
+            if problem:
+                raise ValueError(f"The generated file could not be verified: {problem}")
+            size = Path(output_path).stat().st_size
+
+            def mark_completed(conn) -> None:
                 conn.execute(
                     """UPDATE jobs SET status='COMPLETED', progress=100, message='Conversion complete.',
                        error=NULL, output_name=?, output_path=?, output_bytes=?, completed_at=?, heartbeat_at=? WHERE id=?""",
                     (output_name, output_path, size, utcnow(), utcnow(), job_id),
                 )
+                conn.commit()
                 log_event(conn, "job_completed", f"{tool['name']} completed: {output_name}", row["user_id"])
-                self.app.logger.info("Job %s completed (%s).", job_id, tool["id"])
-            except ConversionCancelled:
-                conn.execute(
-                    "UPDATE jobs SET status='CANCELLED', message='Cancelled by user.', completed_at=?, heartbeat_at=? WHERE id=?",
-                    (utcnow(), utcnow(), job_id),
-                )
-                log_event(conn, "job_cancelled", f"{tool['name']} cancelled", row["user_id"])
-                self.app.logger.info("Job %s cancelled.", job_id)
-            except Exception as exc:
-                self._handle_conversion_failure(conn, row, job_id, exc, progress_value)
-            conn.commit()
 
-    def _handle_conversion_failure(self, conn, row, job_id: str, exc: Exception, progress_value: int) -> None:
+            self._db(mark_completed)
+            self.app.logger.info("Job %s completed (%s).", job_id, tool["id"])
+        except ConversionCancelled:
+            self._db(lambda conn: self._cancel(conn, job_id, "Cancelled by user."))
+            self.app.logger.info("Job %s cancelled.", job_id)
+        except Exception as exc:
+            self._db(lambda conn: self._handle_conversion_failure(conn, job_id, exc, progress_value))
+
+    def _handle_conversion_failure(self, conn, job_id: str, exc: Exception, progress_value: int) -> None:
+        row = query_one(conn, "SELECT attempts,user_id,status FROM jobs WHERE id=?", (job_id,))
+        if row is None or row["status"] in TERMINAL_STATUSES:
+            conn.rollback()
+            return
         safe = _safe_error(exc, self.app.config["UPLOAD_ROOT"])
         attempts = int(row["attempts"] or 1)
         retryable = not isinstance(exc, (ValueError, ProcessingTimeout))

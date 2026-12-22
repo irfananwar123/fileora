@@ -51,7 +51,7 @@ class PostgresResilienceTests(unittest.TestCase):
             DB_SSLMODE = os.environ.get("FILEORA_DB_SSLMODE", "").strip()
             DB_POOL_MIN = 1
             DB_POOL_MAX = 3
-            DB_POOL_TIMEOUT = 5
+            DB_POOL_TIMEOUT = 2
             DB_MAX_IDLE = 60
             DB_MAX_LIFETIME = 300
             DB_RECONNECT_TIMEOUT = 10
@@ -62,6 +62,7 @@ class PostgresResilienceTests(unittest.TestCase):
             JOB_MAX_ATTEMPTS = 2
 
         cls.app = create_app(TestConfig)
+        cls.app.add_url_rule("/boom-test", "boom_test", lambda: (_ for _ in ()).throw(RuntimeError("boom")))
         cls.client = cls.app.test_client()
         cls.dsn = build_dsn(PG_URL, os.environ.get("FILEORA_DB_SSLMODE", "").strip())
         cls.psycopg = psycopg
@@ -82,6 +83,32 @@ class PostgresResilienceTests(unittest.TestCase):
 
     def csrf(self, path="/login") -> str:
         return re.search(r'name="csrf-token" content="([^"]+)"', self.client.get(path).text).group(1)
+
+    def logout(self) -> None:
+        self.client.post("/logout", data={"csrf_token": self.csrf("/")})
+
+    def ensure_user(self) -> None:
+        if self.client.get("/api/me").json["user"]:
+            return
+        email = f"session-{uuid.uuid4().hex[:8]}@fileora.test"
+        token = self.csrf("/register")
+        response = self.client.post("/register", data={"csrf_token": token, "name": "Session User",
+                                                       "email": email, "password": "SessionPass123!"},
+                                    follow_redirects=False)
+        self.assertEqual(response.status_code, 302)
+
+    def tearDown(self):
+        pool = self.app.extensions.get("db_pool")
+        if pool is not None:
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                stats = pool.get_stats()
+                if stats["pool_available"] == stats["pool_size"]:
+                    break
+                time.sleep(0.05)
+            stats = pool.get_stats()
+            self.assertEqual(stats["pool_available"], stats["pool_size"],
+                             f"connection leak after {self._testMethodName}: {stats}")
 
     def test_normal_connection(self):
         from fileora.db import connect_db, query_one
@@ -139,7 +166,74 @@ class PostgresResilienceTests(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json, {"ok": False, "service": "fileora", "database": "unavailable"})
 
+    def test_homepage_renders_when_pool_exhausted(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        from fileora.db import connect_db
+
+        self.ensure_user()
+        started = time.monotonic()
+        with self.app.app_context():
+            held = [connect_db() for _ in range(self.app.config["DB_POOL_MAX"])]
+            try:
+                with ThreadPoolExecutor(max_workers=1) as executor:
+                    response = executor.submit(self.client.get, "/").result(timeout=20)
+            finally:
+                for conn in held:
+                    conn.close()
+        elapsed = time.monotonic() - started
+        self.assertEqual(response.status_code, 200, response.data[:300])
+        self.assertLess(elapsed, 6, "homepage must not wait indefinitely for the pool")
+        self.logout()
+
+    def test_connections_returned_after_success_and_failure(self):
+        self.ensure_user()
+        pool = self.app.extensions["db_pool"]
+        for _ in range(10):
+            self.assertEqual(self.client.get("/health").status_code, 200)
+        self.assertEqual(self.client.get("/api/jobs/missing-job").status_code, 404)
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            stats = pool.get_stats()
+            if stats["pool_available"] == stats["pool_size"]:
+                break
+            time.sleep(0.05)
+        stats = pool.get_stats()
+        self.assertEqual(stats["pool_available"], stats["pool_size"], stats)
+
+    def test_error_page_does_not_touch_database(self):
+        previous = self.app.config.get("PROPAGATE_EXCEPTIONS")
+        self.app.config["PROPAGATE_EXCEPTIONS"] = False
+        try:
+            with patch("fileora.security.current_user",
+                       side_effect=AssertionError("the error page must not call current_user")):
+                response = self.client.get("/boom-test")
+        finally:
+            self.app.config["PROPAGATE_EXCEPTIONS"] = previous
+        self.assertEqual(response.status_code, 500)
+        self.assertIn(b"Something went wrong", response.data)
+
+    def test_login_reports_service_unavailable(self):
+        fresh = self.app.test_client()
+        token = re.search(r'name="csrf-token" content="([^"]+)"', fresh.get("/login").text).group(1)
+        with patch("fileora.routes.get_db", side_effect=RuntimeError("database unavailable")):
+            response = fresh.post("/login", data={"csrf_token": token, "email": "user@example.test",
+                                                  "password": "whatever"})
+        self.assertEqual(response.status_code, 503)
+        self.assertIn(b"temporarily unavailable", response.data)
+
+    def test_concurrent_requests(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        def hit(_index):
+            return self.app.test_client().get("/health").status_code
+
+        with ThreadPoolExecutor(max_workers=6) as executor:
+            codes = list(executor.map(hit, range(12)))
+        self.assertEqual(set(codes), {200})
+
     def test_worker_survives_disconnect_and_processes_once(self):
+        self.logout()
         email = f"resilience-{uuid.uuid4().hex[:8]}@fileora.test"
         token = self.csrf("/register")
         response = self.client.post("/register", data={"csrf_token": token, "name": "Resilience User",

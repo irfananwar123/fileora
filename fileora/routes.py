@@ -67,8 +67,15 @@ def login():
     if request.method == "POST":
         email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
-        conn = get_db()
-        row = query_one(conn, "SELECT * FROM users WHERE LOWER(email)=LOWER(?)", (email,))
+        try:
+            conn = get_db()
+            row = query_one(conn, "SELECT * FROM users WHERE LOWER(email)=LOWER(?)", (email,))
+        except Exception:
+            current_app.logger.exception("Sign-in database lookup failed")
+            return render_template(
+                "login.html", error="Sign-in is temporarily unavailable. Please try again in a moment.",
+                next=request.args.get("next", ""),
+            ), 503
         valid = row is not None and check_password_hash(row["password_hash"], password)
         if valid and current_app.config["FILEORA_ENV"] in PRODUCTION_ENVIRONMENTS and is_legacy_demo_account(row):
             valid = False
@@ -100,18 +107,25 @@ def register():
         elif len(password) < 8:
             error = "Your password must be at least 8 characters."
         else:
-            conn = get_db()
-            if query_one(conn, "SELECT id FROM users WHERE LOWER(email)=LOWER(?)", (email,)):
-                error = "An account with that email already exists."
-            else:
-                user_id = new_id()
-                conn.execute(
-                    "INSERT INTO users (id,name,email,password_hash,role,plan,created_at,last_login_at) VALUES (?,?,?,?,?,?,?,?)",
-                    (user_id, name, email, generate_password_hash(password), "user", "Free", utcnow(), utcnow()),
-                )
-                log_event(conn, "registered", "New account created", user_id, request.remote_addr)
-                login_user(user_id, "user")
-                return redirect(url_for("routes.dashboard"))
+            try:
+                conn = get_db()
+                if query_one(conn, "SELECT id FROM users WHERE LOWER(email)=LOWER(?)", (email,)):
+                    error = "An account with that email already exists."
+                else:
+                    user_id = new_id()
+                    conn.execute(
+                        "INSERT INTO users (id,name,email,password_hash,role,plan,created_at,last_login_at) VALUES (?,?,?,?,?,?,?,?)",
+                        (user_id, name, email, generate_password_hash(password), "user", "Free", utcnow(), utcnow()),
+                    )
+                    log_event(conn, "registered", "New account created", user_id, request.remote_addr)
+                    login_user(user_id, "user")
+                    return redirect(url_for("routes.dashboard"))
+            except Exception:
+                current_app.logger.exception("Registration database operation failed")
+                return render_template(
+                    "register.html",
+                    error="Registration is temporarily unavailable. Please try again in a moment.",
+                ), 503
     return render_template("register.html", error=error)
 
 
@@ -137,21 +151,24 @@ def admin():
 
 @routes_bp.get("/health")
 def health():
-    conn = None
-    try:
-        conn = get_db()
-        if is_postgres():
-            conn.execute("SET LOCAL statement_timeout = 5000")
-        query_one(conn, "SELECT 1 AS ok")
-    except Exception:
-        current_app.logger.exception("Health check database query failed")
-        if conn is not None:
-            try:
-                conn.rollback()
-            except Exception:
-                pass
-        return jsonify({"ok": False, "service": "fileora", "database": "unavailable"}), 503
-    return jsonify({"ok": True, "service": "fileora", "database": "ok"})
+    for attempt in (1, 2):
+        conn = None
+        try:
+            conn = get_db()
+            if is_postgres():
+                conn.execute("SET LOCAL statement_timeout = 5000")
+            query_one(conn, "SELECT 1 AS ok")
+            return jsonify({"ok": True, "service": "fileora", "database": "ok"})
+        except Exception:
+            if conn is not None:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+            if attempt == 2:
+                current_app.logger.exception("Health check database query failed")
+                return jsonify({"ok": False, "service": "fileora", "database": "unavailable"}), 503
+    return jsonify({"ok": False, "service": "fileora", "database": "unavailable"}), 503
 
 
 @routes_bp.app_errorhandler(404)
@@ -161,4 +178,7 @@ def not_found(_error):
 
 @routes_bp.app_errorhandler(500)
 def server_error(_error):
-    return render_template("errors.html", code=500, message="Something went wrong. Please try again."), 500
+    # Bypass Flask context processors: error rendering must never touch the database.
+    template = current_app.jinja_env.get_template("errors_min.html")
+    body = template.render(code=500, message="Something went wrong. Please try again.")
+    return current_app.response_class(body, status=500, mimetype="text/html")
