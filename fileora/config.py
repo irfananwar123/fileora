@@ -24,7 +24,7 @@ class Config:
     DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
     DB_POOL_MIN = max(1, int(os.environ.get("FILEORA_DB_POOL_MIN", "1")))
     DB_POOL_MAX = max(1, int(os.environ.get("FILEORA_DB_POOL_MAX", "5")))
-    DB_POOL_TIMEOUT = max(1, int(os.environ.get("FILEORA_DB_POOL_TIMEOUT", "10")))
+    DB_POOL_TIMEOUT = max(1, int(os.environ.get("FILEORA_DB_POOL_TIMEOUT", "3")))
     DB_MAX_IDLE = max(0, int(os.environ.get("FILEORA_DB_MAX_IDLE", "300")))
     DB_MAX_LIFETIME = max(0, int(os.environ.get("FILEORA_DB_MAX_LIFETIME", "1800")))
     DB_RECONNECT_TIMEOUT = max(1, int(os.environ.get("FILEORA_DB_RECONNECT_TIMEOUT", "30")))
