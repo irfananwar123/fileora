@@ -1,39 +1,52 @@
 # Fileora Tool Registry
 
 Source of truth: `fileora/tools.py` (`TOOLS`), verified against the running API.
-Status is only assigned from real input/output tests.
+Status is only assigned from real input/output work.
 
-## Registered and verified tools (21)
+## Registered tools (28)
 
-Verified with real files through the Flask API on **SQLite** and **PostgreSQL 18.6**.
-PDF/image/Office tools 1–19 were verified over HTTP (`/api/jobs` → poll → download);
-PPTX tools 20–21 are covered by `tests/test_regressions.py` on both engines.
+Every tool below has a matching converter branch and a card in the categorized catalogue.
+Tools 1–19 were verified over HTTP (`/api/jobs` → poll → download) on SQLite and
+PostgreSQL 18.6. The added/expanded tools (Extract PDF Pages, Add Page Numbers,
+Summarize PDF, PDF to JPG, PDF to DOCX, Protect PDF, Unlock PDF) are covered by
+`tests/test_regressions.py`; the browser Live Processor flow was also exercised
+against a real local instance for Compress PDF.
 
-| # | Tool ID | Name | Input → Output | Status |
-|---|---|---|---|---|
-| 1 | `pdf-to-png` | PDF to PNG | PDF → ZIP of PNG pages | WORKING |
-| 2 | `pdf-to-text` | PDF to Text | PDF → TXT | WORKING |
-| 3 | `merge-pdf` | Merge PDF | 2+ PDF → PDF | WORKING |
-| 4 | `split-pdf` | Split PDF | PDF → ZIP of single-page PDFs | WORKING |
-| 5 | `rotate-pdf` | Rotate PDF | PDF → PDF | WORKING |
-| 6 | `compress-pdf` | Compress PDF | PDF → PDF | WORKING |
-| 7 | `inspect-pdf` | Inspect PDF | PDF → TXT report | WORKING |
-| 8 | `jpg-to-png` | JPG to PNG | JPG/JPEG → PNG | WORKING |
-| 9 | `png-to-jpg` | PNG to JPG | PNG → JPG | WORKING |
-| 10 | `webp-to-png` | WEBP to PNG | WEBP → PNG | WORKING |
-| 11 | `image-to-webp` | Image to WEBP | JPG/PNG/WEBP/BMP → WEBP | WORKING |
-| 12 | `image-to-pdf` | Image to PDF | 1–10 images → PDF | WORKING |
-| 13 | `resize-image` | Resize Image | image → PNG | WORKING |
-| 14 | `docx-to-text` | DOCX to Text | DOCX → TXT | WORKING |
-| 15 | `docx-to-pdf` | DOCX to PDF | DOCX → PDF (text/tables) | PARTIALLY WORKING — layout is not preserved |
-| 16 | `pptx-to-text` | PPTX to Text | PPTX → TXT | WORKING |
-| 17 | `pptx-to-pdf` | PPTX to PDF | PPTX → PDF (slide text) | PARTIALLY WORKING — layout, images and animations are not preserved |
-| 18 | `txt-to-docx` | Text to DOCX | TXT/MD → DOCX | WORKING |
-| 19 | `txt-to-pdf` | Text to PDF | TXT/MD → PDF | WORKING |
-| 20 | `csv-to-xlsx` | CSV to XLSX | CSV → XLSX | WORKING |
-| 21 | `xlsx-to-csv` | XLSX to CSV | XLSX → CSV | WORKING |
+| # | Tool ID | Category | Name | Input → Output | Status |
+|---|---|---|---|---|---|
+| 1 | `merge-pdf` | Organize PDF | Merge PDF | 2+ PDF → PDF | WORKING |
+| 2 | `split-pdf` | Organize PDF | Split PDF | PDF → ZIP of single-page PDFs | WORKING |
+| 3 | `extract-pdf-pages` | Organize PDF | Extract PDF Pages | PDF → PDF (selected pages) | WORKING |
+| 4 | `rotate-pdf` | Organize PDF | Rotate PDF | PDF → PDF | WORKING |
+| 5 | `add-page-numbers` | Organize PDF | Add Page Numbers | PDF → PDF | WORKING |
+| 6 | `compress-pdf` | Optimize PDF | Compress PDF | PDF → PDF | WORKING |
+| 7 | `summarize-pdf` | Optimize PDF | Summarize PDF | PDF → TXT (local extractive summary) | WORKING |
+| 8 | `inspect-pdf` | Optimize PDF | Inspect PDF | PDF → TXT report | WORKING |
+| 9 | `pdf-to-png` | Convert from PDF | PDF to PNG | PDF → ZIP of PNG pages | WORKING |
+| 10 | `pdf-to-jpg` | Convert from PDF | PDF to JPG | PDF → ZIP of JPG pages | WORKING |
+| 11 | `pdf-to-text` | Convert from PDF | PDF to Text | PDF → TXT | WORKING |
+| 12 | `pdf-to-docx` | Convert from PDF | PDF to DOCX | PDF → DOCX (text only) | WORKING |
+| 13 | `image-to-pdf` | Convert to PDF | Image to PDF | 1–10 images → PDF | WORKING |
+| 14 | `docx-to-pdf` | Convert to PDF | DOCX to PDF | DOCX → PDF (text/tables) | PARTIALLY WORKING — layout is not preserved |
+| 15 | `pptx-to-pdf` | Convert to PDF | PPTX to PDF | PPTX → PDF (slide text) | PARTIALLY WORKING — layout, images and animations are not preserved |
+| 16 | `txt-to-pdf` | Convert to PDF | Text to PDF | TXT/MD → PDF | WORKING |
+| 17 | `protect-pdf` | Security & Sign | Protect PDF | PDF → PDF (AES-256 encrypted) | WORKING |
+| 18 | `unlock-pdf` | Security & Sign | Unlock PDF | PDF → PDF (password removed) | WORKING |
+| 19 | `jpg-to-png` | Image tools | JPG to PNG | JPG/JPEG → PNG | WORKING |
+| 20 | `png-to-jpg` | Image tools | PNG to JPG | PNG → JPG | WORKING |
+| 21 | `webp-to-png` | Image tools | WEBP to PNG | WEBP → PNG | WORKING |
+| 22 | `image-to-webp` | Image tools | Image to WEBP | JPG/PNG/WEBP/BMP → WEBP | WORKING |
+| 23 | `resize-image` | Image tools | Resize Image | image → PNG | WORKING |
+| 24 | `docx-to-text` | Office tools | DOCX to Text | DOCX → TXT | WORKING |
+| 25 | `pptx-to-text` | Office tools | PPTX to Text | PPTX → TXT | WORKING |
+| 26 | `txt-to-docx` | Office tools | Text to DOCX | TXT/MD → DOCX | WORKING |
+| 27 | `csv-to-xlsx` | Office tools | CSV to XLSX | CSV → XLSX | WORKING |
+| 28 | `xlsx-to-csv` | Office tools | XLSX to CSV | XLSX → CSV | WORKING |
 
 Notes:
+- `summarize-pdf` is an offline extractive summarizer (sentence scoring); it does not
+  call any external AI service. Scanned PDFs without selectable text need OCR first.
+- `protect-pdf` requires a password of at least 4 characters and uses AES-256.
 - `resize-image` preserves aspect ratio by default (`keep_aspect=1`), supports exact
   `width × height` (`keep_aspect=0`), applies EXIF orientation, preserves alpha for
   PNG, flattens CMYK/palette images safely, and enforces a 40 MP limit.
@@ -46,9 +59,8 @@ Notes:
 No button or route exists for these; they are not advertised as working.
 
 ### PDF
-Extract pages, delete pages, reorder pages, protect PDF, unlock PDF, add watermark,
-add page numbers, sign PDF, PDF to Word, PDF to Excel, PDF to PowerPoint,
-PDF to JPG (PNG pages are available via `pdf-to-png`), PDF to CSV, PDF to HTML.
+Delete pages, reorder pages, add watermark, sign PDF, PDF to Excel, PDF to PowerPoint,
+PDF to CSV, PDF to HTML.
 
 ### Image
 Separate JPG-to-PDF and PNG-to-PDF tools (covered by multi-file `image-to-pdf`),
@@ -106,7 +118,7 @@ engine migration that must be fully re-tested.
 - All conversion runs locally in the Flask process; no per-conversion paid API.
 - No Redis, paid queue or external conversion service. The job queue is in-process
   with two worker threads per Gunicorn worker.
-- Supabase PostgreSQL stores users, jobs, events and settings; files stay on the
+- PostgreSQL (Neon) stores users, jobs, events and settings; files stay on the
   Render local disk under `FILEORA_UPLOAD_ROOT` and expire on the retention schedule.
 - Free-tier safeguards: 50 MB per file, 40 MP per image, 80 MP per image-PDF batch,
   validated content, bounded PostgreSQL pool, background conversion threads and
