@@ -1,0 +1,14 @@
+# Optional heavy engines for the full Docker worker image.
+# Install only what the deployment needs; every handler degrades gracefully
+# when its engine is missing.
+pdfplumber
+pandas
+opencv-python-headless
+pyhanko[image-support,opentype,qr]
+ocrmypdf
+docling
+weasyprint
+python-docx
+python-pptx
+jinja2
+argostranslate

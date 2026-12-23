@@ -154,6 +154,7 @@ const MASCOT_BY_ID: Record<string, MascotName> = {
   "bates-number": "snip",
   "crop-repair": "morph",
   "form-filler": "stitch",
+  "print-studio": "squish",
 };
 
 const SPECIAL_BY_ID: Record<string, WorkspaceSpecial> = {
@@ -767,6 +768,54 @@ export const STUDIO_EXTRAS: Tool[] = [
       },
     ],
   }),
+  makeTool({
+    id: "print-studio",
+    name: "Print Studio",
+    category: "optimize",
+    description: "Make booklets, 2/4/6-up study sheets, poster tiles or ink-saving inverted pages.",
+    accept: [".pdf"],
+    multiple: false,
+    output: ".pdf",
+    popular: true,
+    extra: true,
+    options: [
+      {
+        key: "mode",
+        label: "Layout",
+        type: "select",
+        default: "2-up",
+        choices: [
+          ["2-up", "2-up · side by side"],
+          ["4-up", "4-up · study sheet"],
+          ["6-up", "6-up · handout"],
+          ["booklet", "Booklet · saddle stitch"],
+          ["poster", "Poster · tiled"],
+          ["invert", "Invert · ink saver"],
+        ],
+      },
+      {
+        key: "page_size",
+        label: "Paper",
+        type: "select",
+        default: "a4",
+        choices: [
+          ["a4", "A4"],
+          ["letter", "US Letter"],
+        ],
+      },
+      {
+        key: "poster_grid",
+        label: "Poster grid",
+        type: "select",
+        default: "2x2",
+        choices: [
+          ["2x2", "2 × 2"],
+          ["3x3", "3 × 3"],
+          ["2x3", "2 × 3"],
+        ],
+      },
+    ],
+  }),
 ];
 
 export const ALL_TOOLS = [...TOOLS, ...STUDIO_EXTRAS];
@@ -793,6 +842,7 @@ export function coverSrc(id: string): string {
 export function samplePath(tool: Tool): string {
   if (tool.id === "ocr-pdf") return "/static/samples/sample-scanned.pdf";
   if (tool.id === "split-pdf" || tool.id === "extract-pdf-pages") return "/static/samples/sample-multipage.pdf";
+  if (tool.id === "print-studio") return "/static/samples/sample-multipage.pdf";
   if (tool.id === "form-filler") return "/static/samples/sample-form.pdf";
   const accept = tool.accept;
   const normalized = tool.id === "image-to-pdf" || tool.accept.some((ext) => [".jpg", ".jpeg", ".png", ".webp", ".bmp"].includes(ext))

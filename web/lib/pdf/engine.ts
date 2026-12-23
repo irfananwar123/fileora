@@ -1446,6 +1446,146 @@ export async function fillPdfForm(
   };
 }
 
+const PRINT_PAPER: Record<string, [number, number]> = { a4: [595.28, 841.89], letter: [612, 792] };
+
+export async function printStudioPdf(file: File, options: Record<string, string>, report?: ProgressFn): Promise<ResultFile> {
+  const { PDFDocument } = await getPdfLib();
+  const source = await PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true });
+  const total = source.getPageCount();
+  if (!total) throw new Error("This PDF has no pages.");
+  const mode = options.mode ?? "2-up";
+  const [paperW, paperH] = PRINT_PAPER[options.page_size ?? "a4"] ?? PRINT_PAPER.a4;
+  report?.(8, "Reading document", `${total} pages`);
+
+  if (mode === "invert") {
+    const pdf = await loadPdfDocument(await file.arrayBuffer());
+    try {
+      const output = await PDFDocument.create();
+      for (let pageNumber = 1; pageNumber <= total; pageNumber += 1) {
+        report?.(10 + Math.round((pageNumber / total) * 72), "Inverting page", `Page ${pageNumber} of ${total}`);
+        const { canvas } = await renderPageToCanvas(pdf, pageNumber, { maxWidth: 1500, maxPixels: 3_500_000 });
+        const pdfPage = await pdf.getPage(pageNumber);
+        const viewport = pdfPage.getViewport({ scale: 1 });
+        const inverted = document.createElement("canvas");
+        inverted.width = canvas.width;
+        inverted.height = canvas.height;
+        const context = inverted.getContext("2d");
+        if (!context) throw new Error("Canvas is unavailable in this browser.");
+        context.filter = "invert(1)";
+        context.drawImage(canvas, 0, 0);
+        context.filter = "none";
+        const blob = await canvasToBlob(inverted, "image/jpeg", 0.9);
+        const image = await output.embedJpg(new Uint8Array(await blob.arrayBuffer()));
+        const page = output.addPage([viewport.width, viewport.height]);
+        page.drawImage(image, { x: 0, y: 0, width: viewport.width, height: viewport.height });
+        canvas.width = 0;
+        canvas.height = 0;
+        inverted.width = 0;
+        inverted.height = 0;
+      }
+      const bytes = await output.save({ useObjectStreams: true });
+      return {
+        name: `${baseName(file.name)}-ink-saver.pdf`,
+        blob: bytesToBlob(bytes, "application/pdf"),
+        size: bytes.byteLength,
+        mime: "application/pdf",
+        meta: { mode, pages: total },
+      };
+    } finally {
+      await destroyPdfDocument(pdf);
+    }
+  }
+
+  const output = await PDFDocument.create();
+  const embedded = await output.embedPages(source.getPages());
+  const sizes = source.getPages().map((page) => page.getSize());
+  const fit = (cell: { x: number; y: number; w: number; h: number }, index: number) => {
+    const { width, height } = sizes[index];
+    const scale = Math.min(cell.w / width, cell.h / height);
+    const drawW = width * scale;
+    const drawH = height * scale;
+    return { x: cell.x + (cell.w - drawW) / 2, y: cell.y + (cell.h - drawH) / 2, width: drawW, height: drawH };
+  };
+
+  if (mode === "poster") {
+    const [cols, rows] = (options.poster_grid ?? "2x2")
+      .split("x")
+      .map((value) => Math.max(1, Math.min(4, Number(value) || 2)));
+    report?.(12, "Tiling poster", `${cols} × ${rows} per page`);
+    for (let index = 0; index < total; index += 1) {
+      for (let row = 0; row < rows; row += 1) {
+        for (let col = 0; col < cols; col += 1) {
+          const sheet = output.addPage([paperW, paperH]);
+          sheet.drawPage(embedded[index], {
+            x: -col * paperW,
+            y: -(rows - 1 - row) * paperH,
+            width: cols * paperW,
+            height: rows * paperH,
+          });
+        }
+      }
+      report?.(12 + Math.round(((index + 1) / total) * 80), "Tiling poster", `Page ${index + 1} of ${total}`);
+    }
+  } else {
+    let sequence: number[] = Array.from({ length: total }, (_, index) => index);
+    let perSheet = 2;
+    let cols = 2;
+    let rows = 1;
+    let landscape = true;
+    if (mode === "booklet") {
+      sequence = [];
+      for (let index = 0; index < Math.ceil(total / 4); index += 1) {
+        sequence.push(total - 1 - 2 * index, 2 * index, 2 * index + 1, total - 2 - 2 * index);
+      }
+    } else if (mode === "4-up") {
+      perSheet = 4;
+      cols = 2;
+      rows = 2;
+      landscape = false;
+    } else if (mode === "6-up") {
+      perSheet = 6;
+      cols = 2;
+      rows = 3;
+      landscape = false;
+    }
+    const sheetW = landscape ? paperH : paperW;
+    const sheetH = landscape ? paperW : paperH;
+    const pad = 14;
+    const cellW = (sheetW - pad * (cols + 1)) / cols;
+    const cellH = (sheetH - pad * (rows + 1)) / rows;
+    for (let position = 0; position < sequence.length; position += perSheet) {
+      const sheet = output.addPage([sheetW, sheetH]);
+      for (let slot = 0; slot < perSheet; slot += 1) {
+        const pageIndex = sequence[position + slot];
+        if (pageIndex === undefined || pageIndex < 0 || pageIndex >= total) continue;
+        const row = Math.floor(slot / cols);
+        const col = slot % cols;
+        const cell = {
+          x: pad + col * (cellW + pad),
+          y: pad + (rows - 1 - row) * (cellH + pad),
+          w: cellW,
+          h: cellH,
+        };
+        sheet.drawPage(embedded[pageIndex], fit(cell, pageIndex));
+      }
+      report?.(
+        12 + Math.round((Math.min(sequence.length, position + perSheet) / sequence.length) * 82),
+        "Imposing pages",
+        `${Math.min(sequence.length, position + perSheet)} of ${sequence.length}`,
+      );
+    }
+  }
+
+  const bytes = await output.save({ useObjectStreams: true });
+  return {
+    name: `${baseName(file.name)}-print.pdf`,
+    blob: bytesToBlob(bytes, "application/pdf"),
+    size: bytes.byteLength,
+    mime: "application/pdf",
+    meta: { mode, pages: total, sheets: output.getPageCount() },
+  };
+}
+
 export async function runGenericTool(toolId: string, files: File[], options: Record<string, string>, report?: ProgressFn): Promise<ResultFile> {
   const file = files[0];
   const option = (key: string, fallback = "") => options[key] ?? fallback;
@@ -1504,6 +1644,8 @@ export async function runGenericTool(toolId: string, files: File[], options: Rec
       return batesNumberPdf(file, options);
     case "crop-repair":
       return cropRepairPdf(file, options, report);
+    case "print-studio":
+      return printStudioPdf(file, options, report);
     default:
       throw new Error(`The ${toolId} converter is not wired for local processing.`);
   }

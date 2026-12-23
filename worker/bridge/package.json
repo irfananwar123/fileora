@@ -1,0 +1,12 @@
+{
+  "name": "fileora-pdf-bridge",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node bullmq-bridge.mjs"
+  },
+  "dependencies": {
+    "bullmq": "^5.34.0",
+    "ioredis": "^5.4.1"
+  }
+}
