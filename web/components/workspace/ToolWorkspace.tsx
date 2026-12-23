@@ -107,9 +107,12 @@ function runLabel(tool: Tool): string {
     case "compress-pdf": return "Compress PDF";
     case "split-pdf": return "Split PDF";
     case "convert-pdf": return "Convert files";
+    case "office-convert": return "Convert files";
     case "ai-pdf": return "Save summary";
+    case "study-ai": return "Save summary";
     case "ocr-pdf": return "Run OCR";
     case "protect-sign": return "Sign & protect";
+    case "esign-studio": return "Sign & protect";
     case "form-filler": return "Fill & flatten";
     case "protect-pdf": return "Encrypt PDF";
     case "unlock-pdf": return "Unlock PDF";
@@ -249,7 +252,14 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
       return;
     }
     const rawFiles = files.map((item) => item.file);
-    const needsServer = tool.serverOnly || (tool.id === "protect-sign" && Boolean(runConfig.protect?.password));
+    if (tool.pro && studio.plan.enforced && studio.plan.effective !== "PRO") {
+      const message = `${tool.name} is a Pro tool. Upgrade to Pro to unlock it.`;
+      setError(message);
+      setUpgradeReason(message);
+      setUpgradeOpen(true);
+      return;
+    }
+    const needsServer = tool.serverOnly || ((tool.id === "protect-sign" || tool.id === "esign-studio") && Boolean(runConfig.protect?.password));
     if (needsServer && studio.plan.enforced) {
       const maxBytes = studio.plan.maxFileMb * 1024 * 1024;
       const oversized = rawFiles.find((file) => file.size > maxBytes);
@@ -332,7 +342,8 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
           }
           break;
         }
-        case "convert-pdf": {
+        case "convert-pdf":
+        case "office-convert": {
           const available = targetsForFile(rawFiles[0]).map((target) => target.id);
           const target =
             runConfig.convertTarget && available.includes(runConfig.convertTarget)
@@ -342,7 +353,8 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
           break;
         }
         case "ai-pdf":
-        case "summarize-pdf": {
+        case "summarize-pdf":
+        case "study-ai": {
           const sentences = Number(runConfig.aiSentences ?? options.sentences ?? 5) || 5;
           output = await buildSummaryResult(rawFiles[0], sentences, report);
           break;
@@ -354,7 +366,8 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
           extraDetail.ocrConfidence = ocr.confidence;
           break;
         }
-        case "protect-sign": {
+        case "protect-sign":
+        case "esign-studio": {
           const protect = runConfig.protect ?? {};
           output = await protectSignPdf(rawFiles[0], protect, report);
           if (protect.password) {
@@ -481,6 +494,7 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
                 <span className="badge">{tool.accept.join(" · ")}</span>
                 <span className="badge">→ {tool.output.replace(".", "").toUpperCase()}</span>
                 {tool.multiple ? <span className="badge">Multi-file</span> : null}
+                {tool.pro ? <span className="badge badge--accent">PRO</span> : null}
               </div>
             </div>
             <div className="tool-hero__art" aria-hidden="true">

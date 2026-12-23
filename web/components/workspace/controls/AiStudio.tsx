@@ -9,6 +9,7 @@ import {
   MessageSquare,
   Sparkles,
   Table,
+  Volume2,
 } from "lucide-react";
 import type { ControlProps } from "../types";
 import { extractDocumentPages } from "@/lib/pdf/ai";
@@ -115,6 +116,14 @@ export default function AiStudio({ tool, files, options, runConfig, setRunConfig
     }
   };
 
+  const listen = () => {
+    if (!summary || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(summary.text);
+    utterance.rate = 1.02;
+    window.speechSynthesis.speak(utterance);
+  };
+
   const tabs: { id: Tab; label: string; icon: typeof Sparkles }[] = [
     { id: "summary", label: "Summary", icon: Sparkles },
     { id: "chat", label: "Chat", icon: MessageSquare },
@@ -215,6 +224,9 @@ export default function AiStudio({ tool, files, options, runConfig, setRunConfig
                 )}
                 <button type="button" className="btn btn--small" onClick={() => void copySummary()} disabled={!summary}>
                   <Copy size={13} aria-hidden="true" /> Copy
+                </button>
+                <button type="button" className="btn btn--small" onClick={listen} disabled={!summary}>
+                  <Volume2 size={13} aria-hidden="true" /> Listen
                 </button>
               </div>
               {summary ? (

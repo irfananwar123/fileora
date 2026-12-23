@@ -42,6 +42,7 @@ export type Tool = {
   special: WorkspaceSpecial;
   serverOnly?: boolean;
   extra?: boolean;
+  pro?: boolean;
 };
 
 export type MascotMeta = {
@@ -155,6 +156,15 @@ const MASCOT_BY_ID: Record<string, MascotName> = {
   "crop-repair": "morph",
   "form-filler": "stitch",
   "print-studio": "squish",
+  "edit-pdf": "stitch",
+  "bank-to-excel": "spark",
+  "office-convert": "morph",
+  "scan-enhance": "morph",
+  "esign-studio": "vault",
+  "mail-merge": "spark",
+  "study-ai": "spark",
+  "translate-pdf": "morph",
+  "redact-audit": "vault",
 };
 
 const SPECIAL_BY_ID: Record<string, WorkspaceSpecial> = {
@@ -167,6 +177,9 @@ const SPECIAL_BY_ID: Record<string, WorkspaceSpecial> = {
   "convert-pdf": "convert",
   "protect-sign": "protect",
   "form-filler": "form",
+  "office-convert": "convert",
+  "esign-studio": "protect",
+  "study-ai": "ai",
 };
 
 function makeTool(
@@ -816,6 +829,174 @@ export const STUDIO_EXTRAS: Tool[] = [
       },
     ],
   }),
+  makeTool({
+    id: "edit-pdf",
+    name: "Edit PDF",
+    category: "organize",
+    description: "Find text and replace it in place, page by page.",
+    accept: [".pdf"],
+    multiple: false,
+    output: ".pdf",
+    popular: true,
+    extra: true,
+    options: [
+      { key: "find", label: "Text to find", type: "text", default: "", placeholder: "e.g. Draft" },
+      { key: "replace", label: "Replace with", type: "text", default: "", placeholder: "Leave empty to remove" },
+    ],
+  }),
+  makeTool({
+    id: "bank-to-excel",
+    name: "Bank to Excel",
+    category: "office",
+    description: "Pull bank statement and invoice tables into a clean spreadsheet.",
+    accept: [".pdf"],
+    multiple: false,
+    output: ".xlsx",
+    popular: true,
+    extra: true,
+    pro: true,
+    options: [
+      {
+        key: "format",
+        label: "Output",
+        type: "select",
+        default: "xlsx",
+        choices: [
+          ["xlsx", "Excel (.xlsx)"],
+          ["csv", "CSV"],
+        ],
+      },
+      { key: "sheet", label: "Sheet name", type: "text", default: "Extracted" },
+    ],
+  }),
+  makeTool({
+    id: "office-convert",
+    name: "Office Convert",
+    category: "convert-from-pdf",
+    description: "Convert between PDF and Word, PowerPoint, Excel, images and text in one workspace.",
+    accept: [".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".csv", ".png", ".jpg", ".jpeg", ".webp"],
+    multiple: true,
+    output: ".zip",
+    popular: true,
+    extra: true,
+    pro: true,
+  }),
+  makeTool({
+    id: "scan-enhance",
+    name: "Scan Enhance",
+    category: "image",
+    description: "Clean phone photos: remove shadows, boost contrast and build a printable PDF.",
+    accept: [".jpg", ".jpeg", ".png", ".webp", ".bmp", ".pdf"],
+    multiple: true,
+    output: ".pdf",
+    popular: false,
+    extra: true,
+    options: [
+      { key: "threshold", label: "Ink threshold", type: "range", default: "170", min: 80, max: 230, step: 5 },
+      { key: "contrast", label: "Contrast boost", type: "range", default: "25", min: 0, max: 100, step: 5 },
+    ],
+  }),
+  makeTool({
+    id: "esign-studio",
+    name: "E-Sign Studio",
+    category: "security",
+    description: "Draw or type a signature, watermark, scrub metadata and lock the PDF.",
+    accept: [".pdf"],
+    multiple: false,
+    output: ".pdf",
+    popular: false,
+    extra: true,
+    pro: true,
+  }),
+  makeTool({
+    id: "mail-merge",
+    name: "Mail Merge",
+    category: "office",
+    description: "Turn one template PDF + a spreadsheet into hundreds of personalized PDFs.",
+    accept: [".pdf", ".csv", ".xlsx"],
+    multiple: true,
+    output: ".zip",
+    popular: true,
+    extra: true,
+    pro: true,
+    options: [{ key: "limit", label: "Max documents", type: "number", default: "50" }],
+  }),
+  makeTool({
+    id: "study-ai",
+    name: "Study AI",
+    category: "optimize",
+    description: "Summarize a PDF, chat with it and pull out study notes with page citations.",
+    accept: [".pdf", ".txt", ".md"],
+    multiple: false,
+    output: ".txt",
+    popular: true,
+    extra: true,
+    pro: true,
+  }),
+  makeTool({
+    id: "translate-pdf",
+    name: "Translate PDF",
+    category: "convert-from-pdf",
+    description: "Translate a PDF's text and rebuild a clean PDF in the target language.",
+    accept: [".pdf"],
+    multiple: false,
+    output: ".pdf",
+    popular: false,
+    extra: true,
+    pro: true,
+    options: [
+      {
+        key: "language",
+        label: "Target language",
+        type: "select",
+        default: "es",
+        choices: [
+          ["es", "Spanish"],
+          ["fr", "French"],
+          ["de", "German"],
+          ["hi", "Hindi"],
+          ["ar", "Arabic"],
+          ["en", "English"],
+        ],
+      },
+    ],
+  }),
+  makeTool({
+    id: "redact-audit",
+    name: "Redact Audit",
+    category: "security",
+    description: "Find emails, phones, IDs and card numbers, then permanently destroy them.",
+    accept: [".pdf"],
+    multiple: false,
+    output: ".pdf",
+    popular: true,
+    extra: true,
+    pro: true,
+    options: [
+      {
+        key: "scan",
+        label: "What to scan",
+        type: "select",
+        default: "all",
+        choices: [
+          ["all", "All PII patterns"],
+          ["contact", "Emails & phone numbers"],
+          ["financial", "Cards, IFSC & PAN"],
+          ["identity", "Aadhaar, PAN & SSN"],
+        ],
+      },
+      {
+        key: "mode",
+        label: "Mode",
+        type: "select",
+        default: "redact",
+        choices: [
+          ["redact", "Redact & rebuild"],
+          ["audit", "Audit only (report)"],
+        ],
+      },
+    ],
+  }),
 ];
 
 export const ALL_TOOLS = [...TOOLS, ...STUDIO_EXTRAS];
@@ -843,6 +1024,7 @@ export function samplePath(tool: Tool): string {
   if (tool.id === "ocr-pdf") return "/static/samples/sample-scanned.pdf";
   if (tool.id === "split-pdf" || tool.id === "extract-pdf-pages") return "/static/samples/sample-multipage.pdf";
   if (tool.id === "print-studio") return "/static/samples/sample-multipage.pdf";
+  if (tool.id === "scan-enhance") return "/static/samples/sample.jpg";
   if (tool.id === "form-filler") return "/static/samples/sample-form.pdf";
   const accept = tool.accept;
   const normalized = tool.id === "image-to-pdf" || tool.accept.some((ext) => [".jpg", ".jpeg", ".png", ".webp", ".bmp"].includes(ext))

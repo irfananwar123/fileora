@@ -9,6 +9,8 @@ import {
 } from "@/lib/pdf/pdfjs";
 import type { FilePreview, PageText, ResultFile } from "@/lib/types";
 import { mimeForExtension, withExtension } from "@/lib/client/fileStore";
+import { extractTableRows, rowsToCsv } from "@/lib/pdf/summary";
+import { extensionOf } from "@/lib/tools";
 
 /* ------------------------------- primitives ------------------------------- */
 
@@ -1586,6 +1588,458 @@ export async function printStudioPdf(file: File, options: Record<string, string>
   };
 }
 
+/* ------------------------- extended studio engines ------------------------- */
+
+const PII_PATTERNS: Record<string, RegExp> = {
+  email: /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g,
+  phone: /(?<!\d)(?:\+?\d[\d\s().-]{8,}\d)(?!\d)/g,
+  ssn: /\b\d{3}-\d{2}-\d{4}\b/g,
+  pan: /\b[A-Z]{5}\d{4}[A-Z]\b/g,
+  aadhaar: /\b\d{4}\s?\d{4}\s?\d{4}\b/g,
+  card: /\b(?:\d[ -]*?){13,16}\b/g,
+  ifsc: /\b[A-Z]{4}0[A-Z0-9]{6}\b/g,
+};
+
+function dataUrlToBytes(dataUrl: string): Uint8Array {
+  const base64 = dataUrl.split(",")[1] ?? "";
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
+type PositionedText = {
+  str?: string;
+  transform?: number[];
+  width?: number;
+  height?: number;
+};
+
+export async function redactAuditPdf(
+  file: File,
+  options: Record<string, string>,
+  report?: ProgressFn,
+): Promise<ResultFile> {
+  const scope = options.scan ?? "all";
+  const kinds =
+    scope === "contact"
+      ? ["email", "phone"]
+      : scope === "financial"
+        ? ["card", "ifsc", "pan"]
+        : scope === "identity"
+          ? ["aadhaar", "pan", "ssn"]
+          : Object.keys(PII_PATTERNS);
+  const mode = options.mode ?? "redact";
+  const pdf = await loadPdfDocument(await file.arrayBuffer());
+  const findings: { page: number; kind: string; value: string }[] = [];
+  const pageImages: string[] = [];
+  const pageSizes: [number, number][] = [];
+  try {
+    const total = pdf.numPages as number;
+    for (let pageNumber = 1; pageNumber <= total; pageNumber += 1) {
+      report?.(6 + Math.round(((pageNumber - 1) / total) * 60), "Scanning page", `Page ${pageNumber} of ${total}`);
+      const page = await pdf.getPage(pageNumber);
+      const base = page.getViewport({ scale: 1 });
+      pageSizes.push([base.width, base.height]);
+      const viewport = page.getViewport({ scale: 2 });
+      const content = await page.getTextContent();
+      const boxes: { x: number; y: number; w: number; h: number }[] = [];
+      for (const item of content.items as PositionedText[]) {
+        const value = item.str ?? "";
+        if (!value.trim() || !item.transform) continue;
+        for (const kind of kinds) {
+          const pattern = PII_PATTERNS[kind];
+          if (!pattern) continue;
+          pattern.lastIndex = 0;
+          let match: RegExpExecArray | null;
+          while ((match = pattern.exec(value)) !== null) {
+            const ratioStart = match.index / Math.max(1, value.length);
+            const ratioEnd = (match.index + match[0].length) / Math.max(1, value.length);
+            const itemWidth = item.width ?? 40;
+            const height = item.height ?? 10;
+            const startX = item.transform[4] + itemWidth * ratioStart;
+            const endX = item.transform[4] + itemWidth * ratioEnd;
+            const baselineY = item.transform[5];
+            const [x1, y1] = viewport.convertToViewportPoint(startX, baselineY);
+            const [x2, y2] = viewport.convertToViewportPoint(endX, baselineY + height);
+            boxes.push({ x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1) + 2, h: Math.abs(y2 - y1) + 2 });
+            findings.push({ page: pageNumber, kind, value: match[0] });
+          }
+        }
+      }
+      if (mode !== "audit") {
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(viewport.width);
+        canvas.height = Math.round(viewport.height);
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Canvas is unavailable in this browser.");
+        context.fillStyle = "#ffffff";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        const task = page.render({ canvas, viewport });
+        await task.promise;
+        context.fillStyle = "#000000";
+        boxes.forEach((box) => context.fillRect(box.x, box.y, box.w, box.h));
+        pageImages.push(canvas.toDataURL("image/jpeg", 0.9));
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    }
+  } finally {
+    await destroyPdfDocument(pdf);
+  }
+
+  if (mode === "audit") {
+    const text =
+      findings.map((finding) => `Page ${finding.page} · ${finding.kind} · ${finding.value}`).join("\n") ||
+      "No PII patterns found.";
+    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+    return {
+      name: `${baseName(file.name)}-redaction-audit.txt`,
+      blob,
+      size: blob.size,
+      mime: "text/plain",
+      textPreview: text.slice(0, 4000),
+      meta: { findings: findings.length, patterns: kinds.join(", ") },
+    };
+  }
+
+  report?.(72, "Rebuilding flattened PDF", `${findings.length} findings destroyed`);
+  const { PDFDocument } = await getPdfLib();
+  const output = await PDFDocument.create();
+  for (let index = 0; index < pageImages.length; index += 1) {
+    const image = await output.embedJpg(dataUrlToBytes(pageImages[index]));
+    const [width, height] = pageSizes[index] ?? [595.28, 841.89];
+    const page = output.addPage([width, height]);
+    page.drawImage(image, { x: 0, y: 0, width, height });
+  }
+  const bytes = await output.save({ useObjectStreams: true });
+  report?.(100, "Redaction complete", `${findings.length} findings removed`);
+  return {
+    name: `${baseName(file.name)}-redacted.pdf`,
+    blob: bytesToBlob(bytes, "application/pdf"),
+    size: bytes.byteLength,
+    mime: "application/pdf",
+    meta: { findings: findings.length, pages: pageImages.length, patterns: kinds.join(", ") },
+  };
+}
+
+export async function bankToExcel(file: File, options: Record<string, string>, report?: ProgressFn): Promise<ResultFile> {
+  report?.(8, "Reading document text");
+  const pages = await extractPdfPagesText(file, (page, total) => {
+    report?.(8 + Math.round((page / total) * 42), "Reading page", `${page} of ${total}`);
+  });
+  report?.(54, "Detecting table rows");
+  const rows = extractTableRows(pages);
+  if (!rows.length) throw new Error("No table-like rows were detected in this document.");
+  const csv = rowsToCsv(rows);
+  if ((options.format ?? "xlsx") === "csv") {
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    return {
+      name: `${baseName(file.name)}.csv`,
+      blob,
+      size: blob.size,
+      mime: "text/csv",
+      textPreview: csv.slice(0, 4000),
+      meta: { rows: rows.length, columns: rows[0]?.length ?? 0 },
+    };
+  }
+  report?.(80, "Building spreadsheet");
+  const result = await csvToXlsx(new File([csv], `${baseName(file.name)}.csv`, { type: "text/csv" }), options.sheet || "Extracted");
+  return { ...result, name: `${baseName(file.name)}.xlsx`, meta: { rows: rows.length, columns: rows[0]?.length ?? 0 } };
+}
+
+async function cleanScanCanvas(
+  draw: (context: CanvasRenderingContext2D, width: number, height: number) => void,
+  width: number,
+  height: number,
+  threshold: number,
+  contrast: number,
+): Promise<HTMLCanvasElement> {
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(width));
+  canvas.height = Math.max(1, Math.round(height));
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Canvas is unavailable in this browser.");
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  draw(context, canvas.width, canvas.height);
+  const image = context.getImageData(0, 0, canvas.width, canvas.height);
+  const data = image.data;
+  const factor = (259 * (contrast * 2.55 + 255)) / (255 * (259 - contrast * 2.55));
+  for (let index = 0; index < data.length; index += 4) {
+    let gray = 0.299 * data[index] + 0.587 * data[index + 1] + 0.114 * data[index + 2];
+    gray = factor * (gray - 128) + 128;
+    gray = gray > threshold ? 255 : Math.max(0, gray * 0.45);
+    data[index] = data[index + 1] = data[index + 2] = gray;
+    data[index + 3] = 255;
+  }
+  context.putImageData(image, 0, 0);
+  return canvas;
+}
+
+export async function scanEnhance(files: File[], options: Record<string, string>, report?: ProgressFn): Promise<ResultFile> {
+  const threshold = Math.max(80, Math.min(230, Number(options.threshold ?? "170") || 170));
+  const contrast = Math.max(0, Math.min(100, Number(options.contrast ?? "25") || 25));
+  const processed: File[] = [];
+  for (let index = 0; index < files.length; index += 1) {
+    const file = files[index];
+    if (extensionOf(file.name) === ".pdf") {
+      const pdf = await loadPdfDocument(await file.arrayBuffer());
+      try {
+        const total = pdf.numPages as number;
+        for (let pageNumber = 1; pageNumber <= total; pageNumber += 1) {
+          report?.(8 + Math.round(((index + pageNumber / total) / files.length) * 62), "Cleaning scan", `${file.name} · page ${pageNumber}`);
+          const { canvas } = await renderPageToCanvas(pdf, pageNumber, { maxWidth: 1600, maxPixels: 3_000_000 });
+          const draw = (context: CanvasRenderingContext2D, width: number, height: number) => context.drawImage(canvas, 0, 0, width, height);
+          const cleaned = await cleanScanCanvas(draw, canvas.width, canvas.height, threshold, contrast);
+          const blob = await canvasToBlob(cleaned, "image/jpeg", 0.9);
+          processed.push(new File([blob], `${baseName(file.name)}-p${pageNumber}.jpg`, { type: "image/jpeg" }));
+          canvas.width = 0;
+          canvas.height = 0;
+          cleaned.width = 0;
+          cleaned.height = 0;
+        }
+      } finally {
+        await destroyPdfDocument(pdf);
+      }
+    } else {
+      report?.(8 + Math.round((index / files.length) * 62), "Cleaning photo", file.name);
+      const source = await decodeImage(file);
+      try {
+        const cleaned = await cleanScanCanvas(source.draw, source.width, source.height, threshold, contrast);
+        const blob = await canvasToBlob(cleaned, "image/jpeg", 0.9);
+        processed.push(new File([blob], `${baseName(file.name)}-clean.jpg`, { type: "image/jpeg" }));
+        cleaned.width = 0;
+        cleaned.height = 0;
+      } finally {
+        source.release();
+      }
+    }
+  }
+  report?.(76, "Building printable PDF");
+  const result = await imageToPdf(processed, report);
+  return { ...result, name: `${baseName(files[0].name)}-enhanced.pdf` };
+}
+
+export async function editPdfText(file: File, options: Record<string, string>, report?: ProgressFn): Promise<ResultFile> {
+  const find = (options.find ?? "").trim();
+  const replace = options.replace ?? "";
+  if (!find) throw new Error("Enter the text you want to replace.");
+  const pdf = await loadPdfDocument(await file.arrayBuffer());
+  const matches: { page: number; x: number; y: number; width: number; height: number }[] = [];
+  try {
+    const total = pdf.numPages as number;
+    for (let pageNumber = 1; pageNumber <= total; pageNumber += 1) {
+      report?.(8 + Math.round((pageNumber / total) * 30), "Finding text", `Page ${pageNumber}`);
+      const page = await pdf.getPage(pageNumber);
+      const viewport = page.getViewport({ scale: 1 });
+      const content = await page.getTextContent();
+      for (const item of content.items as PositionedText[]) {
+        const value = item.str ?? "";
+        if (!item.transform || !value.toLowerCase().includes(find.toLowerCase())) continue;
+        const [x, baseline] = viewport.convertToViewportPoint(item.transform[4], item.transform[5]);
+        matches.push({ page: pageNumber, x, y: baseline, width: item.width ?? 40, height: (item.height ?? 10) * 1.2 });
+      }
+    }
+  } finally {
+    await destroyPdfDocument(pdf);
+  }
+  if (!matches.length) throw new Error(`“${find}” was not found in this PDF.`);
+  const { PDFDocument, StandardFonts, rgb } = await getPdfLib();
+  const doc = await PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true });
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const pages = doc.getPages();
+  report?.(45, "Applying replacements", `${matches.length} matches`);
+  for (const match of matches) {
+    const page = pages[match.page - 1];
+    const { height } = page.getSize();
+    const size = Math.max(5, Math.min(18, match.height * 0.62));
+    const width = Math.max(match.width, replace ? font.widthOfTextAtSize(replace, size) : 8);
+    page.drawRectangle({
+      x: match.x - 1,
+      y: height - match.y - match.height * 0.25,
+      width,
+      height: match.height * 0.95,
+      color: rgb(1, 1, 1),
+    });
+    page.drawText(replace, {
+      x: match.x,
+      y: height - match.y - match.height * 0.92,
+      size,
+      font,
+      color: rgb(0.05, 0.05, 0.05),
+    });
+  }
+  const bytes = await doc.save({ useObjectStreams: true });
+  report?.(100, "Edited PDF ready");
+  return {
+    name: `${baseName(file.name)}-edited.pdf`,
+    blob: bytesToBlob(bytes, "application/pdf"),
+    size: bytes.byteLength,
+    mime: "application/pdf",
+    meta: { replacements: matches.length, pages: pages.length },
+  };
+}
+
+async function datasetRows(dataset: File): Promise<Record<string, string>[]> {
+  const extension = extensionOf(dataset.name);
+  let grid: string[][] = [];
+  if (extension === ".csv") {
+    grid = parseCsv(await dataset.text());
+  } else if (extension === ".xlsx") {
+    const converted = await xlsxToCsv(dataset, 1);
+    const text = converted.textPreview ?? (await converted.blob.text());
+    grid = parseCsv(text);
+  } else {
+    throw new Error("Datasets must be CSV or XLSX.");
+  }
+  const headers = (grid[0] ?? []).map((header) => header.trim());
+  return grid
+    .slice(1)
+    .filter((row) => row.some((cell) => cell.trim()))
+    .map((row) => Object.fromEntries(headers.map((header, index) => [header, (row[index] ?? "").trim()])));
+}
+
+export async function mailMergePdf(files: File[], options: Record<string, string>, report?: ProgressFn): Promise<ResultFile> {
+  const template = files.find((file) => extensionOf(file.name) === ".pdf");
+  const dataset = files.find((file) => [".csv", ".xlsx"].includes(extensionOf(file.name)));
+  if (!template || !dataset) throw new Error("Add a template PDF and a CSV or XLSX dataset.");
+  const rows = await datasetRows(dataset);
+  if (!rows.length) throw new Error("The dataset has no rows.");
+  const limit = Math.max(1, Math.min(200, Number(options.limit ?? "50") || 50));
+  const chosen = rows.slice(0, limit);
+
+  const pdf = await loadPdfDocument(await template.arrayBuffer());
+  const placeholders: { field: string; page: number; x: number; y: number; width: number; height: number }[] = [];
+  try {
+    const total = pdf.numPages as number;
+    for (let pageNumber = 1; pageNumber <= total; pageNumber += 1) {
+      const page = await pdf.getPage(pageNumber);
+      const viewport = page.getViewport({ scale: 1 });
+      const content = await page.getTextContent();
+      for (const item of content.items as PositionedText[]) {
+        const value = item.str ?? "";
+        if (!item.transform) continue;
+        const match = /\{\{\s*([^}]+?)\s*\}\}/.exec(value);
+        if (!match) continue;
+        const [x, baseline] = viewport.convertToViewportPoint(item.transform[4], item.transform[5]);
+        placeholders.push({
+          field: match[1].trim(),
+          page: pageNumber,
+          x,
+          y: baseline,
+          width: item.width ?? 40,
+          height: (item.height ?? 10) * 1.2,
+        });
+      }
+    }
+  } finally {
+    await destroyPdfDocument(pdf);
+  }
+  if (!placeholders.length) throw new Error("No {{Field}} placeholders were found in the template PDF.");
+
+  const zip = new JSZip();
+  const { PDFDocument, StandardFonts, rgb } = await getPdfLib();
+  for (let index = 0; index < chosen.length; index += 1) {
+    report?.(8 + Math.round(((index + 1) / chosen.length) * 76), "Merging rows", `${index + 1} of ${chosen.length}`);
+    const doc = await PDFDocument.load(await template.arrayBuffer(), { ignoreEncryption: true });
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const pages = doc.getPages();
+    for (const placeholder of placeholders) {
+      const page = pages[placeholder.page - 1];
+      const { height } = page.getSize();
+      const value = String(chosen[index][placeholder.field] ?? "");
+      page.drawRectangle({
+        x: placeholder.x - 1,
+        y: height - placeholder.y - placeholder.height * 0.3,
+        width: Math.max(placeholder.width, 24),
+        height: placeholder.height,
+        color: rgb(1, 1, 1),
+      });
+      page.drawText(value.slice(0, 90), {
+        x: placeholder.x,
+        y: height - placeholder.y - placeholder.height * 0.9,
+        size: Math.max(6, Math.min(16, placeholder.height * 0.62)),
+        font,
+        color: rgb(0.05, 0.05, 0.05),
+      });
+    }
+    zip.file(`merged-${String(index + 1).padStart(3, "0")}.pdf`, await doc.save());
+  }
+  report?.(90, "Packing archive");
+  const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
+  return {
+    name: "mail-merge.zip",
+    blob,
+    size: blob.size,
+    mime: "application/zip",
+    meta: { documents: chosen.length, fields: placeholders.map((entry) => entry.field).join(", ") },
+  };
+}
+
+type TranslatorFactory = {
+  create: (options: { targetLanguage: string; sourceLanguage?: string }) => Promise<{ translate: (text: string) => Promise<string> }>;
+};
+
+function withTimeout<T>(promise: Promise<T>, milliseconds: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error(message)), milliseconds);
+    promise.then(
+      (value) => {
+        window.clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        window.clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
+export async function translatePdf(file: File, options: Record<string, string>, report?: ProgressFn): Promise<ResultFile> {
+  const target = options.language ?? "es";
+  report?.(6, "Reading pages");
+  const pages = await extractPdfPagesText(file, (pageNumber, total) => {
+    report?.(6 + Math.round((pageNumber / total) * 24), "Reading page", `${pageNumber} of ${total}`);
+  });
+  const factory = (window as unknown as { Translator?: TranslatorFactory }).Translator;
+  if (!factory || typeof factory.create !== "function") {
+    throw new Error(
+      "This browser has no built-in translation engine. The Fileora worker can translate when a translation engine is installed, or use Chrome with the Translator API.",
+    );
+  }
+  report?.(34, "Preparing translator", target.toUpperCase());
+  const translator = await withTimeout(
+    factory.create({ targetLanguage: target, sourceLanguage: "en" }),
+    20_000,
+    "The browser translation model is not ready yet (it may still be downloading). Try again later, or use the Fileora worker with a translation engine.",
+  );
+  const blocks: TextDocBlock[] = [];
+  for (const page of pages) {
+    const text = page.text.trim();
+    if (!text) continue;
+    report?.(38 + Math.round((page.page / pages.length) * 48), "Translating", `Page ${page.page} of ${pages.length}`);
+    const translated = await withTimeout(
+      translator.translate(text.slice(0, 4000)),
+      30_000,
+      "Translation timed out on this page. Try a shorter document or the Fileora worker.",
+    );
+    blocks.push({ kind: "h2", text: `Page ${page.page}` });
+    blocks.push({ kind: "p", text: translated });
+  }
+  if (!blocks.length) throw new Error("This PDF has no selectable text to translate.");
+  report?.(90, "Rebuilding PDF");
+  const { bytes } = await buildPdfFromBlocks(blocks, `Translated · ${target.toUpperCase()}`);
+  return {
+    name: `${baseName(file.name)}-${target}.pdf`,
+    blob: bytesToBlob(bytes, "application/pdf"),
+    size: bytes.byteLength,
+    mime: "application/pdf",
+    meta: { pages: pages.length, language: target, engine: "browser Translator API" },
+  };
+}
+
 export async function runGenericTool(toolId: string, files: File[], options: Record<string, string>, report?: ProgressFn): Promise<ResultFile> {
   const file = files[0];
   const option = (key: string, fallback = "") => options[key] ?? fallback;
@@ -1646,6 +2100,18 @@ export async function runGenericTool(toolId: string, files: File[], options: Rec
       return cropRepairPdf(file, options, report);
     case "print-studio":
       return printStudioPdf(file, options, report);
+    case "redact-audit":
+      return redactAuditPdf(file, options, report);
+    case "bank-to-excel":
+      return bankToExcel(file, options, report);
+    case "scan-enhance":
+      return scanEnhance(files, options, report);
+    case "edit-pdf":
+      return editPdfText(file, options, report);
+    case "mail-merge":
+      return mailMergePdf(files, options, report);
+    case "translate-pdf":
+      return translatePdf(file, options, report);
     default:
       throw new Error(`The ${toolId} converter is not wired for local processing.`);
   }

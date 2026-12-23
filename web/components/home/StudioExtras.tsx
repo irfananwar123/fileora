@@ -34,7 +34,14 @@ export default function StudioExtras({ compact = false }: { compact?: boolean })
             <div className="studio-tool-card__content">
               <div className="studio-tool-card__top">
                 <span className="studio-tool-card__cat">{categoryName(tool.category)}</span>
-                <span className="studio-tool-card__flag">Studio</span>
+                <span style={{ display: "inline-flex", gap: 4 }}>
+                  {tool.pro ? (
+                    <span className="studio-tool-card__flag" data-pro="true">
+                      PRO
+                    </span>
+                  ) : null}
+                  <span className="studio-tool-card__flag">Studio</span>
+                </span>
               </div>
               <h3 className="studio-tool-card__name">{tool.name}</h3>
               {compact ? null : <p className="studio-tool-card__desc">{tool.description}</p>}

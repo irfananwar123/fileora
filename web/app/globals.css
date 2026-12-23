@@ -3440,6 +3440,8 @@ button.chip:hover { background: var(--paper); color: var(--ink); transform: tran
   white-space: nowrap;
 }
 [data-theme="dark"] .studio-tool-card__flag { background: rgba(255, 255, 255, 0.07); }
+.studio-tool-card__flag[data-pro="true"] { background: var(--ink); color: var(--cream); border-color: transparent; }
+[data-theme="dark"] .studio-tool-card__flag[data-pro="true"] { color: #050505; }
 .studio-tool-card__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .studio-tool-card__content { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
 .studio-tool-card__cat { font-size: 9.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
