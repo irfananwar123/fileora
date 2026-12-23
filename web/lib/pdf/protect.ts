@@ -171,9 +171,9 @@ export async function protectSignPdf(
     mime: "application/pdf",
     meta: {
       pages: total,
-      signed: Boolean(sigText || sigImage),
-      watermarked: Boolean(watermark),
-      metadataScrubbed: options.scrub !== false,
+      signed: sigText || sigImage ? "yes" : "no",
+      watermarked: watermark ? "yes" : "no",
+      metadataScrubbed: options.scrub !== false ? "yes" : "no",
     },
   };
 }

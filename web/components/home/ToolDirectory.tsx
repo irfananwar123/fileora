@@ -1,0 +1,130 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { ArrowUpRight, Search } from "lucide-react";
+import {
+  CATEGORIES,
+  MASCOTS,
+  TOOLS,
+  accentStyle,
+  categoryName,
+  coverSrc,
+  type Tool,
+} from "@/lib/tools";
+import ToolGlyph from "@/components/ui/ToolGlyph";
+
+function matches(tool: Tool, query: string): boolean {
+  if (!query) return true;
+  const haystack = `${tool.name} ${tool.id} ${tool.description} ${categoryName(tool.category)} ${tool.accept.join(" ")}`.toLowerCase();
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((part) => haystack.includes(part));
+}
+
+export default function ToolDirectory() {
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("all");
+
+  const filtered = useMemo(
+    () => TOOLS.filter((tool) => (category === "all" || tool.category === category) && matches(tool, query)),
+    [query, category],
+  );
+
+  return (
+    <div className="tool-toolbar">
+      <div className="filter-row" role="group" aria-label="Filter tools by category">
+        {CATEGORIES.map((entry) => (
+          <button
+            key={entry.id}
+            type="button"
+            className="chip"
+            aria-pressed={category === entry.id}
+            onClick={() => setCategory(entry.id)}
+          >
+            {entry.name}
+          </button>
+        ))}
+        <span className="filter-row__spacer" />
+        <label className="tool-search">
+          <Search size={15} aria-hidden="true" />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search 28 PDF tools…"
+            aria-label="Search tools"
+          />
+        </label>
+      </div>
+
+      <div className="tool-grid" data-tool-grid="true">
+        {filtered.map((tool) => (
+          <a
+            key={tool.id}
+            className="tool-card"
+            href={`/tools/${tool.id}`}
+            data-tool-card="true"
+            data-select-tool={tool.id}
+            style={accentStyle(tool)}
+          >
+            <div className="tool-card__media">
+              <img
+                className="tool-card__cover"
+                src={coverSrc(tool.id)}
+                alt=""
+                loading="lazy"
+                width={500}
+                height={300}
+              />
+            </div>
+            <div className="tool-card__content">
+              <div className="tool-card__top">
+                <span className="tool-card__cat">{categoryName(tool.category)}</span>
+                <span
+                  className="tool-card__mascot"
+                  style={{ background: MASCOTS[tool.mascot].color }}
+                  title={`${MASCOTS[tool.mascot].name} · ${MASCOTS[tool.mascot].role}`}
+                  aria-hidden="true"
+                >
+                  {MASCOTS[tool.mascot].initial}
+                </span>
+              </div>
+              <h3 className="tool-card__name">{tool.name}</h3>
+              <p className="tool-card__desc">{tool.description}</p>
+              <div className="tool-card__foot">
+                <div className="tool-card__tags">
+                  <span className="tool-card__tag">{tool.output.replace(".", "").toUpperCase()}</span>
+                  <span className="tool-card__tag">{tool.serverOnly ? "Server" : "Local"}</span>
+                </div>
+                <span className="tool-card__arrow" aria-hidden="true">
+                  <ArrowUpRight size={15} />
+                </span>
+              </div>
+            </div>
+          </a>
+        ))}
+      </div>
+
+      {!filtered.length ? (
+        <div className="inspector" style={{ marginTop: 18 }}>
+          <div className="inspector__title">
+            <ToolGlyph toolId="inspect-pdf" category="optimize" size={16} /> No tool matches “{query}”
+          </div>
+          <p className="drawer__hint">Try “merge”, “compress”, “convert”, “ocr”, “sign” or clear the category filter.</p>
+          <button
+            type="button"
+            className="btn btn--small"
+            onClick={() => {
+              setQuery("");
+              setCategory("all");
+            }}
+          >
+            Reset filters
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}

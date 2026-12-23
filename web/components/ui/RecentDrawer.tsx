@@ -69,7 +69,9 @@ export default function RecentDrawer() {
                           onClick={() => {
                             stashPendingFiles([item.file]);
                             setDrawerOpen(false);
-                            window.location.href = `/tools/${item.toolId}`;
+                            window.setTimeout(() => {
+                              window.location.href = `/tools/${item.toolId}`;
+                            }, 220);
                           }}
                         >
                           <RotateCcw size={15} />

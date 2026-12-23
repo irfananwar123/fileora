@@ -27,6 +27,9 @@ export async function loadPdfDocument(input: ArrayBuffer | Uint8Array) {
     isEvalSupported: false,
     useWorkerFetch: false,
     useSystemFonts: true,
+    standardFontDataUrl: "/static/studio/pdfjs/standard_fonts/",
+    cMapUrl: "/static/studio/pdfjs/cmaps/",
+    cMapPacked: true,
   });
   return task.promise;
 }

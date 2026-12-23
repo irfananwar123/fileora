@@ -24,7 +24,7 @@ function pad(value: number): string {
 
 /** Each comma/newline separated token becomes one output PDF, e.g. "1-2, 3-5". */
 export function parseSplitGroups(spec: string, total: number): number[][] {
-  if (!spec.trim()) return Array.from({ length: total }, (_, index) => [index]);
+  if (!spec.trim()) return Array.from({ length: total }, (_, index) => [index + 1]);
   const groups: number[][] = [];
   for (const raw of spec.split(/[,\n;]+/)) {
     const token = raw.trim();
@@ -268,6 +268,23 @@ export async function extractPdfImages(file: File, report?: ProgressFn): Promise
 
 export function pageNumbersFromRanges(spec: string, total: number): number[] {
   return parsePageRanges(spec, total).map((index) => index + 1);
+}
+
+/** Turn cut boundaries ("cut after page N") into split groups. */
+export function groupsFromCuts(cuts: number[], total: number): number[][] {
+  const clean = Array.from(new Set(cuts.filter((page) => page >= 1 && page < total))).sort((a, b) => a - b);
+  const groups: number[][] = [];
+  let start = 1;
+  for (const cut of clean) {
+    const group: number[] = [];
+    for (let page = start; page <= cut; page += 1) group.push(page);
+    if (group.length) groups.push(group);
+    start = cut + 1;
+  }
+  const tail: number[] = [];
+  for (let page = start; page <= total; page += 1) tail.push(page);
+  if (tail.length) groups.push(tail);
+  return groups;
 }
 
 export function pdfBlobToFile(blob: Blob, name: string): File {

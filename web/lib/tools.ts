@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 export type MascotName = "squish" | "stitch" | "snip" | "spark" | "morph" | "vault";
 
 export type ToolOption = {
@@ -541,7 +543,7 @@ export const TOOLS: Tool[] = [
     output: ".png",
     popular: false,
     options: [
-      { key: "width", label: "Width (px)", type: "number", default: "", placeholder: "Auto" },
+      { key: "width", label: "Width (px)", type: "number", default: "1200", placeholder: "Auto" },
       { key: "height", label: "Height (px)", type: "number", default: "", placeholder: "Auto" },
       {
         key: "keep_aspect",
@@ -693,6 +695,7 @@ export function coverSrc(id: string): string {
 
 export function samplePath(tool: Tool): string {
   if (tool.id === "ocr-pdf") return "/static/samples/sample-scanned.pdf";
+  if (tool.id === "split-pdf" || tool.id === "extract-pdf-pages") return "/static/samples/sample-multipage.pdf";
   const accept = tool.accept;
   const normalized = tool.id === "image-to-pdf" || tool.accept.some((ext) => [".jpg", ".jpeg", ".png", ".webp", ".bmp"].includes(ext))
     ? tool.id === "image-to-pdf"
@@ -700,6 +703,7 @@ export function samplePath(tool: Tool): string {
       : accept
     : accept;
   if (tool.id === "jpg-to-png") return "/static/samples/sample.jpg";
+  if (tool.id === "image-to-pdf") return "/static/samples/sample.jpg";
   if (tool.id === "png-to-jpg") return "/static/samples/sample.png";
   if (tool.id === "webp-to-png") return "/static/samples/sample.webp";
   if (tool.id === "image-to-webp") return "/static/samples/sample.png";
@@ -741,7 +745,7 @@ export function categoryName(id: string): string {
   return CATEGORIES.find((category) => category.id === id)?.name ?? "Tool";
 }
 
-export function accentStyle(tool: Pick<Tool, "accent" | "accentSoft" | "mascot">): React.CSSProperties {
+export function accentStyle(tool: Pick<Tool, "accent" | "accentSoft" | "mascot">): CSSProperties {
   return {
     ["--tool-accent" as string]: tool.accent,
     ["--tool-accent-soft" as string]: tool.accentSoft,

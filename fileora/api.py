@@ -9,10 +9,22 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from .db import get_db, log_event, query_all, query_one, setting, utcnow
 from .jobs import job_to_dict
-from .security import admin_required, current_user, login_required
+from .security import admin_required, csrf_token, current_user, login_required
 from .tools import CATEGORIES, public_tools
 
 api_bp = Blueprint("api", __name__)
+
+
+@api_bp.get("/session")
+def session_info():
+    """Expose the signed-in user and CSRF token to the studio frontend."""
+    user = current_user()
+    return jsonify(
+        {
+            "user": {key: user.get(key) for key in ("id", "name", "email", "role", "plan")} if user else None,
+            "csrfToken": csrf_token(),
+        }
+    )
 
 
 def _pagination() -> tuple[int, int]:

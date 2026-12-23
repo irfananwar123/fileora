@@ -15,6 +15,8 @@ export type OcrPage = {
   preview: string;
   width: number;
   height: number;
+  pageWidth: number;
+  pageHeight: number;
   words: OcrWord[];
 };
 
@@ -193,6 +195,8 @@ export async function runOcr(
         preview: page.preview,
         width: page.width,
         height: page.height,
+        pageWidth: page.pageWidth,
+        pageHeight: page.pageHeight,
         words,
       });
     }

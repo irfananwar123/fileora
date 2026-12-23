@@ -988,7 +988,7 @@ export async function imageConvert(file: File, target: "png" | "jpeg" | "webp", 
       context.fillRect(0, 0, width, height);
     }
     source.draw(context, width, height);
-    const mime = target === "jpg" ? "image/jpeg" : `image/${target}`;
+    const mime = target === "jpeg" ? "image/jpeg" : `image/${target}`;
     const blob = await canvasToBlob(canvas, target === "jpeg" ? "image/jpeg" : `image/${target}`, Math.max(0.3, Math.min(0.98, quality / 100)));
     const extension = target === "jpeg" ? "jpg" : target;
     canvas.width = 0;

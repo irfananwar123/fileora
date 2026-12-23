@@ -66,6 +66,20 @@ def make_pdf() -> None:
     doc.build(story)
 
 
+def make_multipage_pdf() -> None:
+    """Three copies of sample.pdf so split/extract demos have real pages to cut."""
+    source = fitz.open(str(OUT / "sample.pdf"))
+    output = fitz.open()
+    try:
+        for _ in range(3):
+            output.insert_pdf(source)
+        output.set_metadata({"title": "Fileora Studio Multi-page Sample", "author": "Fileora"})
+        output.save(str(OUT / "sample-multipage.pdf"))
+    finally:
+        output.close()
+        source.close()
+
+
 def make_scanned_pdf() -> None:
     path = OUT / "sample-scanned.pdf"
     images = []
@@ -201,6 +215,7 @@ def make_xlsx() -> None:
 
 if __name__ == "__main__":
     make_pdf()
+    make_multipage_pdf()
     make_scanned_pdf()
     make_images()
     make_text_csv()

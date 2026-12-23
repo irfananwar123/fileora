@@ -65,7 +65,7 @@ type StudioContextValue = {
   routeFiles: (files: File[], navigate?: boolean) => { toolId: string; reason: string };
   setPageDropHandler: (handler: ((files: File[]) => void) | null) => void;
   consumePending: () => Promise<File[]>;
-  downloadResult: (result: Pick<ResultFile | QueueItem, "name"> & { blob: Blob }) => void;
+  downloadResult: (result: Pick<ResultFile, "name"> & { blob: Blob }) => void;
 };
 
 const StudioContext = createContext<StudioContextValue | null>(null);

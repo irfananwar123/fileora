@@ -1,0 +1,645 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowRight,
+  CircleAlert,
+  Lock,
+  Play,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
+import { useStudio } from "@/components/providers/StudioProvider";
+import { Mascot } from "@/components/mascots/Mascot";
+import Dropzone, { matchesAccept } from "./Dropzone";
+import OptionControls from "./OptionControls";
+import ProcessingStage from "./ProcessingStage";
+import ResultCard from "./ResultCard";
+import PrivacyInspector from "./PrivacyInspector";
+import MergeDeck from "./controls/MergeDeck";
+import CompressLab from "./controls/CompressLab";
+import SplitStudio from "./controls/SplitStudio";
+import AiStudio from "./controls/AiStudio";
+import OcrStudio from "./controls/OcrStudio";
+import ConvertStudio from "./controls/ConvertStudio";
+import ProtectStudio from "./controls/ProtectStudio";
+import {
+  accentStyle,
+  categoryName,
+  coverSrc,
+  formatBytes,
+  getTool,
+  POPULAR_TOOLS,
+  type Tool,
+} from "@/lib/tools";
+import { fetchSampleFile } from "@/lib/client/fileStore";
+import { getPdfPageCount, getPdfPreview } from "@/lib/pdf/pdfjs";
+import {
+  compressPdf,
+  mergePdfs,
+  runGenericTool,
+  type CompressPreset,
+  type ProgressFn,
+} from "@/lib/pdf/engine";
+import {
+  extractPdfImages,
+  groupsEvery,
+  groupsFromCuts,
+  parseSplitGroups,
+  splitPdfBySize,
+  splitPdfGroups,
+} from "@/lib/pdf/split";
+import { convertFiles, defaultConvertTarget, targetsForFile } from "@/lib/pdf/convert";
+import { buildSummaryResult } from "@/lib/pdf/ai";
+import { runOcr } from "@/lib/pdf/ocr";
+import { protectSignPdf } from "@/lib/pdf/protect";
+import { AuthRequiredError, runServerJob } from "@/lib/client/serverJobs";
+import type { ResultFile } from "@/lib/types";
+import type {
+  ControlProps,
+  Phase,
+  RunConfig,
+  StagedFile,
+  TelemetryEntry,
+  WorkspaceDetail,
+} from "./types";
+
+function uid(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+async function enrichFile(file: File): Promise<Partial<StagedFile>> {
+  try {
+    const lower = file.name.toLowerCase();
+    if (lower.endsWith(".pdf") || file.type === "application/pdf") {
+      const preview = await getPdfPreview(file, 1, 260);
+      return { thumb: preview.pagePreviews[0], pages: preview.pages };
+    }
+    if (file.type.startsWith("image/")) return { thumb: URL.createObjectURL(file) };
+  } catch {
+    /* preview is best-effort */
+  }
+  return {};
+}
+
+function appendTelemetry(prev: TelemetryEntry[], percent: number, label?: string, detail?: string): TelemetryEntry[] {
+  if (!label) return prev;
+  const last = prev[prev.length - 1];
+  if (last && last.label === label && last.detail === detail) return prev;
+  const entry: TelemetryEntry = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    label,
+    detail,
+    percent: Math.round(percent),
+    at: Date.now(),
+  };
+  return [...prev.slice(-6), entry];
+}
+
+function runLabel(tool: Tool): string {
+  switch (tool.id) {
+    case "merge-pdf": return "Merge PDFs";
+    case "compress-pdf": return "Compress PDF";
+    case "split-pdf": return "Split PDF";
+    case "convert-pdf": return "Convert files";
+    case "ai-pdf": return "Save summary";
+    case "ocr-pdf": return "Run OCR";
+    case "protect-sign": return "Sign & protect";
+    case "protect-pdf": return "Encrypt PDF";
+    case "unlock-pdf": return "Unlock PDF";
+    default: return tool.name;
+  }
+}
+
+const DEFAULT_RUN_CONFIG: RunConfig = {
+  compressPreset: "balanced",
+  compressDpi: 132,
+  compressQuality: 74,
+  splitMode: "ranges",
+  splitEvery: 2,
+  splitSize: 2,
+  cuts: [],
+  aiSentences: 5,
+  protect: {
+    sigScope: "last",
+    watermarkOpacity: 0.16,
+    watermarkColor: "ink",
+    watermarkSize: 1,
+    scrub: true,
+    signatureMode: "draw",
+  },
+};
+
+function relatedTools(tool: Tool): Tool[] {
+  const sameCategory = POPULAR_TOOLS.concat([]).filter((entry) => entry.category === tool.category && entry.id !== tool.id);
+  const pool = [...sameCategory, ...POPULAR_TOOLS.filter((entry) => entry.id !== tool.id && entry.category !== tool.category)];
+  const seen = new Set<string>();
+  const picked: Tool[] = [];
+  for (const entry of pool) {
+    if (seen.has(entry.id)) continue;
+    seen.add(entry.id);
+    picked.push(entry);
+    if (picked.length >= 4) break;
+  }
+  return picked;
+}
+
+export default function ToolWorkspace({ tool }: { tool: Tool }) {
+  const studio = useStudio();
+  const { toast, queueStart, queueUpdate, queueComplete, queueFail, rememberFile, consumePending, setPageDropHandler } = studio;
+
+  const [files, setFiles] = useState<StagedFile[]>([]);
+  const [options, setOptions] = useState<Record<string, string>>(() => {
+    const map: Record<string, string> = {};
+    for (const option of tool.options) map[option.key] = option.value ?? option.default ?? "";
+    return map;
+  });
+  const [runConfig, setRunConfigState] = useState<RunConfig>(DEFAULT_RUN_CONFIG);
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [progress, setProgress] = useState({ percent: 0, label: "", detail: "" });
+  const [telemetry, setTelemetry] = useState<TelemetryEntry[]>([]);
+  const [result, setResult] = useState<ResultFile | null>(null);
+  const [detail, setDetail] = useState<WorkspaceDetail>({});
+  const [error, setError] = useState<string | null>(null);
+  const [sampleLoading, setSampleLoading] = useState(false);
+
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+  const booted = useRef(false);
+  const runRef = useRef<() => Promise<void>>(async () => {});
+
+  const totalSize = files.reduce((sum, item) => sum + item.file.size, 0);
+  const related = useMemo(() => relatedTools(tool), [tool]);
+
+  const setRunConfig = useCallback((patch: Partial<RunConfig>) => {
+    setRunConfigState((current) => ({ ...current, ...patch }));
+  }, []);
+
+  const setOption = useCallback((key: string, value: string) => {
+    setOptions((current) => ({ ...current, [key]: value }));
+  }, []);
+
+  const addFiles = useCallback(
+    (incoming: File[]) => {
+      if (!incoming.length) return;
+      if (phaseRef.current === "processing") {
+        toast("Hold on - let this run finish first.", "error");
+        return;
+      }
+      const accepted = incoming.filter((file) => matchesAccept(file, tool.accept));
+      const rejected = incoming.length - accepted.length;
+      if (rejected > 0) {
+        toast(`${rejected} file${rejected === 1 ? "" : "s"} skipped - ${tool.name} accepts ${tool.accept.join(", ")}`, "error");
+      }
+      if (!accepted.length) return;
+      const entries: StagedFile[] = accepted.map((file) => ({ id: uid(), file }));
+      setFiles((prev) => (tool.multiple ? [...prev, ...entries] : entries.slice(-1)));
+      setResult(null);
+      setDetail({});
+      setError(null);
+      setTelemetry([]);
+      setProgress({ percent: 0, label: "", detail: "" });
+      setPhase("idle");
+      accepted.forEach((file) => {
+        rememberFile({ file, toolId: tool.id, role: "input" });
+        void enrichFile(file).then((patch) => {
+          setFiles((prev) => prev.map((item) => (item.file === file ? { ...item, ...patch } : item)));
+        });
+      });
+    },
+    [tool, toast, rememberFile],
+  );
+
+  const removeFile = useCallback((id: string) => {
+    setFiles((prev) => {
+      const target = prev.find((item) => item.id === id);
+      if (target?.thumb && target.thumb.startsWith("blob:")) URL.revokeObjectURL(target.thumb);
+      return prev.filter((item) => item.id !== id);
+    });
+  }, []);
+
+  const loadSample = useCallback(
+    async (autoRun = false) => {
+      setSampleLoading(true);
+      try {
+        const file = await fetchSampleFile(tool);
+        addFiles([file]);
+        if (autoRun) window.setTimeout(() => void runRef.current(), 750);
+      } catch {
+        toast("The sample file could not be loaded.", "error");
+      } finally {
+        setSampleLoading(false);
+      }
+    },
+    [tool, addFiles, toast],
+  );
+
+  const run = useCallback(async () => {
+    if (phaseRef.current === "processing") return;
+    if (!files.length) {
+      toast("Add a file first.", "error");
+      return;
+    }
+    const rawFiles = files.map((item) => item.file);
+    setPhase("processing");
+    phaseRef.current = "processing";
+    setError(null);
+    setResult(null);
+    setDetail({});
+    setTelemetry([]);
+    setProgress({ percent: 0, label: "Warming up the engine", detail: `${rawFiles.length} file${rawFiles.length === 1 ? "" : "s"} · ${formatBytes(totalSize)}` });
+
+    const queueId = queueStart({
+      toolId: tool.id,
+      toolName: tool.name,
+      fileName: rawFiles[0]?.name ?? "file",
+      size: rawFiles.reduce((sum, file) => sum + file.size, 0),
+    });
+
+    const report: ProgressFn = (percent, label, detailText) => {
+      const safe = Math.max(0, Math.min(100, Math.round(percent)));
+      setProgress({ percent: safe, label: label ?? "", detail: detailText ?? "" });
+      queueUpdate(queueId, { progress: safe, message: label ?? "" });
+      setTelemetry((prev) => appendTelemetry(prev, safe, label, detailText));
+    };
+
+    try {
+      let output: ResultFile;
+      const extraDetail: WorkspaceDetail = {};
+      switch (tool.id) {
+        case "merge-pdf":
+          output = await mergePdfs(rawFiles, runConfig.mergeRanges ?? [], report);
+          break;
+        case "compress-pdf":
+          output = await compressPdf(
+            rawFiles[0],
+            {
+              preset: runConfig.compressPreset ?? "balanced",
+              dpi: runConfig.compressDpi,
+              quality: runConfig.compressQuality,
+            },
+            report,
+          );
+          break;
+        case "split-pdf": {
+          const file = rawFiles[0];
+          const total = await getPdfPageCount(file);
+          const mode = runConfig.splitMode ?? "ranges";
+          if (mode === "images") {
+            output = await extractPdfImages(file, report);
+          } else if (mode === "every") {
+            const groups = groupsEvery(total, runConfig.splitEvery ?? 2);
+            extraDetail.splitGroups = groups;
+            output = await splitPdfGroups(file, groups, report);
+          } else if (mode === "size") {
+            const sized = await splitPdfBySize(file, runConfig.splitSize ?? 2, report);
+            extraDetail.splitGroups = sized.groups;
+            output = sized.result;
+          } else {
+            const cuts = runConfig.cuts ?? [];
+            const groups = cuts.length
+              ? groupsFromCuts(cuts, total)
+              : parseSplitGroups(runConfig.splitSpec ?? "", total);
+            extraDetail.splitGroups = groups;
+            output = await splitPdfGroups(file, groups, report);
+          }
+          break;
+        }
+        case "convert-pdf": {
+          const available = targetsForFile(rawFiles[0]).map((target) => target.id);
+          const target =
+            runConfig.convertTarget && available.includes(runConfig.convertTarget)
+              ? runConfig.convertTarget
+              : defaultConvertTarget(rawFiles[0]);
+          output = await convertFiles(rawFiles, target, options, report);
+          break;
+        }
+        case "ai-pdf":
+        case "summarize-pdf": {
+          const sentences = Number(runConfig.aiSentences ?? options.sentences ?? 5) || 5;
+          output = await buildSummaryResult(rawFiles[0], sentences, report);
+          break;
+        }
+        case "ocr-pdf": {
+          const ocr = await runOcr(rawFiles[0], { language: options.language || "eng" }, report);
+          output = ocr.result;
+          extraDetail.ocrPages = ocr.pages;
+          extraDetail.ocrConfidence = ocr.confidence;
+          break;
+        }
+        case "protect-sign": {
+          const protect = runConfig.protect ?? {};
+          output = await protectSignPdf(rawFiles[0], protect, report);
+          if (protect.password) {
+            const signed = new File([output.blob], output.name, { type: "application/pdf" });
+            const server = await runServerJob("protect-pdf", [signed], { password: protect.password }, report);
+            output = {
+              name: server.name,
+              blob: server.blob,
+              size: server.size,
+              mime: server.mime,
+              meta: { ...(output.meta ?? {}), encrypted: "AES-256" },
+            };
+          }
+          break;
+        }
+        default: {
+          if (tool.serverOnly) {
+            const job = await runServerJob(tool.id, rawFiles, options, report);
+            output = {
+              name: job.name,
+              blob: job.blob,
+              size: job.size,
+              mime: job.mime,
+              meta: { source: "secure server", job: job.jobId.slice(0, 8) },
+            };
+          } else {
+            output = await runGenericTool(tool.id, rawFiles, options, report);
+          }
+        }
+      }
+
+      report(100, "All done", output.name);
+      setResult(output);
+      setDetail(extraDetail);
+      setPhase("done");
+      phaseRef.current = "done";
+      queueComplete(queueId, { name: output.name, blob: output.blob, size: output.size, mime: output.mime });
+      rememberFile({
+        file: new File([output.blob], output.name, { type: output.mime || "application/octet-stream" }),
+        toolId: tool.id,
+        role: "output",
+      });
+      toast(`${tool.name} finished - ${output.name}`, "success");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Something went wrong while processing this file.";
+      setError(message);
+      setPhase("error");
+      phaseRef.current = "error";
+      queueFail(queueId, message);
+      toast(message, "error");
+      if (err instanceof AuthRequiredError) {
+        setProgress((current) => ({ ...current, label: "Sign in required", detail: message }));
+      }
+    }
+  }, [tool, files, options, runConfig, totalSize, queueStart, queueUpdate, queueComplete, queueFail, rememberFile, toast]);
+
+  runRef.current = run;
+
+  useEffect(() => {
+    if (booted.current) return;
+    booted.current = true;
+    const wantsSample = new URLSearchParams(window.location.search).get("sample") === "1";
+    void consumePending().then((pending) => {
+      if (pending.length) addFiles(pending);
+      else if (wantsSample) void loadSample(true);
+    });
+    // Boot once: pending handoff wins over an auto sample run.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    setPageDropHandler((dropped) => addFiles(dropped));
+    return () => setPageDropHandler(null);
+  }, [setPageDropHandler, addFiles]);
+
+  const controlProps: ControlProps = {
+    tool,
+    files,
+    setFiles,
+    options,
+    setOption,
+    runConfig,
+    setRunConfig,
+    result,
+    detail,
+    onAddFiles: addFiles,
+    onRemoveFile: removeFile,
+    onSample: () => void loadSample(false),
+    sampleLoading,
+    busy: phase === "processing",
+  };
+
+  const mascotMood =
+    phase === "processing" ? "processing" : phase === "done" ? "done" : phase === "error" ? "oops" : "idle";
+
+  return (
+    <div className="workspace-wrap" data-workspace style={accentStyle(tool)}>
+      <div className="shell">
+        <nav className="breadcrumb" aria-label="Breadcrumb">
+          <a href="/">Home</a>
+          <span aria-hidden="true">›</span>
+          <a href="/tools">All tools</a>
+          <span aria-hidden="true">›</span>
+          <span>{tool.name}</span>
+        </nav>
+
+        <section className="tool-hero">
+          <div className="tool-hero__grid">
+            <div className="tool-hero__copy">
+              <span className="eyebrow eyebrow--lime">{categoryName(tool.category)}</span>
+              <h1 className="tool-hero__title">{tool.name}</h1>
+              <p className="tool-hero__desc">{tool.description}</p>
+              <div className="tool-hero__meta">
+                <span className="badge badge--accent">{tool.serverOnly ? "Secure server step" : "100% on-device"}</span>
+                <span className="badge">{tool.accept.join(" · ")}</span>
+                <span className="badge">→ {tool.output.replace(".", "").toUpperCase()}</span>
+                {tool.multiple ? <span className="badge">Multi-file</span> : null}
+              </div>
+            </div>
+            <div className="tool-hero__art" aria-hidden="true">
+              <div className="tool-hero__media">
+                <img className="tool-hero__cover" src={coverSrc(tool.id)} alt="" width={500} height={300} />
+              </div>
+              <div className="tool-hero__mascot">
+                <Mascot id={tool.mascot} size={82} mood={mascotMood} showName />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div className="workspace">
+          <div className="workspace__main">
+            {phase === "processing" ? (
+              <ProcessingStage
+                tool={tool}
+                percent={progress.percent}
+                label={progress.label}
+                detail={progress.detail}
+                telemetry={telemetry}
+              />
+            ) : null}
+
+            {phase === "done" && result ? (
+              <ResultCard
+                tool={tool}
+                result={result}
+                inputFiles={files.map((item) => item.file)}
+                detail={detail}
+                onReset={() => {
+                  setFiles([]);
+                  setResult(null);
+                  setDetail({});
+                  setTelemetry([]);
+                  setProgress({ percent: 0, label: "", detail: "" });
+                  setError(null);
+                  setPhase("idle");
+                }}
+              />
+            ) : null}
+
+            {phase === "error" && error ? (
+              <div className="notice notice--error" role="alert">
+                <CircleAlert size={16} aria-hidden="true" />
+                <div>
+                  <strong>That run hit a snag.</strong> {error}{" "}
+                  {/sign in|session|401|403/i.test(error) ? <a href="/login">Sign in</a> : null}
+                </div>
+              </div>
+            ) : null}
+
+            <div style={phase === "processing" ? { display: "none" } : undefined} aria-hidden={phase === "processing"}>
+              <section className="panel">
+                <div className="panel__head">
+                  <span className="panel__title">
+                    <ShieldCheck size={16} aria-hidden="true" /> Files
+                  </span>
+                  <div className="stage-strip">
+                    <span className="stage-pill" data-active={!files.length}>1 · Add</span>
+                    <span aria-hidden="true">→</span>
+                    <span className="stage-pill" data-active={files.length > 0 && phase !== "done"}>2 · Tune</span>
+                    <span aria-hidden="true">→</span>
+                    <span className="stage-pill" data-active={phase === "done"}>3 · Result</span>
+                  </div>
+                </div>
+                <div className="panel__body">
+                  <Dropzone
+                    accept={tool.accept}
+                    multiple={tool.multiple}
+                    onFiles={addFiles}
+                    onSample={() => void loadSample(false)}
+                    sampleLoading={sampleLoading}
+                  />
+
+                  {files.length && tool.special !== "merge" ? (
+                    <div className="staged-fan">
+                      {files.map((item) => (
+                        <div key={item.id} className="staged-card">
+                          <div className="staged-card__frame">
+                            {item.thumb ? (
+                              <img src={item.thumb} alt="" />
+                            ) : (
+                              <span className="staged-card__placeholder">
+                                {item.file.name.split(".").pop()?.toUpperCase() ?? "FILE"}
+                              </span>
+                            )}
+                          </div>
+                          <span className="staged-card__name" title={item.file.name}>{item.file.name}</span>
+                          <span className="staged-card__meta">
+                            {formatBytes(item.file.size)}
+                            {item.pages ? ` · ${item.pages} pages` : ""}
+                          </span>
+                          <button type="button" className="btn btn--small btn--ghost" onClick={() => removeFile(item.id)}>
+                            Remove
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {tool.special === "merge" ? <MergeDeck {...controlProps} /> : null}
+                  {tool.special === "compress" ? <CompressLab {...controlProps} /> : null}
+                  {tool.special === "split" && files.length ? <SplitStudio {...controlProps} /> : null}
+                  {tool.special === "ai" ? <AiStudio {...controlProps} /> : null}
+                  {tool.special === "ocr" ? <OcrStudio {...controlProps} /> : null}
+                  {tool.special === "convert" ? <ConvertStudio {...controlProps} /> : null}
+                  {tool.special === "protect" ? <ProtectStudio {...controlProps} /> : null}
+
+                  {tool.serverOnly ? (
+                    <div className="notice notice--info">
+                      <Lock size={16} aria-hidden="true" />
+                      <div>
+                        <strong>Secure server step.</strong> This tool needs an encrypted upload to our processing
+                        server. <a href="/login">Sign in</a> first - nothing is sent until you do.
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              </section>
+
+              {tool.options.length ? (
+                <section className="panel" style={{ marginTop: 18 }}>
+                  <div className="panel__head">
+                    <span className="panel__title">Options</span>
+                    <span className="panel__sub">Tweak before you run</span>
+                  </div>
+                  <div className="panel__body">
+                    <OptionControls tool={tool} options={options} setOption={setOption} />
+                  </div>
+                </section>
+              ) : null}
+
+              <section className="panel" style={{ marginTop: 18 }}>
+                <div className="run-bar" style={{ borderTop: 0 }}>
+                  <div className="run-bar__info">
+                    <strong>
+                      {files.length
+                        ? `${files.length} file${files.length === 1 ? "" : "s"} staged · ${formatBytes(totalSize)}`
+                        : "No files yet"}
+                    </strong>
+                    <span>
+                      {tool.serverOnly
+                        ? "Encrypted upload · sign in required"
+                        : "Processed in your browser · nothing uploaded"}
+                    </span>
+                  </div>
+                  <div className="run-bar__actions">
+                    <button
+                      type="button"
+                      className="btn btn--small"
+                      onClick={() => void loadSample(false)}
+                      disabled={sampleLoading}
+                    >
+                      <Sparkles size={14} aria-hidden="true" />
+                      {sampleLoading ? "Loading sample…" : "Try with Sample PDF"}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--primary btn--large"
+                      onClick={() => void run()}
+                      disabled={!files.length}
+                    >
+                      <Play size={16} aria-hidden="true" />
+                      {runLabel(tool)}
+                    </button>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+
+          <aside className="tool-side">
+            <PrivacyInspector tool={tool} files={files} />
+            <section className="inspector" aria-label="Related tools">
+              <div className="inspector__head">
+                <span className="inspector__title">
+                  <Sparkles size={15} aria-hidden="true" /> Pairs nicely with
+                </span>
+              </div>
+              <div className="related-list">
+                {related.map((next) => (
+                  <a key={next.id} className="related-item" href={`/tools/${next.id}`}>
+                    <img src={coverSrc(next.id)} alt="" loading="lazy" />
+                    <span>{next.name}</span>
+                    <ArrowRight size={13} aria-hidden="true" />
+                  </a>
+                ))}
+              </div>
+            </section>
+          </aside>
+        </div>
+      </div>
+    </div>
+  );
+}

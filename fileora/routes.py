@@ -1,18 +1,46 @@
 from __future__ import annotations
 
+import re
+from pathlib import Path
 from urllib.parse import urlparse
 
-from flask import Blueprint, abort, current_app, flash, jsonify, redirect, render_template, request, session, url_for
+from flask import Blueprint, Response, abort, current_app, flash, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .db import get_db, is_postgres, log_event, query_one, utcnow
 from .demo import is_legacy_demo_account
-from .security import admin_required, current_user, login_required, login_user, logout_user, new_id
+from .security import admin_required, csrf_token, current_user, login_required, login_user, logout_user, new_id
 from .tools import CATEGORIES, POPULAR_TOOLS, TOOL_MAP, TOOLS
 
 routes_bp = Blueprint("routes", __name__)
 
 PRODUCTION_ENVIRONMENTS = {"production", "staging", "prod"}
+
+STUDIO_EXPORT = Path(__file__).resolve().parent / "static" / "studio_app"
+SAFE_TOOL_ID = re.compile(r"^[a-z0-9-]{1,64}$")
+
+
+def render_studio(*parts: str) -> Response | None:
+    """Serve a page from the exported Next.js studio.
+
+    The CSRF meta tag is injected per session so the existing JavaScript hooks
+    keep working against the static export. Returns None when the export has
+    not been built, letting the legacy Jinja templates take over.
+    """
+    candidate = STUDIO_EXPORT.joinpath(*parts)
+    if not candidate.is_file():
+        return None
+    html = candidate.read_text(encoding="utf-8")
+    if 'name="csrf-token"' not in html:
+        meta = f'<meta name="csrf-token" content="{csrf_token()}">'
+        if "<head>" in html:
+            html = html.replace("<head>", "<head>" + meta, 1)
+        else:
+            html = meta + html
+    response = current_app.response_class(html, mimetype="text/html")
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
 
 
 def _safe_next(value: str, default: str) -> str:
@@ -26,6 +54,9 @@ def _safe_next(value: str, default: str) -> str:
 
 @routes_bp.get("/")
 def home():
+    studio = render_studio("index.html")
+    if studio is not None:
+        return studio
     return render_template(
         "home.html",
         tools=TOOLS,
@@ -37,6 +68,9 @@ def home():
 
 @routes_bp.get("/tools")
 def tools_index():
+    studio = render_studio("tools.html")
+    if studio is not None:
+        return studio
     return render_template(
         "tools.html",
         tools=TOOLS,
@@ -47,6 +81,10 @@ def tools_index():
 
 @routes_bp.get("/tools/<tool_id>")
 def tool_detail(tool_id: str):
+    if SAFE_TOOL_ID.fullmatch(tool_id):
+        studio = render_studio("tools", f"{tool_id}.html")
+        if studio is not None:
+            return studio
     tool = TOOL_MAP.get(tool_id)
     if tool is None:
         abort(404)
