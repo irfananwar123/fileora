@@ -113,7 +113,7 @@
 
       <div class="quick-row" aria-label="Quick actions">
         <a class="quick-card quick-card--gradient" href="{{ url_for('routes.tool_detail', tool_id='compress-pdf') }}" data-select-tool="compress-pdf" data-reveal>
-          <span class="quick-card__icon">{{ icon('compress') }}</span>
+          <img class="quick-card__logo" src="{{ url_for('static', filename='assets/tools/compress-pdf.svg', v=2) }}" alt="" width="46" height="46" decoding="async">
           <span class="quick-card__body">
             <span class="quick-card__title">Compress PDF</span>
             <span class="quick-card__desc">Shrink large files while keeping them crisp.</span>
@@ -124,7 +124,7 @@
           </span>
         </a>
         <a class="quick-card" href="{{ url_for('routes.tool_detail', tool_id='merge-pdf') }}" data-select-tool="merge-pdf" data-reveal>
-          <span class="quick-card__icon">{{ icon('layers') }}</span>
+          <img class="quick-card__logo" src="{{ url_for('static', filename='assets/tools/merge-pdf.svg', v=2) }}" alt="" width="46" height="46" loading="lazy" decoding="async">
           <span class="quick-card__body">
             <span class="quick-card__title">Merge PDF</span>
             <span class="quick-card__desc">Combine documents in the order you choose.</span>
@@ -135,7 +135,7 @@
           </span>
         </a>
         <a class="quick-card" href="{{ url_for('routes.tool_detail', tool_id='pdf-to-docx') }}" data-select-tool="pdf-to-docx" data-reveal>
-          <span class="quick-card__icon">{{ icon('doc') }}</span>
+          <img class="quick-card__logo" src="{{ url_for('static', filename='assets/tools/pdf-to-docx.svg', v=2) }}" alt="" width="46" height="46" loading="lazy" decoding="async">
           <span class="quick-card__body">
             <span class="quick-card__title">Convert PDF</span>
             <span class="quick-card__desc">Word, images, text, spreadsheets and more.</span>
@@ -246,6 +246,7 @@
   <div class="container">
     <div class="section__head section__head--split">
       <div>
+        <img class="section__logo" src="{{ url_for('static', filename='assets/logo-mark.svg', v=2) }}" alt="" width="40" height="40" loading="lazy" decoding="async">
         <span class="eyebrow"><span class="eyebrow__line"></span> All PDF tools</span>
         <h2>Every tool you need.</h2>
         <p class="lead">Search by name, filter by category, and send a file straight into the live processor.</p>
@@ -396,7 +397,7 @@
 
 {% block scripts %}
 <script type="application/json" id="fileora-tools">{{ tools|tojson }}</script>
-<script src="{{ url_for('static', filename='js/catalog.js') }}" defer></script>
-<script src="{{ url_for('static', filename='js/bento.js') }}" defer></script>
-<script src="{{ url_for('static', filename='js/live-panel.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/catalog.js', v=2) }}" defer></script>
+<script src="{{ url_for('static', filename='js/bento.js', v=2) }}" defer></script>
+<script src="{{ url_for('static', filename='js/live-panel.js', v=2) }}" defer></script>
 {% endblock %}

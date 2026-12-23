@@ -208,8 +208,8 @@
     chart.innerHTML =
       `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Weekly savings curve: Monday 61 percent rising to Sunday 84 percent">` +
         `<defs>` +
-          `<linearGradient id="spline-stroke" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#65a30d"/><stop offset=".55" stop-color="#22c55e"/><stop offset="1" stop-color="#15803d"/></linearGradient>` +
-          `<linearGradient id="spline-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#86efac"/><stop offset="1" stop-color="#ecfccb" stop-opacity="0"/></linearGradient>` +
+          `<linearGradient id="spline-stroke" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#94a3b8"/><stop offset=".55" stop-color="#475569"/><stop offset="1" stop-color="#0f172a"/></linearGradient>` +
+          `<linearGradient id="spline-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#94a3b8"/><stop offset="1" stop-color="#f1f5f9" stop-opacity="0"/></linearGradient>` +
         `</defs>` +
         gridLines +
         `<path class="spline-area" d="${areaPath}"/>` +
@@ -244,10 +244,26 @@
       const leftPx = Math.min(rect.width - 34, Math.max(34, (nearest.x / W) * rect.width));
       tip.style.left = `${leftPx}px`;
     };
-    chart.addEventListener("pointermove", (event) => scrub(event.clientX));
-    chart.addEventListener("pointerdown", (event) => scrub(event.clientX));
-    chart.addEventListener("pointerleave", () => chart.classList.remove("is-scrubbing"));
-    chart.addEventListener("pointercancel", () => chart.classList.remove("is-scrubbing"));
+    let scrubFrame = 0;
+    let pendingX = 0;
+    const scheduleScrub = (clientX) => {
+      pendingX = clientX;
+      if (scrubFrame) return;
+      scrubFrame = window.requestAnimationFrame(() => {
+        scrubFrame = 0;
+        scrub(pendingX);
+      });
+    };
+    chart.addEventListener("pointermove", (event) => scheduleScrub(event.clientX));
+    chart.addEventListener("pointerdown", (event) => scheduleScrub(event.clientX));
+    chart.addEventListener("pointerleave", () => {
+      if (scrubFrame) { window.cancelAnimationFrame(scrubFrame); scrubFrame = 0; }
+      chart.classList.remove("is-scrubbing");
+    });
+    chart.addEventListener("pointercancel", () => {
+      if (scrubFrame) { window.cancelAnimationFrame(scrubFrame); scrubFrame = 0; }
+      chart.classList.remove("is-scrubbing");
+    });
   }
 
   /* Live queue: real recent jobs when signed in, presentational preview otherwise */

@@ -20,7 +20,15 @@
     }
   };
   updateScrollUI();
-  window.addEventListener("scroll", updateScrollUI, { passive: true });
+  let scrollTicking = false;
+  window.addEventListener("scroll", () => {
+    if (scrollTicking) return;
+    scrollTicking = true;
+    window.requestAnimationFrame(() => {
+      scrollTicking = false;
+      updateScrollUI();
+    });
+  }, { passive: true });
   toTop?.addEventListener("click", () => {
     window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   });

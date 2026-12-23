@@ -1,17 +1,7 @@
 <header class="site-header" id="site-header">
   <div class="nav nav--floating" role="navigation" aria-label="Primary">
     <a class="nav__brand" href="{{ url_for('routes.home') }}" aria-label="Fileora home">
-      <svg class="nav__mark" viewBox="0 0 40 40" aria-hidden="true">
-        <defs>
-          <linearGradient id="nav-mark-grad" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stop-color="#A3E635"/><stop offset=".55" stop-color="#22C55E"/><stop offset="1" stop-color="#15803D"/>
-          </linearGradient>
-        </defs>
-        <rect width="40" height="40" rx="12" fill="#111827"/>
-        <path d="M11 9h11l7 7v15H11z" fill="none" stroke="url(#nav-mark-grad)" stroke-width="2.2" stroke-linejoin="round"/>
-        <path d="M22 9v7h7" fill="none" stroke="url(#nav-mark-grad)" stroke-width="2.2" stroke-linejoin="round"/>
-        <path d="M15.5 22h9M15.5 26h6" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
-      </svg>
+      <img class="nav__mark" src="{{ url_for('static', filename='assets/logo-mark.svg', v=2) }}" alt="" width="34" height="34" decoding="async">
       <span class="nav__wordmark">Fileora</span>
     </a>
 

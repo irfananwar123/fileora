@@ -590,6 +590,45 @@ class FileoraRegressionTests(unittest.TestCase):
         self.assertIn('type="password"', password_page)
         self.assertIn('data-option-key="password"', password_page)
 
+    def test_silver_palette_and_self_hosted_tool_artwork(self):
+        from fileora.tools import TOOLS
+
+        assets = Path(self.app.root_path) / "static" / "assets"
+        for name in ("logo-dark.svg", "logo-light.svg", "logo-mark.svg", "favicon.svg", "app-icon.svg"):
+            svg = (assets / name).read_text(encoding="utf-8")
+            self.assertIn("<svg", svg)
+            self.assertIn("PDF", svg)
+            self.assertNotRegex(svg.lower(), r"#a3e635|#22c55e|#15803d|#16a34a")
+
+        for tool in TOOLS:
+            logo = assets / "tools" / f"{tool['id']}.svg"
+            self.assertTrue(logo.is_file(), tool["id"])
+            self.assertIn("<svg", logo.read_text(encoding="utf-8"))
+            response = self.client.get(f"/static/assets/tools/{tool['id']}.svg")
+            try:
+                self.assertEqual(response.status_code, 200, tool["id"])
+                self.assertIn("image/svg+xml", response.content_type)
+                self.assertGreater(len(response.data), 400)
+            finally:
+                response.close()
+
+        home = self.client.get("/").text
+        self.assertIn('class="tool-card__logo"', home)
+        self.assertIn("assets/tools/merge-pdf.svg", home)
+        self.assertNotIn('class="tool-card__icon"', home)
+        self.assertIn("assets/logo-mark.svg", home)
+        tools_page = self.client.get("/tools").text
+        self.assertEqual(tools_page.count('class="tool-card__logo"'), len(TOOLS))
+        tool_page = self.client.get("/tools/compress-pdf").text
+        self.assertIn('class="tool-hero__logo"', tool_page)
+        self.assertIn("assets/tools/compress-pdf.svg", tool_page)
+
+        bento = self.client.get("/static/css/bento.css").text
+        self.assertNotIn("backdrop-filter", bento)
+        self.assertNotIn("will-change", bento)
+        self.assertNotRegex(bento.lower(), r"#a3e635|#22c55e|#16a34a|#15803d|--lime|--emerald")
+        self.assertIn("linear-gradient", bento)
+
     def test_error_page_renders_without_database(self):
         previous = self.app.config.get("PROPAGATE_EXCEPTIONS")
         self.app.config["PROPAGATE_EXCEPTIONS"] = False

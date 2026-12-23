@@ -10,7 +10,7 @@
   <div class="sidebar-backdrop" data-sidebar-close></div>
 
   <aside class="app-sidebar">
-    <div class="app-sidebar__brand"><img src="{{ url_for('static', filename='assets/logo-dark.svg') }}" alt="Fileora" width="126" height="21"></div>
+    <div class="app-sidebar__brand"><img src="{{ url_for('static', filename='assets/logo-dark.svg', v=2) }}" alt="Fileora" width="126" height="27"></div>
     <div class="app-sidebar__label">Workspace</div>
     <button class="app-sidebar__link is-active" type="button" data-view-target="overview">{{ icon('home') }} Overview</button>
     <button class="app-sidebar__link" type="button" data-view-target="history">{{ icon('clock') }} Conversions</button>
@@ -156,5 +156,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/dashboard.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/dashboard.js', v=2) }}" defer></script>
 {% endblock %}

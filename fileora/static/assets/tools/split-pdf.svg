@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Split Pdf logo">
+  <defs>
+  <linearGradient id="bg" x1="8" y1="5" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#ffffff"/><stop offset=".52" stop-color="#e9eef4"/><stop offset="1" stop-color="#c4cedb"/>
+  </linearGradient>
+  <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dce4ee"/>
+  </linearGradient>
+</defs>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#bg)" stroke="#aab6c6" stroke-width="1.5"/>
+  <path d="M13 4.5h38" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" opacity=".9"/>
+  <path d="M9 9H22L27 14V37H9Z" fill="url(#paper)" stroke="#172033" stroke-width="2.2" stroke-linejoin="round"/><path d="M22 9V14H27" fill="none" stroke="#172033" stroke-width="2.2" stroke-linejoin="round"/><path d="M13 17.0h10" fill="none" stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/><path d="M13 21.4h8" fill="none" stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/><path d="M13 25.8h9" fill="none" stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/><path d="M25 10v26" fill="none" stroke="#2563eb" stroke-width="2" stroke-dasharray="3 3"/><path d="M29 23H36M32 19l4 4-4 4" fill="none" stroke="#2563eb" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><rect x="40" y="8" width="15" height="15" rx="2" fill="url(#paper)" stroke="#172033" stroke-width="2.1"/><path d="M44 13.0h7" fill="none" stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/><path d="M44 17.0h5" fill="none" stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/><rect x="40" y="26" width="15" height="15" rx="2" fill="url(#paper)" stroke="#172033" stroke-width="2.1"/><path d="M44 31.0h7" fill="none" stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/><path d="M44 35.0h5" fill="none" stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/>
+  <rect x="20.0" y="48.5" width="24" height="11.5" rx="5.75" fill="#0f172a"/>
+  <text x="32" y="56.6" text-anchor="middle" font-family="Inter, Arial, Helvetica, sans-serif" font-size="6.2" font-weight="800" letter-spacing=".35" fill="#f8fafc">ZIP</text>
+</svg>

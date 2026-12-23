@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Pptx To Text logo">
+  <defs>
+  <linearGradient id="bg" x1="8" y1="5" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#ffffff"/><stop offset=".52" stop-color="#e9eef4"/><stop offset="1" stop-color="#c4cedb"/>
+  </linearGradient>
+  <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dce4ee"/>
+  </linearGradient>
+</defs>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#bg)" stroke="#aab6c6" stroke-width="1.5"/>
+  <path d="M13 4.5h38" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" opacity=".9"/>
+  <rect x="6" y="12" width="21" height="22" rx="3.5" fill="url(#paper)" stroke="#172033" stroke-width="2.2"/><rect x="9.5" y="15.5" width="14" height="6.2" rx="1.5" fill="#2563eb" opacity=".82"/><rect x="10.0" y="25.8" width="2.6" height="4.2" rx="1" fill="#172033" opacity=".72"/><rect x="14.3" y="23.7" width="2.6" height="6.3" rx="1" fill="#172033" opacity=".72"/><rect x="18.7" y="21.5" width="2.6" height="8.5" rx="1" fill="#172033" opacity=".72"/><path d="M29 25H36M32 21l4 4-4 4" fill="none" stroke="#2563eb" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M42 15.0h13" fill="none" stroke="#172033" stroke-width="2.2" stroke-linecap="round" opacity="1"/><path d="M42 20.2h10" fill="none" stroke="#172033" stroke-width="2.2" stroke-linecap="round" opacity="0.62"/><path d="M42 25.4h14" fill="none" stroke="#172033" stroke-width="2.2" stroke-linecap="round" opacity="0.62"/><path d="M42 30.6h8" fill="none" stroke="#172033" stroke-width="2.2" stroke-linecap="round" opacity="0.62"/><path d="M42 35.8h11" fill="none" stroke="#172033" stroke-width="2.2" stroke-linecap="round" opacity="0.62"/><path d="M43 41h4" stroke="#2563eb" stroke-width="2.4" stroke-linecap="round"/>
+  <rect x="20.0" y="48.5" width="24" height="11.5" rx="5.75" fill="#0f172a"/>
+  <text x="32" y="56.6" text-anchor="middle" font-family="Inter, Arial, Helvetica, sans-serif" font-size="6.2" font-weight="800" letter-spacing=".35" fill="#f8fafc">TXT</text>
+</svg>

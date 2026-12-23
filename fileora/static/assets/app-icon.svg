@@ -1,15 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" role="img" aria-label="Fileora PDF tools">
   <defs>
-    <linearGradient id="ai" x1="24" y1="18" x2="162" y2="168" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#A3E635"/>
-      <stop offset=".55" stop-color="#22C55E"/>
-      <stop offset="1" stop-color="#15803D"/>
+    <linearGradient id="bg" x1="24" y1="16" x2="172" y2="182" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#334155"/><stop offset=".55" stop-color="#0f172a"/><stop offset="1" stop-color="#020617"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="44" y1="30" x2="148" y2="164" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/><stop offset=".48" stop-color="#dbe3ee"/><stop offset="1" stop-color="#93a1b3"/>
     </linearGradient>
   </defs>
-  <rect width="192" height="192" rx="48" fill="#111827"/>
-  <g fill="none" stroke="url(#ai)" stroke-width="11" stroke-linejoin="round">
-    <path d="M54 38h54l32 32v84H54z"/>
-    <path d="M108 38v32h32"/>
+  <rect width="192" height="192" rx="48" fill="url(#bg)"/>
+  <rect x="3.5" y="3.5" width="185" height="185" rx="44.5" fill="none" stroke="#cbd5e1" stroke-opacity=".32" stroke-width="7"/>
+  <g transform="translate(17 15) scale(3.95)">
+    <path d="M10.5 7.5h12l7 7v18h-19z" fill="none" stroke="url(#metal)" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M22.5 7.5v7h7" fill="none" stroke="url(#metal)" stroke-width="2.2" stroke-linejoin="round"/>
+    <rect x="13" y="21" width="14" height="8" rx="2.2" fill="url(#metal)"/>
+    <text x="20" y="27" text-anchor="middle" font-family="Inter, Arial, Helvetica, sans-serif" font-size="5.6" font-weight="800" letter-spacing=".15" fill="#0f172a">PDF</text>
   </g>
-  <path d="M76 101h42M76 124h28" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round"/>
 </svg>

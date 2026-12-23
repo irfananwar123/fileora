@@ -1,8 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 30" role="img" aria-label="Fileora">
-  <g fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linejoin="round">
-    <rect x="3" y="3.5" width="16" height="19" rx="2"/>
-    <path d="M9 8h16v18H9z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 30" role="img" aria-label="Fileora PDF tools">
+  <defs>
+    <linearGradient id="bg" x1="5" y1="3" x2="36" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".22"/><stop offset=".55" stop-color="#e2e8f0" stop-opacity=".12"/><stop offset="1" stop-color="#64748b" stop-opacity=".18"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="9" y1="6" x2="31" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#e2e8f0"/><stop offset="1" stop-color="#94a3b8"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(2 3) scale(.6)">
+    <rect width="40" height="40" rx="11" fill="url(#bg)"/>
+    <rect x=".75" y=".75" width="38.5" height="38.5" rx="10.25" fill="none" stroke="#cbd5e1" stroke-opacity=".4" stroke-width="1.8"/>
+    <path d="M10.5 7.5h12l7 7v18h-19z" fill="none" stroke="url(#metal)" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M22.5 7.5v7h7" fill="none" stroke="url(#metal)" stroke-width="2.2" stroke-linejoin="round"/>
+    <rect x="13" y="21" width="14" height="8" rx="2.2" fill="url(#metal)"/>
+    <text x="20" y="27" text-anchor="middle" font-family="Inter, Arial, Helvetica, sans-serif" font-size="5.6" font-weight="800" letter-spacing=".15" fill="#0f172a">PDF</text>
   </g>
-  <path d="M13 12.5h8M13 12.5v10M13 17.5h6" fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="square"/>
-  <text x="35" y="21.5" font-family="Inter, Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="19" font-weight="650" letter-spacing="-0.7" fill="#FFFFFF">Fileora</text>
+  <text x="33" y="21.4" font-family="Inter, 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="19" font-weight="700" letter-spacing="-.7" fill="#ffffff">Fileora</text>
+  <rect x="102" y="9.5" width="32" height="14" rx="7" fill="rgba(255,255,255,.12)" stroke="rgba(226,232,240,.36)" stroke-width="1"/>
+  <text x="118" y="19.2" text-anchor="middle" font-family="Inter, Arial, Helvetica, sans-serif" font-size="7.4" font-weight="800" letter-spacing=".55" fill="#ffffff">PDF</text>
 </svg>

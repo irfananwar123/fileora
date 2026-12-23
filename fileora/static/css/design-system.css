@@ -5,25 +5,25 @@
 
   --font-sans: "Inter", "Plus Jakarta Sans", "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
 
-  --color-bg: #f3f4f6;
+  --color-bg: #f1f3f6;
   --color-surface: #ffffff;
-  --color-surface-2: #f8f9fb;
-  --color-surface-3: #eef0f4;
-  --color-text: #111827;
-  --color-text-2: #6b7280;
-  --color-text-3: #9ca3af;
-  --color-border: rgba(17, 24, 39, 0.07);
-  --color-border-strong: rgba(17, 24, 39, 0.14);
+  --color-surface-2: #f8fafc;
+  --color-surface-3: #eef1f5;
+  --color-text: #0f172a;
+  --color-text-2: #5b6675;
+  --color-text-3: #8a94a6;
+  --color-border: rgba(15, 23, 42, 0.08);
+  --color-border-strong: rgba(15, 23, 42, 0.15);
   --color-primary: #111827;
-  --color-primary-hover: #1f2937;
-  --color-hover: #f1f3f5;
-  --color-lime: #a3e635;
-  --color-lime-strong: #84cc16;
-  --color-emerald: #22c55e;
-  --color-emerald-deep: #16a34a;
-  --color-emerald-ink: #15803d;
-  --gradient-lime: linear-gradient(135deg, #a3e635 0%, #22c55e 58%, #16a34a 100%);
-  --gradient-hero: radial-gradient(120% 140% at 0% 0%, #e4fb9a 0%, #a3e635 30%, #22c55e 66%, #15803d 100%);
+  --color-primary-hover: #1e293b;
+  --color-hover: #eef1f5;
+  --color-silver: #e2e8f0;
+  --color-silver-strong: #cbd5e1;
+  --color-steel: #64748b;
+  --color-steel-deep: #334155;
+  --color-steel-ink: #1e293b;
+  --gradient-silver: linear-gradient(135deg, #f8fafc 0%, #cbd5e1 55%, #64748b 100%);
+  --gradient-hero: radial-gradient(120% 140% at 0% 0%, #f8fafc 0%, #e2e8f0 34%, #cbd5e1 68%, #94a3b8 100%);
   --color-danger: #111827;
   --color-danger-bg: #f2f2f2;
   --color-success: #111827;
@@ -48,9 +48,9 @@
   --radius-xl: 28px;
   --radius-pill: 9999px;
 
-  --shadow-sm: 0 2px 8px rgba(17, 24, 39, 0.04);
-  --shadow-md: 0 8px 30px rgba(17, 24, 39, 0.06), 0 2px 6px rgba(17, 24, 39, 0.03);
-  --shadow-lg: 0 24px 64px rgba(17, 24, 39, 0.12), 0 4px 16px rgba(17, 24, 39, 0.05);
+  --shadow-sm: 0 1px 4px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 4px 18px rgba(15, 23, 42, 0.06);
+  --shadow-lg: 0 14px 40px rgba(15, 23, 42, 0.1);
 
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -93,8 +93,8 @@ body {
 }
 
 ::selection {
-  background: #bbf7d0;
-  color: #111827;
+  background: #cbd5e1;
+  color: #0f172a;
 }
 
 h1, h2, h3, h4, h5, h6, p, figure, blockquote {

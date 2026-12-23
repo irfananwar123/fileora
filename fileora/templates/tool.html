@@ -12,7 +12,7 @@
     </nav>
     <div class="tool-hero__card" data-reveal>
       <div class="tool-hero__head">
-        <span class="tool-hero__icon">{{ icon(tool.icon) }}</span>
+        <img class="tool-hero__logo" src="{{ url_for('static', filename='assets/tools/' ~ tool.id ~ '.svg') }}" alt="" width="64" height="64" decoding="async">
         <div>
           <span class="eyebrow eyebrow--pill"><span class="eyebrow__spark" aria-hidden="true"></span> {{ tool.category|replace('-', ' ')|title }}</span>
           <h1 class="tool-hero__title">{{ tool.name }}</h1>
@@ -142,7 +142,7 @@
               <span class="bento-kicker">Configure</span>
               <h3>Options</h3>
             </div>
-            <span class="option-icon">{{ icon(tool.icon) }}</span>
+            <span class="option-icon"><img src="{{ url_for('static', filename='assets/tools/' ~ tool.id ~ '.svg') }}" alt="" width="38" height="38" loading="lazy" decoding="async"></span>
           </div>
           <div class="stack">
             {% for option in tool.options %}
@@ -216,5 +216,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/workspace.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/workspace.js', v=2) }}" defer></script>
 {% endblock %}
