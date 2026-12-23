@@ -34,7 +34,7 @@ export default function ToolDirectory() {
 
   return (
     <div className="tool-toolbar">
-      <div className="filter-row" role="group" aria-label="Filter tools by category">
+      <div className="filter-row filter-row--chips" role="group" aria-label="Filter tools by category">
         {CATEGORIES.map((entry) => (
           <button
             key={entry.id}
@@ -46,17 +46,21 @@ export default function ToolDirectory() {
             {entry.name}
           </button>
         ))}
-        <span className="filter-row__spacer" />
+      </div>
+      <div className="tool-toolbar__row">
         <label className="tool-search">
           <Search size={15} aria-hidden="true" />
           <input
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search 28 PDF tools…"
+            placeholder={`Search ${TOOLS.length} PDF tools…`}
             aria-label="Search tools"
           />
         </label>
+        <span className="tool-toolbar__count num">
+          {filtered.length} of {TOOLS.length} tools
+        </span>
       </div>
 
       <div className="tool-grid" data-tool-grid="true">

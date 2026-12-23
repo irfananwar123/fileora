@@ -621,7 +621,7 @@ export const STUDIO_EXTRAS: Tool[] = [
     id: "convert-pdf",
     name: "Convert PDF",
     category: "convert-from-pdf",
-    description: "Morph PDFs into images, text, Word or HTML — or build PDFs from images and documents.",
+    description: "Turn PDFs into images, text, Word or HTML - or build a PDF from images and documents.",
     accept: [".pdf", ".png", ".jpg", ".jpeg", ".webp", ".txt", ".md", ".docx"],
     multiple: true,
     output: ".zip",
@@ -632,7 +632,7 @@ export const STUDIO_EXTRAS: Tool[] = [
     id: "ai-pdf",
     name: "AI PDF Chat",
     category: "optimize",
-    description: "Summarize, question and extract insights from your PDF locally, with page citations.",
+    description: "Ask questions about a PDF and get answers with page numbers - or pull out tables and action items.",
     accept: [".pdf", ".txt", ".md"],
     multiple: false,
     output: ".txt",
@@ -643,7 +643,7 @@ export const STUDIO_EXTRAS: Tool[] = [
     id: "ocr-pdf",
     name: "OCR PDF",
     category: "optimize",
-    description: "Scan pages with on-device OCR and build a searchable PDF with a selectable text layer.",
+    description: "Make scanned pages searchable and copyable with on-device OCR.",
     accept: [".pdf", ".png", ".jpg", ".jpeg"],
     multiple: false,
     output: ".pdf",
@@ -668,7 +668,7 @@ export const STUDIO_EXTRAS: Tool[] = [
     id: "protect-sign",
     name: "Protect & Sign",
     category: "security",
-    description: "Sign, watermark, scrub metadata and vault your PDF with a password.",
+    description: "Sign, watermark, clean metadata and lock your PDF with a password.",
     accept: [".pdf"],
     multiple: false,
     output: ".pdf",
@@ -679,7 +679,7 @@ export const STUDIO_EXTRAS: Tool[] = [
     id: "form-filler",
     name: "Form Filler",
     category: "organize",
-    description: "Detect AcroForm fields, fill them in and flatten into a final PDF.",
+    description: "Fill interactive PDF forms and flatten them so they can't be edited.",
     accept: [".pdf"],
     multiple: false,
     output: ".pdf",
@@ -690,7 +690,7 @@ export const STUDIO_EXTRAS: Tool[] = [
     id: "bates-number",
     name: "Bates Numbering",
     category: "organize",
-    description: "Stamp sequential legal Bates IDs, headers and dates across every page.",
+    description: "Add legal page IDs like CASE-2026-0001 to every page.",
     accept: [".pdf"],
     multiple: false,
     output: ".pdf",
@@ -742,7 +742,7 @@ export const STUDIO_EXTRAS: Tool[] = [
     id: "crop-repair",
     name: "Crop & Repair",
     category: "optimize",
-    description: "Crop margins, resize to A4/Letter/Kindle and rebuild broken PDFs.",
+    description: "Trim margins, resize pages or rebuild a broken PDF.",
     accept: [".pdf"],
     multiple: false,
     output: ".pdf",
@@ -783,9 +783,6 @@ export function coverId(id: string): string {
   if (id === "ai-pdf") return "summarize-pdf";
   if (id === "ocr-pdf") return "pdf-to-text";
   if (id === "protect-sign") return "protect-pdf";
-  if (id === "bates-number") return "add-page-numbers";
-  if (id === "crop-repair") return "resize-image";
-  if (id === "form-filler") return "pdf-to-docx";
   return id;
 }
 

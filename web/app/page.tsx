@@ -1,10 +1,10 @@
-import { ArrowRight, ArrowUpRight, Layers, MousePointerClick, ShieldCheck } from "lucide-react";
+import { ArrowRight, Layers, MousePointerClick, ShieldCheck } from "lucide-react";
 import FloatingWidgets from "@/components/home/FloatingWidgets";
 import HistoryDashboard from "@/components/home/HistoryDashboard";
+import StudioExtras from "@/components/home/StudioExtras";
 import ToolDirectory from "@/components/home/ToolDirectory";
 import AdSlot from "@/components/ads/AdSlot";
 import {
-  STUDIO_EXTRAS,
   accentStyle,
   categoryName,
   coverSrc,
@@ -113,33 +113,9 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="section section--tight" aria-labelledby="studio-title">
+      <section className="section section--tight">
         <div className="shell">
-          <div className="studio-strip">
-            <div className="studio-strip__head">
-              <div>
-                <h3 id="studio-title">The Studio extras</h3>
-                <p>Deeper workspaces for the jobs a one-button tool cannot cover.</p>
-              </div>
-              <a className="btn btn--small btn--lime" href="/tools/convert-pdf">
-                Open the transformer
-              </a>
-            </div>
-            <div className="studio-strip__grid">
-              {STUDIO_EXTRAS.map((tool) => (
-                <a key={tool.id} className="studio-card" href={`/tools/${tool.id}`}>
-                  <span className="studio-card__top">
-                    <span className="studio-card__dot" style={{ background: tool.accent }} aria-hidden="true" />
-                    {tool.name}
-                  </span>
-                  <span className="studio-card__desc">{tool.description}</span>
-                  <span className="studio-card__cta">
-                    Open workspace <ArrowUpRight size={13} aria-hidden="true" />
-                  </span>
-                </a>
-              ))}
-            </div>
-          </div>
+          <StudioExtras />
         </div>
       </section>
 
