@@ -1,6 +1,7 @@
 import { ArrowRight, Layers, MousePointerClick, ShieldCheck } from "lucide-react";
 import FloatingWidgets from "@/components/home/FloatingWidgets";
 import HistoryDashboard from "@/components/home/HistoryDashboard";
+import ProMembership from "@/components/home/ProMembership";
 import StudioExtras from "@/components/home/StudioExtras";
 import ToolDirectory from "@/components/home/ToolDirectory";
 import AdSlot from "@/components/ads/AdSlot";
@@ -89,6 +90,8 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      <ProMembership />
 
       <section className="section" id="tools" aria-labelledby="tools-title">
         <div className="shell">
