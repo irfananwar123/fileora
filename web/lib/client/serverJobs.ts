@@ -1,0 +1,135 @@
+import type { ProgressFn, } from "@/lib/pdf/engine";
+
+export type ServerUser = {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  plan: string;
+} | null;
+
+export type ServerSession = {
+  user: ServerUser;
+  csrfToken: string;
+};
+
+export class AuthRequiredError extends Error {
+  constructor(message = "Sign in to use server-side processing.") {
+    super(message);
+    this.name = "AuthRequiredError";
+  }
+}
+
+let cached: { value: ServerSession; at: number } | null = null;
+
+export async function getServerSession(force = false): Promise<ServerSession> {
+  if (!force && cached && Date.now() - cached.at < 20_000) return cached.value;
+  try {
+    const response = await fetch("/api/session", { credentials: "same-origin", cache: "no-store" });
+    if (!response.ok) throw new Error("session unavailable");
+    const data = (await response.json()) as ServerSession;
+    cached = { value: data, at: Date.now() };
+    return data;
+  } catch {
+    const fallback: ServerSession = { user: null, csrfToken: "" };
+    cached = { value: fallback, at: Date.now() };
+    return fallback;
+  }
+}
+
+export function clearServerSessionCache(): void {
+  cached = null;
+}
+
+async function readError(response: Response, fallback: string): Promise<string> {
+  try {
+    const text = await response.text();
+    try {
+      const data = JSON.parse(text) as { error?: string; message?: string };
+      if (data.error) return data.error;
+      if (data.message) return data.message;
+    } catch {
+      if (text && text.length < 300 && /[a-z]{3}/i.test(text)) return text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    }
+  } catch {
+    /* ignore */
+  }
+  return fallback;
+}
+
+export type ServerJobResult = {
+  blob: Blob;
+  name: string;
+  mime: string;
+  size: number;
+  jobId: string;
+};
+
+export async function runServerJob(
+  toolId: string,
+  files: File[],
+  options: Record<string, string>,
+  report?: ProgressFn,
+): Promise<ServerJobResult> {
+  const session = await getServerSession(true);
+  if (!session.user) {
+    throw new AuthRequiredError("Sign in to use this secure server-side tool. Your files are only sent after you sign in.");
+  }
+  report?.(4, "Securing upload channel", "Session verified");
+  const form = new FormData();
+  form.append("tool_id", toolId);
+  form.append("options", JSON.stringify(options));
+  files.forEach((file) => form.append("files", file, file.name));
+  const response = await fetch("/api/jobs", {
+    method: "POST",
+    body: form,
+    credentials: "same-origin",
+    headers: { "X-CSRF-Token": session.csrfToken },
+  });
+  if (response.status === 401 || response.status === 403) {
+    clearServerSessionCache();
+    const message = await readError(response, "Your session expired. Sign in again to continue.");
+    if (response.status === 401) throw new AuthRequiredError(message);
+    throw new Error(message || "Security token expired. Reload the page and try again.");
+  }
+  if (!response.ok) throw new Error(await readError(response, "The server could not accept this job."));
+  const accepted = (await response.json()) as { id: string };
+  const jobId = accepted.id;
+  report?.(10, "Queued on secure worker", `Job ${jobId.slice(0, 8)}`);
+  const started = Date.now();
+  let lastProgress = 10;
+  while (Date.now() - started < 5 * 60_000) {
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    const poll = await fetch(`/api/jobs/${jobId}`, { credentials: "same-origin", cache: "no-store" });
+    if (poll.status === 401) throw new AuthRequiredError("Your session expired while the job was running. Sign in again.");
+    if (!poll.ok) continue;
+    const job = (await poll.json()) as {
+      status: string;
+      progress?: number;
+      message?: string;
+      error?: string;
+      download_url?: string | null;
+      output_name?: string | null;
+    };
+    if (typeof job.progress === "number") lastProgress = Math.max(lastProgress, Math.min(96, job.progress));
+    if (job.status === "COMPLETED") {
+      report?.(95, "Fetching encrypted result", job.message || "Done");
+      const download = await fetch(job.download_url || `/api/jobs/${jobId}/download`, { credentials: "same-origin" });
+      if (!download.ok) throw new Error("The finished file could not be downloaded.");
+      const blob = await download.blob();
+      report?.(100, "Finished", job.output_name || "Result ready");
+      return {
+        blob,
+        name: job.output_name || "fileora-output",
+        size: blob.size,
+        mime: blob.type || "application/octet-stream",
+        jobId,
+      };
+    }
+    if (job.status === "FAILED" || job.status === "CANCELLED") {
+      throw new Error(job.error || job.message || "The server job did not finish.");
+    }
+    report?.(lastProgress, job.message || "Server is working on your file", `Job ${jobId.slice(0, 8)}`);
+  }
+  throw new Error("This server job took too long. Try a smaller file or try again in a moment.");
+}

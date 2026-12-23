@@ -1,0 +1,750 @@
+export type MascotName = "squish" | "stitch" | "snip" | "spark" | "morph" | "vault";
+
+export type ToolOption = {
+  key: string;
+  label: string;
+  type: "text" | "select" | "number" | "password" | "hidden" | "range";
+  default?: string;
+  value?: string;
+  placeholder?: string;
+  choices?: [string, string][];
+  min?: number;
+  max?: number;
+  step?: number;
+};
+
+export type WorkspaceSpecial =
+  | "merge"
+  | "compress"
+  | "split"
+  | "ai"
+  | "ocr"
+  | "convert"
+  | "protect"
+  | "generic";
+
+export type Tool = {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  accept: string[];
+  multiple: boolean;
+  output: string;
+  popular: boolean;
+  options: ToolOption[];
+  mascot: MascotName;
+  accent: string;
+  accentSoft: string;
+  special: WorkspaceSpecial;
+  serverOnly?: boolean;
+  extra?: boolean;
+};
+
+export type MascotMeta = {
+  id: MascotName;
+  name: string;
+  role: string;
+  color: string;
+  soft: string;
+  highlight: string;
+  initial: string;
+};
+
+export const MASCOTS: Record<MascotName, MascotMeta> = {
+  squish: {
+    id: "squish",
+    name: "Squish",
+    role: "Compression helper",
+    color: "#3A5644",
+    soft: "#E2ECD9",
+    highlight: "#D8F36B",
+    initial: "S",
+  },
+  stitch: {
+    id: "stitch",
+    name: "Stitch",
+    role: "Merge helper",
+    color: "#2327D6",
+    soft: "#E0E1FF",
+    highlight: "#A9ACFF",
+    initial: "T",
+  },
+  snip: {
+    id: "snip",
+    name: "Snip",
+    role: "Split helper",
+    color: "#E02E2E",
+    soft: "#FADDD7",
+    highlight: "#FFB19B",
+    initial: "N",
+  },
+  spark: {
+    id: "spark",
+    name: "Spark",
+    role: "AI & OCR helper",
+    color: "#F5A822",
+    soft: "#FCEBC6",
+    highlight: "#FFE28A",
+    initial: "K",
+  },
+  morph: {
+    id: "morph",
+    name: "Morph",
+    role: "Convert helper",
+    color: "#758A89",
+    soft: "#DDE7E4",
+    highlight: "#BFD3CE",
+    initial: "M",
+  },
+  vault: {
+    id: "vault",
+    name: "Vault",
+    role: "Protect & sign helper",
+    color: "#060606",
+    soft: "#E2DED8",
+    highlight: "#C6B6B5",
+    initial: "V",
+  },
+};
+
+export const CATEGORIES = [
+  { id: "all", name: "All tools" },
+  { id: "organize", name: "Organize PDF" },
+  { id: "optimize", name: "Optimize PDF" },
+  { id: "convert-from-pdf", name: "Convert from PDF" },
+  { id: "convert-to-pdf", name: "Convert to PDF" },
+  { id: "security", name: "Security & Sign" },
+  { id: "image", name: "Image tools" },
+  { id: "office", name: "Office tools" },
+];
+
+const MASCOT_BY_ID: Record<string, MascotName> = {
+  "merge-pdf": "stitch",
+  "split-pdf": "snip",
+  "extract-pdf-pages": "snip",
+  "rotate-pdf": "stitch",
+  "add-page-numbers": "stitch",
+  "compress-pdf": "squish",
+  "summarize-pdf": "spark",
+  "inspect-pdf": "morph",
+  "pdf-to-png": "morph",
+  "pdf-to-jpg": "morph",
+  "pdf-to-text": "morph",
+  "pdf-to-docx": "morph",
+  "image-to-pdf": "morph",
+  "docx-to-pdf": "morph",
+  "pptx-to-pdf": "morph",
+  "txt-to-pdf": "morph",
+  "protect-pdf": "vault",
+  "unlock-pdf": "vault",
+  "jpg-to-png": "morph",
+  "png-to-jpg": "morph",
+  "webp-to-png": "morph",
+  "image-to-webp": "morph",
+  "resize-image": "morph",
+  "docx-to-text": "spark",
+  "pptx-to-text": "spark",
+  "txt-to-docx": "spark",
+  "csv-to-xlsx": "spark",
+  "xlsx-to-csv": "spark",
+};
+
+const SPECIAL_BY_ID: Record<string, WorkspaceSpecial> = {
+  "merge-pdf": "merge",
+  "compress-pdf": "compress",
+  "split-pdf": "split",
+  "summarize-pdf": "ai",
+  "ai-pdf": "ai",
+  "ocr-pdf": "ocr",
+  "convert-pdf": "convert",
+  "protect-sign": "protect",
+};
+
+function makeTool(
+  input: Omit<Tool, "mascot" | "accent" | "accentSoft" | "special" | "options"> & {
+    options?: ToolOption[];
+    special?: WorkspaceSpecial;
+  },
+): Tool {
+  const mascot = MASCOT_BY_ID[input.id] ?? "morph";
+  const meta = MASCOTS[mascot];
+  return {
+    ...input,
+    options: input.options ?? [],
+    mascot,
+    accent: meta.color,
+    accentSoft: meta.soft,
+    special: input.special ?? SPECIAL_BY_ID[input.id] ?? "generic",
+  };
+}
+
+export const TOOLS: Tool[] = [
+  makeTool({
+    id: "merge-pdf",
+    name: "Merge PDF",
+    category: "organize",
+    description: "Combine multiple PDF files into one document.",
+    accept: [".pdf"],
+    multiple: true,
+    output: ".pdf",
+    popular: true,
+  }),
+  makeTool({
+    id: "split-pdf",
+    name: "Split PDF",
+    category: "organize",
+    description: "Separate every page into its own PDF file.",
+    accept: [".pdf"],
+    multiple: false,
+    output: ".zip",
+    popular: false,
+  }),
+  makeTool({
+    id: "extract-pdf-pages",
+    name: "Extract PDF Pages",
+    category: "organize",
+    description: "Keep only the pages you need in a new PDF.",
+    accept: [".pdf"],
+    multiple: false,
+    output: ".pdf",
+    popular: false,
+    options: [
+      { key: "pages", label: "Pages to keep", type: "text", default: "1", placeholder: "e.g. 1,3-5" },
+    ],
+  }),
+  makeTool({
+    id: "rotate-pdf",
+    name: "Rotate PDF",
+    category: "organize",
+    description: "Rotate all pages or select specific page numbers.",
+    accept: [".pdf"],
+    multiple: false,
+    output: ".pdf",
+    popular: false,
+    options: [
+      {
+        key: "angle",
+        label: "Rotation",
+        type: "select",
+        default: "90",
+        choices: [
+          ["90", "90° clockwise"],
+          ["180", "180°"],
+          ["270", "270° clockwise"],
+        ],
+      },
+      { key: "pages", label: "Pages", type: "text", default: "", placeholder: "All pages — e.g. 1,3-5" },
+    ],
+  }),
+  makeTool({
+    id: "add-page-numbers",
+    name: "Add Page Numbers",
+    category: "organize",
+    description: "Add clean page numbers to every page of a PDF.",
+    accept: [".pdf"],
+    multiple: false,
+    output: ".pdf",
+    popular: false,
+    options: [
+      {
+        key: "font_size",
+        label: "Font size",
+        type: "select",
+        default: "11",
+        choices: [
+          ["9", "Small (9 pt)"],
+          ["11", "Standard (11 pt)"],
+          ["14", "Large (14 pt)"],
+        ],
+      },
+      { key: "start_number", label: "Start at page", type: "number", default: "1", placeholder: "1" },
+    ],
+  }),
+  makeTool({
+    id: "compress-pdf",
+    name: "Compress PDF",
+    category: "optimize",
+    description: "Recompress PDF content streams to reduce size.",
+    accept: [".pdf"],
+    multiple: false,
+    output: ".pdf",
+    popular: true,
+  }),
+  makeTool({
+    id: "summarize-pdf",
+    name: "Summarize PDF",
+    category: "optimize",
+    description: "Create a concise summary from a PDF's key sentences — locally, with no external AI service.",
+    accept: [".pdf"],
+    multiple: false,
+    output: ".txt",
+    popular: true,
+    options: [
+      {
+        key: "sentences",
+        label: "Summary sentences",
+        type: "select",
+        default: "5",
+        choices: [
+          ["3", "3 sentences"],
+          ["5", "5 sentences"],
+          ["8", "8 sentences"],
+        ],
+      },
+    ],
+  }),
+  makeTool({
+    id: "inspect-pdf",
+    name: "Inspect PDF",
+    category: "optimize",
+    description: "Generate a report with pages, metadata and size.",
+    accept: [".pdf"],
+    multiple: false,
+    output: ".txt",
+    popular: false,
+  }),
+  makeTool({
+    id: "pdf-to-png",
+    name: "PDF to PNG",
+    category: "convert-from-pdf",
+    description: "Render every PDF page as a sharp PNG image.",
+    accept: [".pdf"],
+    multiple: false,
+    output: ".zip",
+    popular: true,
+    options: [
+      {
+        key: "dpi",
+        label: "Resolution",
+        type: "select",
+        default: "150",
+        choices: [
+          ["96", "Standard (96 DPI)"],
+          ["150", "High (150 DPI)"],
+          ["300", "Print (300 DPI)"],
+        ],
+      },
+    ],
+  }),
+  makeTool({
+    id: "pdf-to-jpg",
+    name: "PDF to JPG",
+    category: "convert-from-pdf",
+    description: "Export each PDF page as a lightweight JPG image.",
+    accept: [".pdf"],
+    multiple: false,
+    output: ".zip",
+    popular: true,
+    options: [
+      {
+        key: "dpi",
+        label: "Resolution",
+        type: "select",
+        default: "150",
+        choices: [
+          ["96", "Standard (96 DPI)"],
+          ["150", "High (150 DPI)"],
+          ["300", "Print (300 DPI)"],
+        ],
+      },
+      {
+        key: "quality",
+        label: "JPG quality",
+        type: "select",
+        default: "85",
+        choices: [
+          ["70", "Smaller file"],
+          ["85", "Balanced"],
+          ["95", "Highest quality"],
+        ],
+      },
+    ],
+  }),
+  makeTool({
+    id: "pdf-to-text",
+    name: "PDF to Text",
+    category: "convert-from-pdf",
+    description: "Extract selectable text from a PDF document.",
+    accept: [".pdf"],
+    multiple: false,
+    output: ".txt",
+    popular: true,
+  }),
+  makeTool({
+    id: "pdf-to-docx",
+    name: "PDF to DOCX",
+    category: "convert-from-pdf",
+    description: "Create an editable Word document from a PDF's text.",
+    accept: [".pdf"],
+    multiple: false,
+    output: ".docx",
+    popular: false,
+  }),
+  makeTool({
+    id: "image-to-pdf",
+    name: "Image to PDF",
+    category: "convert-to-pdf",
+    description: "Place images into a single PDF document.",
+    accept: [".jpg", ".jpeg", ".png", ".webp", ".bmp"],
+    multiple: true,
+    output: ".pdf",
+    popular: true,
+  }),
+  makeTool({
+    id: "docx-to-pdf",
+    name: "DOCX to PDF",
+    category: "convert-to-pdf",
+    description: "Create a readable PDF from Word text and tables.",
+    accept: [".docx"],
+    multiple: false,
+    output: ".pdf",
+    popular: true,
+  }),
+  makeTool({
+    id: "pptx-to-pdf",
+    name: "PPTX to PDF",
+    category: "convert-to-pdf",
+    description: "Create a readable PDF from slide text (layout and images are not preserved).",
+    accept: [".pptx"],
+    multiple: false,
+    output: ".pdf",
+    popular: false,
+  }),
+  makeTool({
+    id: "txt-to-pdf",
+    name: "Text to PDF",
+    category: "convert-to-pdf",
+    description: "Create a clean PDF from plain text or Markdown.",
+    accept: [".txt", ".md"],
+    multiple: false,
+    output: ".pdf",
+    popular: false,
+  }),
+  makeTool({
+    id: "protect-pdf",
+    name: "Protect PDF",
+    category: "security",
+    description: "Encrypt a PDF with a password using AES-256.",
+    accept: [".pdf"],
+    multiple: false,
+    output: ".pdf",
+    popular: false,
+    serverOnly: true,
+    options: [
+      {
+        key: "password",
+        label: "Password",
+        type: "password",
+        default: "",
+        placeholder: "At least 4 characters",
+      },
+    ],
+  }),
+  makeTool({
+    id: "unlock-pdf",
+    name: "Unlock PDF",
+    category: "security",
+    description: "Remove password protection from a PDF you can open.",
+    accept: [".pdf"],
+    multiple: false,
+    output: ".pdf",
+    popular: false,
+    serverOnly: true,
+    options: [
+      {
+        key: "password",
+        label: "Current password",
+        type: "password",
+        default: "",
+        placeholder: "Leave empty if there is no password",
+      },
+    ],
+  }),
+  makeTool({
+    id: "jpg-to-png",
+    name: "JPG to PNG",
+    category: "image",
+    description: "Convert JPEG photos to lossless PNG files.",
+    accept: [".jpg", ".jpeg"],
+    multiple: false,
+    output: ".png",
+    popular: true,
+    options: [{ key: "format", label: "Output", value: "PNG", type: "hidden" }],
+  }),
+  makeTool({
+    id: "png-to-jpg",
+    name: "PNG to JPG",
+    category: "image",
+    description: "Convert PNG artwork to a compact JPEG.",
+    accept: [".png"],
+    multiple: false,
+    output: ".jpg",
+    popular: true,
+    options: [
+      { key: "format", label: "Output", value: "JPEG", type: "hidden" },
+      {
+        key: "quality",
+        label: "Quality",
+        type: "select",
+        default: "90",
+        choices: [
+          ["75", "Smaller file"],
+          ["90", "Balanced"],
+          ["98", "Highest quality"],
+        ],
+      },
+    ],
+  }),
+  makeTool({
+    id: "webp-to-png",
+    name: "WEBP to PNG",
+    category: "image",
+    description: "Turn WebP images into widely supported PNGs.",
+    accept: [".webp"],
+    multiple: false,
+    output: ".png",
+    popular: false,
+    options: [{ key: "format", label: "Output", value: "PNG", type: "hidden" }],
+  }),
+  makeTool({
+    id: "image-to-webp",
+    name: "Image to WEBP",
+    category: "image",
+    description: "Convert images to modern, efficient WebP.",
+    accept: [".jpg", ".jpeg", ".png", ".webp", ".bmp"],
+    multiple: false,
+    output: ".webp",
+    popular: false,
+    options: [
+      { key: "format", label: "Output", value: "WEBP", type: "hidden" },
+      {
+        key: "quality",
+        label: "Quality",
+        type: "select",
+        default: "85",
+        choices: [
+          ["70", "Smaller file"],
+          ["85", "Balanced"],
+          ["95", "Highest quality"],
+        ],
+      },
+    ],
+  }),
+  makeTool({
+    id: "resize-image",
+    name: "Resize Image",
+    category: "image",
+    description: "Scale an image by width, height or both, preserving proportions by default.",
+    accept: [".jpg", ".jpeg", ".png", ".webp", ".bmp"],
+    multiple: false,
+    output: ".png",
+    popular: false,
+    options: [
+      { key: "width", label: "Width (px)", type: "number", default: "", placeholder: "Auto" },
+      { key: "height", label: "Height (px)", type: "number", default: "", placeholder: "Auto" },
+      {
+        key: "keep_aspect",
+        label: "Aspect ratio",
+        type: "select",
+        default: "1",
+        choices: [
+          ["1", "Keep proportions"],
+          ["0", "Exact width × height"],
+        ],
+      },
+    ],
+  }),
+  makeTool({
+    id: "docx-to-text",
+    name: "DOCX to Text",
+    category: "office",
+    description: "Extract clean text from a Word document.",
+    accept: [".docx"],
+    multiple: false,
+    output: ".txt",
+    popular: true,
+  }),
+  makeTool({
+    id: "pptx-to-text",
+    name: "PPTX to Text",
+    category: "office",
+    description: "Extract all text and tables from a PowerPoint, slide by slide.",
+    accept: [".pptx"],
+    multiple: false,
+    output: ".txt",
+    popular: false,
+  }),
+  makeTool({
+    id: "txt-to-docx",
+    name: "Text to DOCX",
+    category: "office",
+    description: "Turn plain text into an editable Word document.",
+    accept: [".txt", ".md"],
+    multiple: false,
+    output: ".docx",
+    popular: false,
+  }),
+  makeTool({
+    id: "csv-to-xlsx",
+    name: "CSV to XLSX",
+    category: "office",
+    description: "Convert a CSV file into a formatted spreadsheet.",
+    accept: [".csv"],
+    multiple: false,
+    output: ".xlsx",
+    popular: true,
+    options: [{ key: "sheet", label: "Sheet name", type: "text", default: "Sheet1" }],
+  }),
+  makeTool({
+    id: "xlsx-to-csv",
+    name: "XLSX to CSV",
+    category: "office",
+    description: "Export a spreadsheet worksheet as CSV.",
+    accept: [".xlsx"],
+    multiple: false,
+    output: ".csv",
+    popular: false,
+    options: [{ key: "sheet_index", label: "Worksheet number", type: "number", default: "1" }],
+  }),
+];
+
+export const STUDIO_EXTRAS: Tool[] = [
+  makeTool({
+    id: "convert-pdf",
+    name: "Convert PDF",
+    category: "convert-from-pdf",
+    description: "Morph PDFs into images, text, Word or HTML — or build PDFs from images and documents.",
+    accept: [".pdf", ".png", ".jpg", ".jpeg", ".webp", ".txt", ".md", ".docx"],
+    multiple: true,
+    output: ".zip",
+    popular: true,
+    extra: true,
+  }),
+  makeTool({
+    id: "ai-pdf",
+    name: "AI PDF Chat",
+    category: "optimize",
+    description: "Summarize, question and extract insights from your PDF locally, with page citations.",
+    accept: [".pdf", ".txt", ".md"],
+    multiple: false,
+    output: ".txt",
+    popular: true,
+    extra: true,
+  }),
+  makeTool({
+    id: "ocr-pdf",
+    name: "OCR PDF",
+    category: "optimize",
+    description: "Scan pages with on-device OCR and build a searchable PDF with a selectable text layer.",
+    accept: [".pdf", ".png", ".jpg", ".jpeg"],
+    multiple: false,
+    output: ".pdf",
+    popular: false,
+    extra: true,
+    options: [
+      {
+        key: "language",
+        label: "OCR language",
+        type: "select",
+        default: "eng",
+        choices: [
+          ["eng", "English"],
+          ["spa", "Spanish"],
+          ["fra", "French"],
+          ["deu", "German"],
+        ],
+      },
+    ],
+  }),
+  makeTool({
+    id: "protect-sign",
+    name: "Protect & Sign",
+    category: "security",
+    description: "Sign, watermark, scrub metadata and vault your PDF with a password.",
+    accept: [".pdf"],
+    multiple: false,
+    output: ".pdf",
+    popular: false,
+    extra: true,
+  }),
+];
+
+export const ALL_TOOLS = [...TOOLS, ...STUDIO_EXTRAS];
+export const TOOL_MAP: Record<string, Tool> = Object.fromEntries(ALL_TOOLS.map((tool) => [tool.id, tool]));
+export const POPULAR_TOOLS = TOOLS.filter((tool) => tool.popular);
+export const ALL_SLUGS = ALL_TOOLS.map((tool) => tool.id);
+
+export function getTool(id: string): Tool | undefined {
+  return TOOL_MAP[id];
+}
+
+export function coverId(id: string): string {
+  if (id === "convert-pdf") return "pdf-to-docx";
+  if (id === "ai-pdf") return "summarize-pdf";
+  if (id === "ocr-pdf") return "pdf-to-text";
+  if (id === "protect-sign") return "protect-pdf";
+  return id;
+}
+
+export function coverSrc(id: string): string {
+  return `/static/assets/tools/${coverId(id)}.svg?v=4`;
+}
+
+export function samplePath(tool: Tool): string {
+  if (tool.id === "ocr-pdf") return "/static/samples/sample-scanned.pdf";
+  const accept = tool.accept;
+  const normalized = tool.id === "image-to-pdf" || tool.accept.some((ext) => [".jpg", ".jpeg", ".png", ".webp", ".bmp"].includes(ext))
+    ? tool.id === "image-to-pdf"
+      ? [".jpg"]
+      : accept
+    : accept;
+  if (tool.id === "jpg-to-png") return "/static/samples/sample.jpg";
+  if (tool.id === "png-to-jpg") return "/static/samples/sample.png";
+  if (tool.id === "webp-to-png") return "/static/samples/sample.webp";
+  if (tool.id === "image-to-webp") return "/static/samples/sample.png";
+  if (tool.id === "resize-image") return "/static/samples/sample.jpg";
+  if (normalized.includes(".pdf")) return "/static/samples/sample.pdf";
+  if (normalized.includes(".docx")) return "/static/samples/sample.docx";
+  if (normalized.includes(".pptx")) return "/static/samples/sample.pptx";
+  if (normalized.includes(".xlsx")) return "/static/samples/sample.xlsx";
+  if (normalized.includes(".csv")) return "/static/samples/sample.csv";
+  if (normalized.includes(".txt") || normalized.includes(".md")) {
+    return tool.id === "txt-to-docx" ? "/static/samples/sample.txt" : "/static/samples/sample.txt";
+  }
+  return "/static/samples/sample.pdf";
+}
+
+export function sampleName(tool: Tool): string {
+  const path = samplePath(tool);
+  return path.split("/").pop() || "sample.pdf";
+}
+
+export function formatBytes(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined || Number.isNaN(bytes)) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+}
+
+export function extensionOf(name: string): string {
+  const dot = name.lastIndexOf(".");
+  return dot === -1 ? "" : name.slice(dot).toLowerCase();
+}
+
+export function stripExtension(name: string): string {
+  const dot = name.lastIndexOf(".");
+  return dot <= 0 ? name : name.slice(0, dot);
+}
+
+export function categoryName(id: string): string {
+  return CATEGORIES.find((category) => category.id === id)?.name ?? "Tool";
+}
+
+export function accentStyle(tool: Pick<Tool, "accent" | "accentSoft" | "mascot">): React.CSSProperties {
+  return {
+    ["--tool-accent" as string]: tool.accent,
+    ["--tool-accent-soft" as string]: tool.accentSoft,
+    ["--tool-highlight" as string]: MASCOTS[tool.mascot].highlight,
+  };
+}
