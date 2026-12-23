@@ -202,6 +202,33 @@ CREATE TABLE IF NOT EXISTS settings (
 """
 
 
+# Additive mobile authentication storage. Only hashed refresh tokens are kept.
+# Rollback (only if the feature is ever removed): DROP TABLE IF EXISTS mobile_sessions;
+# It never touches users, jobs, events or settings.
+MOBILE_SESSIONS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS mobile_sessions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    refresh_token_hash TEXT NOT NULL,
+    previous_refresh_token_hash TEXT,
+    created_at TEXT NOT NULL,
+    last_used_at TEXT,
+    expires_at TEXT NOT NULL,
+    revoked_at TEXT,
+    revoked_reason TEXT,
+    device_name TEXT,
+    ip TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_mobile_sessions_refresh ON mobile_sessions(refresh_token_hash);
+CREATE INDEX IF NOT EXISTS idx_mobile_sessions_previous ON mobile_sessions(previous_refresh_token_hash);
+CREATE INDEX IF NOT EXISTS idx_mobile_sessions_user ON mobile_sessions(user_id);
+"""
+
+# Stable application-wide key for PostgreSQL advisory locks around schema DDL.
+# Never reuse this value for another purpose.
+SCHEMA_MIGRATION_LOCK_KEY = 0x46494C4F5241
+
+
 def _neon_direct_host(hostname: str) -> str:
     """Use the direct Neon endpoint for session state instead of its pooler.
 
@@ -423,6 +450,16 @@ def is_postgres(app=None) -> bool:
     return bool(app and app.config.get("DATABASE_URL"))
 
 
+def _lock_schema_migration(conn) -> None:
+    """Serialize schema DDL across PostgreSQL workers; no-op on SQLite.
+
+    The lock is transaction-scoped, so it is released automatically on commit
+    or rollback and can never leak back into the connection pool.
+    """
+    if is_postgres():
+        conn.execute("SELECT pg_advisory_xact_lock(?)", (SCHEMA_MIGRATION_LOCK_KEY,))
+
+
 def init_pool(app) -> None:
     """Create one bounded PostgreSQL pool per Gunicorn worker process."""
     dsn = build_dsn(app.config["DATABASE_URL"], app.config.get("DB_SSLMODE", ""))
@@ -574,6 +611,7 @@ def _statements(schema: str) -> list[str]:
 
 def init_db() -> None:
     with closing(connect_db()) as conn:
+        _lock_schema_migration(conn)
         if is_postgres():
             for statement in _statements(SCHEMA_POSTGRES):
                 conn.execute(statement)
@@ -586,8 +624,16 @@ def init_db() -> None:
 
 
 def ensure_schema_upgrades() -> None:
-    """Apply additive upgrades to databases created by earlier releases."""
+    """Apply additive upgrades to databases created by earlier releases.
+
+    Upgrades are CREATE/ALTER ... IF NOT EXISTS only. No existing table is
+    dropped, reset or recreated, so existing users, jobs, events and settings
+    are preserved on both SQLite and PostgreSQL.
+    """
     with closing(connect_db()) as conn:
+        _lock_schema_migration(conn)
+        for statement in _statements(MOBILE_SESSIONS_SCHEMA):
+            conn.execute(statement)
         if is_postgres():
             conn.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS heartbeat_at TEXT")
             conn.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0")

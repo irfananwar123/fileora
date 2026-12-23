@@ -1,0 +1,395 @@
+"""Mobile authentication, token rotation, CORS and migration tests.
+
+Run on SQLite (default):
+    python -m pytest tests/test_mobile_auth.py -v
+
+Run on PostgreSQL as well:
+    $env:FILEORA_TEST_DATABASE_URL="postgresql://user:pass@host/db"
+    $env:FILEORA_DB_SSLMODE="require"
+    python -m pytest tests/test_mobile_auth.py -v
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import sys
+import tempfile
+import unittest
+import uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from werkzeug.security import generate_password_hash
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from fileora import create_app  # noqa: E402
+from fileora.config import DevelopmentConfig  # noqa: E402
+from fileora.db import connect_db, ensure_schema_upgrades, query_one  # noqa: E402
+from fileora.mobile_auth import reset_rate_limits  # noqa: E402
+
+
+def sha256(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+class MobileAuthTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="fileora-mobile-")
+        base = Path(cls.tmp.name)
+
+        class TestConfig(DevelopmentConfig):
+            TESTING = True
+            SECRET_KEY = "mobile-test-secret-key"
+            FILEORA_ENV = "development"
+            DATABASE = str(base / "test.db")
+            FILEORA_UPLOAD_ROOT = str(base / "files")
+            DATABASE_URL = os.environ.get("FILEORA_TEST_DATABASE_URL", "").strip()
+            DB_SSLMODE = os.environ.get("FILEORA_DB_SSLMODE", "").strip()
+            DB_POOL_MIN = 1
+            DB_POOL_MAX = 3
+            DB_POOL_TIMEOUT = 1
+            PROXY_COUNT = 0
+            JOB_WORKERS = 1
+            JOB_POLL_SECONDS = 0.2
+            MOBILE_AUTH_RATE_LIMIT = 10
+            MOBILE_AUTH_RATE_WINDOW = 300
+
+        cls.app = create_app(TestConfig)
+        cls.password = "MobilePass123!"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.app.extensions["job_manager"].stop()
+        if "db_pool" in cls.app.extensions:
+            cls.app.extensions["db_pool"].close()
+        cls.tmp.cleanup()
+
+    def setUp(self):
+        reset_rate_limits()
+        self.client = self.app.test_client()
+        self._saved_config = {
+            key: self.app.config.get(key)
+            for key in (
+                "MOBILE_ACCESS_TTL",
+                "MOBILE_REFRESH_TTL",
+                "MOBILE_AUTH_RATE_LIMIT",
+                "MOBILE_AUTH_RATE_WINDOW",
+                "CORS_ALLOWED_ORIGINS",
+            )
+        }
+        self.email = f"mobile-{uuid.uuid4().hex[:10]}@fileora.test"
+        self.user_id = uuid.uuid4().hex
+        self.db_execute(
+            "INSERT INTO users (id,name,email,password_hash,role,plan,created_at) VALUES (?,?,?,?,?,?,?)",
+            (self.user_id, "Mobile Tester", self.email,
+             generate_password_hash(self.password), "user", "Free",
+             datetime.now(timezone.utc).isoformat(timespec="seconds")),
+        )
+
+    def tearDown(self):
+        reset_rate_limits()
+        for key, value in self._saved_config.items():
+            self.app.config[key] = value
+
+    # --- helpers ---------------------------------------------------------
+    def db_execute(self, sql: str, params: tuple = ()):
+        with self.app.app_context():
+            conn = connect_db()
+            try:
+                cursor = conn.execute(sql, params)
+                conn.commit()
+                return cursor
+            finally:
+                conn.close()
+
+    def db_one(self, sql: str, params: tuple = ()):
+        with self.app.app_context():
+            conn = connect_db()
+            try:
+                return query_one(conn, sql, params)
+            finally:
+                conn.close()
+
+    def login(self, password: str | None = None, email: str | None = None):
+        return self.client.post(
+            "/api/mobile/auth/login",
+            json={"email": email or self.email, "password": password or self.password,
+                  "deviceName": "Test phone"},
+        )
+
+    def login_tokens(self) -> dict:
+        response = self.login()
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        return response.get_json()
+
+    def refresh(self, token: str):
+        return self.client.post("/api/mobile/auth/refresh", json={"refreshToken": token})
+
+    def me(self, access: str | None, origin: str | None = None):
+        headers = {}
+        if access is not None:
+            headers["Authorization"] = f"Bearer {access}"
+        if origin:
+            headers["Origin"] = origin
+        return self.client.get("/api/mobile/auth/me", headers=headers)
+
+    def preflight(self, origin: str):
+        return self.client.options(
+            "/api/mobile/auth/login",
+            headers={
+                "Origin": origin,
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "authorization,content-type",
+            },
+        )
+
+    # --- login -----------------------------------------------------------
+    def test_login_returns_bearer_pair_and_stores_only_a_hash(self):
+        response = self.login()
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        data = response.get_json()
+        self.assertEqual(data["tokenType"], "Bearer")
+        self.assertTrue(data["accessToken"])
+        self.assertTrue(data["refreshToken"])
+        self.assertEqual(data["expiresIn"], self.app.config["MOBILE_ACCESS_TTL"])
+        self.assertEqual(data["user"]["email"], self.email)
+        self.assertEqual(data["user"]["role"], "user")
+        self.assertNotIn("password", response.get_data(as_text=True).lower())
+        self.assertNotIn("Set-Cookie", response.headers)
+
+        row = self.db_one("SELECT * FROM mobile_sessions WHERE user_id=?", (self.user_id,))
+        self.assertIsNotNone(row)
+        self.assertEqual(row["refresh_token_hash"], sha256(data["refreshToken"]))
+        self.assertNotEqual(row["refresh_token_hash"], data["refreshToken"])
+        self.assertIsNone(row["previous_refresh_token_hash"])
+        self.assertIsNone(row["revoked_at"])
+        user = self.db_one("SELECT last_login_at FROM users WHERE id=?", (self.user_id,))
+        self.assertIsNotNone(user["last_login_at"])
+        event = self.db_one(
+            "SELECT type FROM events WHERE user_id=? ORDER BY id DESC LIMIT 1", (self.user_id,)
+        )
+        self.assertEqual(event["type"], "mobile_login")
+
+    def test_login_rejects_wrong_password_and_unknown_email_identically(self):
+        wrong = self.login(password="definitely-wrong")
+        unknown = self.login(email=f"missing-{uuid.uuid4().hex[:8]}@fileora.test")
+        self.assertEqual(wrong.status_code, 401)
+        self.assertEqual(unknown.status_code, 401)
+        self.assertEqual(wrong.get_json()["error"], unknown.get_json()["error"])
+        self.assertIsNone(self.db_one("SELECT id FROM mobile_sessions WHERE user_id=?", (self.user_id,)))
+
+    def test_login_requires_email_and_password(self):
+        self.assertEqual(self.client.post("/api/mobile/auth/login", json={}).status_code, 400)
+        self.assertEqual(
+            self.client.post("/api/mobile/auth/login", json={"email": self.email}).status_code, 400
+        )
+
+    def test_login_is_rate_limited(self):
+        self.app.config["MOBILE_AUTH_RATE_LIMIT"] = 3
+        reset_rate_limits()
+        for _ in range(3):
+            self.assertEqual(self.login(password="wrong").status_code, 401)
+        limited = self.login(password="wrong")
+        self.assertEqual(limited.status_code, 429)
+        self.assertIn("Retry-After", limited.headers)
+        self.assertEqual(self.login().status_code, 429)
+
+    # --- access token ----------------------------------------------------
+    def test_access_token_authenticates_mobile_me(self):
+        data = self.login_tokens()
+        response = self.me(data["accessToken"])
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["user"]["id"], self.user_id)
+        self.assertNotIn("Set-Cookie", response.headers)
+
+    def test_missing_or_invalid_bearer_is_rejected(self):
+        data = self.login_tokens()
+        self.assertEqual(self.me(None).status_code, 401)
+        self.assertEqual(self.me("not-a-token").status_code, 401)
+        self.assertEqual(self.me(data["accessToken"][:-2] + "xx").status_code, 401)
+
+    def test_bearer_does_not_authenticate_the_website_session(self):
+        data = self.login_tokens()
+        response = self.client.get(
+            "/api/me", headers={"Authorization": f"Bearer {data['accessToken']}"}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.get_json()["user"])
+
+    def test_website_csrf_is_unchanged(self):
+        self.assertEqual(self.client.post("/logout").status_code, 403)
+
+    def test_access_token_expiry_is_enforced(self):
+        data = self.login_tokens()
+        self.assertEqual(self.me(data["accessToken"]).status_code, 200)
+        self.app.config["MOBILE_ACCESS_TTL"] = -1
+        self.assertEqual(self.me(data["accessToken"]).status_code, 401)
+
+    def test_session_expiry_invalidates_access_and_refresh(self):
+        data = self.login_tokens()
+        past = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat(timespec="seconds")
+        self.db_execute("UPDATE mobile_sessions SET expires_at=? WHERE user_id=?", (past, self.user_id))
+        self.assertEqual(self.me(data["accessToken"]).status_code, 401)
+        self.assertEqual(self.refresh(data["refreshToken"]).status_code, 401)
+
+    def test_role_is_validated_against_the_database(self):
+        data = self.login_tokens()
+        self.assertEqual(self.me(data["accessToken"]).get_json()["user"]["role"], "user")
+        self.db_execute("UPDATE users SET role='admin' WHERE id=?", (self.user_id,))
+        self.assertEqual(self.me(data["accessToken"]).get_json()["user"]["role"], "admin")
+        self.db_execute("UPDATE users SET role='user' WHERE id=?", (self.user_id,))
+        self.assertEqual(self.me(data["accessToken"]).get_json()["user"]["role"], "user")
+
+    def test_deleted_user_invalidates_the_session(self):
+        data = self.login_tokens()
+        self.db_execute("DELETE FROM users WHERE id=?", (self.user_id,))
+        self.assertEqual(self.me(data["accessToken"]).status_code, 401)
+        self.assertEqual(self.refresh(data["refreshToken"]).status_code, 401)
+
+    # --- refresh / rotation / reuse --------------------------------------
+    def test_refresh_rotates_and_detects_reuse(self):
+        data = self.login_tokens()
+        old_refresh = data["refreshToken"]
+        old_access = data["accessToken"]
+
+        rotated = self.refresh(old_refresh)
+        self.assertEqual(rotated.status_code, 200, rotated.get_data(as_text=True))
+        new = rotated.get_json()
+        self.assertNotEqual(new["refreshToken"], old_refresh)
+
+        row = self.db_one("SELECT * FROM mobile_sessions WHERE user_id=?", (self.user_id,))
+        self.assertEqual(row["previous_refresh_token_hash"], sha256(old_refresh))
+        self.assertEqual(row["refresh_token_hash"], sha256(new["refreshToken"]))
+
+        replay = self.refresh(old_refresh)
+        self.assertEqual(replay.status_code, 401)
+        row = self.db_one("SELECT * FROM mobile_sessions WHERE user_id=?", (self.user_id,))
+        self.assertIsNotNone(row["revoked_at"])
+        self.assertEqual(row["revoked_reason"], "refresh_reuse")
+
+        self.assertEqual(self.refresh(new["refreshToken"]).status_code, 401)
+        self.assertEqual(self.me(old_access).status_code, 401)
+
+    def test_refresh_rejects_unknown_missing_and_oversized_tokens(self):
+        self.assertEqual(self.refresh("unknown-token").status_code, 401)
+        self.assertEqual(
+            self.client.post("/api/mobile/auth/refresh", json={}).status_code, 400
+        )
+        self.assertEqual(self.refresh("x" * 600).status_code, 401)
+
+    def test_refresh_is_rate_limited_per_session(self):
+        self.app.config["MOBILE_AUTH_RATE_LIMIT"] = 2
+        reset_rate_limits()
+        data = self.login_tokens()
+        first = self.refresh(data["refreshToken"])
+        self.assertEqual(first.status_code, 200)
+        second = self.refresh(first.get_json()["refreshToken"])
+        self.assertEqual(second.status_code, 200)
+        third = self.refresh(second.get_json()["refreshToken"])
+        self.assertEqual(third.status_code, 429)
+
+    # --- logout / revoke -------------------------------------------------
+    def test_logout_with_bearer_revokes_the_session(self):
+        data = self.login_tokens()
+        response = self.client.post(
+            "/api/mobile/auth/logout",
+            headers={"Authorization": f"Bearer {data['accessToken']}"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.get_json()["revoked"])
+        self.assertEqual(self.me(data["accessToken"]).status_code, 401)
+        self.assertEqual(self.refresh(data["refreshToken"]).status_code, 401)
+        again = self.client.post(
+            "/api/mobile/auth/logout",
+            headers={"Authorization": f"Bearer {data['accessToken']}"},
+        )
+        self.assertEqual(again.status_code, 200)
+        self.assertFalse(again.get_json()["revoked"])
+
+    def test_revoke_with_refresh_token_is_idempotent(self):
+        data = self.login_tokens()
+        first = self.client.post(
+            "/api/mobile/auth/revoke", json={"refreshToken": data["refreshToken"]}
+        )
+        self.assertEqual(first.status_code, 200)
+        self.assertTrue(first.get_json()["revoked"])
+        second = self.client.post(
+            "/api/mobile/auth/revoke", json={"refreshToken": data["refreshToken"]}
+        )
+        self.assertEqual(second.status_code, 200)
+        self.assertFalse(second.get_json()["revoked"])
+        self.assertEqual(self.refresh(data["refreshToken"]).status_code, 401)
+
+    def test_logout_without_credentials_is_rejected(self):
+        self.assertEqual(self.client.post("/api/mobile/auth/logout", json={}).status_code, 400)
+
+    # --- CORS ------------------------------------------------------------
+    def test_cors_preflight_allows_only_the_exact_android_origin(self):
+        response = self.preflight("https://localhost")
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(response.headers["Access-Control-Allow-Origin"], "https://localhost")
+        self.assertNotIn("Access-Control-Allow-Credentials", response.headers)
+        self.assertIn("Authorization", response.headers["Access-Control-Allow-Headers"])
+        self.assertIn("Content-Type", response.headers["Access-Control-Allow-Headers"])
+        self.assertIn("POST", response.headers["Access-Control-Allow-Methods"])
+        self.assertIn("Origin", response.headers.get("Vary", ""))
+
+    def test_cors_rejects_unknown_origins(self):
+        for origin in ("https://evil.example", "https://localhost/", "http://localhost", "null"):
+            response = self.preflight(origin)
+            self.assertEqual(response.status_code, 403, origin)
+            self.assertNotIn("Access-Control-Allow-Origin", response.headers)
+        blocked = self.client.post(
+            "/api/mobile/auth/login",
+            json={"email": self.email, "password": self.password},
+            headers={"Origin": "https://evil.example"},
+        )
+        self.assertEqual(blocked.status_code, 403)
+        self.assertIsNone(self.db_one("SELECT id FROM mobile_sessions WHERE user_id=?", (self.user_id,)))
+
+    def test_cors_headers_are_added_to_allowed_mobile_responses_only(self):
+        data = self.login_tokens()
+        response = self.me(data["accessToken"], origin="https://localhost")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["Access-Control-Allow-Origin"], "https://localhost")
+        self.assertNotIn("Access-Control-Allow-Credentials", response.headers)
+
+        health = self.client.get("/health", headers={"Origin": "https://localhost"})
+        self.assertNotIn("Access-Control-Allow-Origin", health.headers)
+
+    def test_native_requests_without_origin_still_work(self):
+        self.assertEqual(self.login().status_code, 200)
+
+    # --- database migration ---------------------------------------------
+    def test_mobile_sessions_migration_is_idempotent_and_preserves_data(self):
+        self.login_tokens()
+        user_sql = "SELECT id,name,email,password_hash,role,plan,created_at FROM users WHERE id=?"
+        session_sql = (
+            "SELECT id,user_id,refresh_token_hash,previous_refresh_token_hash,created_at,"
+            "expires_at,revoked_at,device_name FROM mobile_sessions WHERE user_id=?"
+        )
+        before_user = dict(self.db_one(user_sql, (self.user_id,)))
+        before_session = dict(self.db_one(session_sql, (self.user_id,)))
+        tables = ("users", "jobs", "events", "settings", "mobile_sessions")
+        before_counts = {
+            table: self.db_one(f"SELECT COUNT(*) AS n FROM {table}")["n"] for table in tables
+        }
+
+        with self.app.app_context():
+            ensure_schema_upgrades()
+            ensure_schema_upgrades()
+
+        after_counts = {
+            table: self.db_one(f"SELECT COUNT(*) AS n FROM {table}")["n"] for table in tables
+        }
+        self.assertEqual(after_counts, before_counts)
+        self.assertEqual(dict(self.db_one(user_sql, (self.user_id,))), before_user)
+        self.assertEqual(dict(self.db_one(session_sql, (self.user_id,))), before_session)
+
+
+if __name__ == "__main__":
+    unittest.main()

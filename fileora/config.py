@@ -44,6 +44,18 @@ class Config:
     MAX_PENDING_JOBS = max(1, int(os.environ.get("FILEORA_MAX_PENDING_JOBS", "25")))
     STALE_JOB_MINUTES = max(5, int(os.environ.get("FILEORA_STALE_JOB_MINUTES", "15")))
 
+    # Mobile app authentication (Stage 1). Additive: the website keeps using
+    # its Flask cookie session and CSRF token unchanged.
+    MOBILE_ACCESS_TTL = max(1, int(os.environ.get("FILEORA_MOBILE_ACCESS_TTL", "900")))
+    MOBILE_REFRESH_TTL = max(60, int(os.environ.get("FILEORA_MOBILE_REFRESH_TTL", "2592000")))
+    MOBILE_AUTH_RATE_LIMIT = max(1, int(os.environ.get("FILEORA_MOBILE_AUTH_RATE_LIMIT", "10")))
+    MOBILE_AUTH_RATE_WINDOW = max(1, int(os.environ.get("FILEORA_MOBILE_AUTH_RATE_WINDOW", "300")))
+    CORS_ALLOWED_ORIGINS = tuple(
+        origin.strip().rstrip("/")
+        for origin in os.environ.get("FILEORA_CORS_ALLOWED_ORIGINS", "https://localhost").split(",")
+        if origin.strip()
+    )
+
     # Plan enforcement is always on in production; development and tests stay
     # unrestricted unless explicitly enabled for quota testing.
     PLAN_ENFORCEMENT = _flag("FILEORA_PLAN_ENFORCEMENT") or _environment() in {"production", "staging", "prod"}

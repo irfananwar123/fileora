@@ -9,7 +9,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from flask import Flask, render_template, request, session
+from flask import Flask, jsonify, render_template, request, session
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -58,6 +58,11 @@ def create_app(config_object=None) -> Flask:
 
     @app.before_request
     def enforce_csrf() -> None:
+        if request.path.startswith("/api/mobile/"):
+            # Mobile requests authenticate with Bearer/refresh tokens, never a
+            # cookie, so there is no CSRF surface. The website's CSRF check is
+            # unchanged for every other path.
+            return None
         csrf_token()  # Ensure every session has a token for meta tags/forms.
         if request.path.startswith("/api/webhooks/"):
             return None  # Billing providers authenticate with their own signatures.
@@ -66,6 +71,34 @@ def create_app(config_object=None) -> Flask:
             expected = session.get("csrf_token")
             if not expected or supplied != expected:
                 return render_template("errors.html", code=403, message="Your security token expired. Reload the page and try again."), 403
+        return None
+
+    allowed_origins = {
+        str(origin).strip().rstrip("/")
+        for origin in app.config.get("CORS_ALLOWED_ORIGINS", ())
+        if str(origin).strip()
+    }
+
+    def is_mobile_path() -> bool:
+        return request.path == "/api/mobile" or request.path.startswith("/api/mobile/")
+
+    @app.before_request
+    def mobile_cors():
+        """Exact-origin CORS for the Android app only; no wildcard, no credentials."""
+        if not is_mobile_path():
+            return None
+        origin = request.headers.get("Origin")
+        if origin and origin not in allowed_origins:
+            return jsonify({"error": "Origin not allowed."}), 403
+        if request.method == "OPTIONS":
+            response = app.response_class(status=204)
+            if origin:
+                response.headers["Access-Control-Allow-Origin"] = origin
+                response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+                response.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type"
+                response.headers["Access-Control-Max-Age"] = "600"
+                response.headers["Vary"] = "Origin"
+            return response
         return None
 
     @app.context_processor
@@ -88,6 +121,18 @@ def create_app(config_object=None) -> Flask:
         response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
         if production:
             response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        return response
+
+    @app.after_request
+    def mobile_cors_headers(response):
+        if is_mobile_path():
+            origin = request.headers.get("Origin")
+            if origin in allowed_origins:
+                response.headers["Access-Control-Allow-Origin"] = origin
+                vary = [part.strip() for part in response.headers.get("Vary", "").split(",")]
+                if "Origin" not in vary:
+                    response.headers.add("Vary", "Origin")
+                # Deliberately no Access-Control-Allow-Credentials: mobile uses Bearer tokens.
         return response
 
     compressible = {
@@ -121,11 +166,13 @@ def create_app(config_object=None) -> Flask:
 
     from .api import api_bp
     from .jobs import jobs_bp
+    from .mobile_auth import mobile_bp
     from .routes import routes_bp
 
     app.register_blueprint(routes_bp)
     app.register_blueprint(api_bp, url_prefix="/api")
     app.register_blueprint(jobs_bp)
+    app.register_blueprint(mobile_bp, url_prefix="/api/mobile")
 
     if is_postgres(app):
         init_pool(app)
