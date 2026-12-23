@@ -20,6 +20,11 @@ import {
   takePendingFiles,
   type RecentItem,
 } from "@/lib/client/fileStore";
+import {
+  clearServerSessionCache,
+  getServerSession,
+  type ServerUser,
+} from "@/lib/client/serverJobs";
 import type { ResultFile } from "@/lib/types";
 
 export type QueueStatus = "queued" | "processing" | "done" | "error";
@@ -66,6 +71,10 @@ type StudioContextValue = {
   setPageDropHandler: (handler: ((files: File[]) => void) | null) => void;
   consumePending: () => Promise<File[]>;
   downloadResult: (result: Pick<ResultFile, "name"> & { blob: Blob }) => void;
+  account: ServerUser;
+  accountReady: boolean;
+  refreshAccount: () => void;
+  signOut: () => void;
 };
 
 const StudioContext = createContext<StudioContextValue | null>(null);
@@ -92,6 +101,9 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [recent, setRecent] = useState<RecentItem[]>([]);
+  const [account, setAccount] = useState<ServerUser>(null);
+  const [accountReady, setAccountReady] = useState(false);
+  const [csrfToken, setCsrfToken] = useState("");
   const dropHandlerRef = useRef<((files: File[]) => void) | null>(null);
   const dragDepth = useRef(0);
   const navigateTimer = useRef<number | null>(null);
@@ -195,6 +207,38 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   const downloadResult = useCallback<StudioContextValue["downloadResult"]>((result) => {
     downloadBlob(result.blob, result.name);
   }, []);
+
+  /* -------------------------------- account -------------------------------- */
+  const refreshAccount = useCallback(() => {
+    setAccountReady(false);
+    void getServerSession(true).then((session) => {
+      setAccount(session.user);
+      setCsrfToken(session.csrfToken);
+      setAccountReady(true);
+    });
+  }, []);
+
+  useEffect(() => {
+    refreshAccount();
+  }, [refreshAccount]);
+
+  const signOut = useCallback(() => {
+    clearServerSessionCache();
+    // Real form POST so Flask clears the session cookie and redirects home.
+    const form = document.createElement("form");
+    form.method = "POST";
+    form.action = "/logout";
+    form.style.display = "none";
+    if (csrfToken) {
+      const input = document.createElement("input");
+      input.type = "hidden";
+      input.name = "csrf_token";
+      input.value = csrfToken;
+      form.appendChild(input);
+    }
+    document.body.appendChild(form);
+    form.submit();
+  }, [csrfToken]);
 
   /* ------------------------------ auto-routing ------------------------------ */
   const routeFiles = useCallback<StudioContextValue["routeFiles"]>((files, navigate = true) => {
@@ -310,11 +354,16 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       setPageDropHandler,
       consumePending,
       downloadResult,
+      account,
+      accountReady,
+      refreshAccount,
+      signOut,
     }),
     [
       theme, toggleTheme, paletteOpen, drawerOpen, isDragging, queue, queueStart, queueUpdate,
       queueComplete, queueFail, removeQueueItem, clearFinishedQueue, toasts, toast, recent,
       refreshRecent, rememberFile, clearRecent, routeFiles, setPageDropHandler, consumePending, downloadResult,
+      account, accountReady, refreshAccount, signOut,
     ],
   );
 

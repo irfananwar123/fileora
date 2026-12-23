@@ -4,11 +4,15 @@ import { useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import {
   Check,
+  ChevronDown,
   CircleAlert,
   History,
+  LayoutDashboard,
+  LogOut,
   Menu,
   Moon,
   Search,
+  ShieldCheck,
   Sparkles,
   Sun,
   X,
@@ -47,12 +51,33 @@ const FOOTER_CONVERT = [
 
 export default function StudioShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() || "/";
-  const { theme, toggleTheme, setPaletteOpen, setDrawerOpen, isDragging, toasts } = useStudio();
+  const { theme, toggleTheme, setPaletteOpen, setDrawerOpen, isDragging, toasts, account, accountReady, signOut } =
+    useStudio();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
 
   useEffect(() => {
     setMenuOpen(false);
+    setAccountOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!accountOpen) return;
+    const onPointer = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest(".account")) return;
+      setAccountOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setAccountOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [accountOpen]);
 
   useEffect(() => {
     let lenis: { destroy: () => void } | null = null;
@@ -120,9 +145,78 @@ export default function StudioShell({ children }: { children: ReactNode }) {
             >
               {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
             </button>
-            <a className="btn btn--small btn--ink header-signin" href="/login">
-              Sign in
-            </a>
+            {!accountReady ? (
+              <span className="account-skeleton" aria-hidden="true" />
+            ) : account ? (
+              <div className="account">
+                <button
+                  type="button"
+                  className="account__trigger"
+                  aria-haspopup="menu"
+                  aria-expanded={accountOpen}
+                  aria-label={`Account menu for ${account.name || account.email}`}
+                  onClick={() => setAccountOpen((value) => !value)}
+                >
+                  <span className="account__avatar" aria-hidden="true">
+                    {(account.name?.trim()?.[0] || account.email?.[0] || "U").toUpperCase()}
+                  </span>
+                  <span className="account__name">
+                    {account.name?.trim().split(/\s+/)[0] || account.email?.split("@")[0] || "Account"}
+                  </span>
+                  <ChevronDown size={14} aria-hidden="true" />
+                </button>
+                {accountOpen ? (
+                  <div className="account__menu" role="menu" aria-label="Account">
+                    <div className="account__head">
+                      <strong>{account.name || "Fileora account"}</strong>
+                      <span>{account.email}</span>
+                      <span className="badge badge--green">{account.plan}</span>
+                    </div>
+                    <a
+                      className="account__item"
+                      role="menuitem"
+                      href="/dashboard"
+                      onClick={() => setAccountOpen(false)}
+                    >
+                      <LayoutDashboard size={16} aria-hidden="true" /> Profile &amp; history
+                    </a>
+                    <button
+                      className="account__item"
+                      role="menuitem"
+                      type="button"
+                      onClick={() => {
+                        setAccountOpen(false);
+                        setDrawerOpen(true);
+                      }}
+                    >
+                      <History size={16} aria-hidden="true" /> Recent files
+                    </button>
+                    {account.role === "admin" ? (
+                      <a
+                        className="account__item"
+                        role="menuitem"
+                        href="/admin"
+                        onClick={() => setAccountOpen(false)}
+                      >
+                        <ShieldCheck size={16} aria-hidden="true" /> Admin console
+                      </a>
+                    ) : null}
+                    <button
+                      className="account__item account__signout"
+                      role="menuitem"
+                      type="button"
+                      onClick={signOut}
+                    >
+                      <LogOut size={16} aria-hidden="true" /> Sign out
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              <a className="btn btn--small btn--ink header-signin" href={`/login?next=${encodeURIComponent(pathname)}`}>
+                Sign in
+              </a>
+            )}
             <button
               type="button"
               className="icon-btn menu-toggle"
@@ -146,7 +240,30 @@ export default function StudioShell({ children }: { children: ReactNode }) {
                 <button type="button" className="chip" onClick={() => { setMenuOpen(false); setPaletteOpen(true); }}>
                   <Search size={13} /> Search
                 </button>
-                <a className="chip" href="/login">Sign in</a>
+                {account ? (
+                  <>
+                    <a className="chip" href="/dashboard" onClick={() => setMenuOpen(false)}>
+                      Dashboard
+                    </a>
+                    <button
+                      type="button"
+                      className="chip"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setDrawerOpen(true);
+                      }}
+                    >
+                      Recent files
+                    </button>
+                    <button type="button" className="chip" onClick={signOut}>
+                      Sign out
+                    </button>
+                  </>
+                ) : (
+                  <a className="chip" href={`/login?next=${encodeURIComponent(pathname)}`}>
+                    Sign in
+                  </a>
+                )}
               </div>
             </div>
           </div>
