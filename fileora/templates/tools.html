@@ -8,7 +8,7 @@
   <div class="container">
     <div class="catalog-hero__card" data-reveal>
       <div class="catalog-hero__copy">
-        <img class="catalog-hero__mark" src="{{ url_for('static', filename='assets/logo-mark.svg', v=2) }}" alt="" width="48" height="48" decoding="async">
+        <img class="catalog-hero__mark" src="{{ url_for('static', filename='assets/logo-mark.svg', v=3) }}" alt="" width="48" height="48" decoding="async">
         <nav class="breadcrumbs" aria-label="Breadcrumb">
           <a href="{{ url_for('routes.home') }}">Home</a>{{ icon('chevron-right') }}<span>All tools</span>
         </nav>
@@ -68,5 +68,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/catalog.js', v=2) }}" defer></script>
+<script src="{{ url_for('static', filename='js/catalog.js', v=3) }}" defer></script>
 {% endblock %}

@@ -603,31 +603,41 @@ class FileoraRegressionTests(unittest.TestCase):
         for tool in TOOLS:
             logo = assets / "tools" / f"{tool['id']}.svg"
             self.assertTrue(logo.is_file(), tool["id"])
-            self.assertIn("<svg", logo.read_text(encoding="utf-8"))
+            artwork = logo.read_text(encoding="utf-8")
+            self.assertIn("<svg", artwork)
+            self.assertIn('viewBox="0 0 400 240"', artwork)
+            self.assertIn('fill="url(#bg)"', artwork)
             response = self.client.get(f"/static/assets/tools/{tool['id']}.svg")
             try:
                 self.assertEqual(response.status_code, 200, tool["id"])
                 self.assertIn("image/svg+xml", response.content_type)
-                self.assertGreater(len(response.data), 400)
+                self.assertGreater(len(response.data), 1200)
             finally:
                 response.close()
 
         home = self.client.get("/").text
-        self.assertIn('class="tool-card__logo"', home)
-        self.assertIn("assets/tools/merge-pdf.svg", home)
-        self.assertNotIn('class="tool-card__icon"', home)
+        self.assertIn('class="tool-card__cover"', home)
+        self.assertEqual(home.count('class="quick-card__cover"'), 3)
+        self.assertIn("assets/tools/merge-pdf.svg?v=3", home)
+        self.assertNotIn('class="tool-card__logo"', home)
+        self.assertNotIn('class="quick-card__logo"', home)
         self.assertIn("assets/logo-mark.svg", home)
         tools_page = self.client.get("/tools").text
-        self.assertEqual(tools_page.count('class="tool-card__logo"'), len(TOOLS))
+        self.assertEqual(tools_page.count('class="tool-card__cover"'), len(TOOLS))
         tool_page = self.client.get("/tools/compress-pdf").text
-        self.assertIn('class="tool-hero__logo"', tool_page)
-        self.assertIn("assets/tools/compress-pdf.svg", tool_page)
+        self.assertIn('class="tool-hero__cover"', tool_page)
+        self.assertIn("assets/tools/compress-pdf.svg?v=3", tool_page)
+        self.assertIn('class="option-icon"', tool_page)
+        self.assertNotIn('class="tool-hero__logo"', tool_page)
 
         bento = self.client.get("/static/css/bento.css").text
         self.assertNotIn("backdrop-filter", bento)
         self.assertNotIn("will-change", bento)
         self.assertNotRegex(bento.lower(), r"#a3e635|#22c55e|#16a34a|#15803d|--lime|--emerald")
         self.assertIn("linear-gradient", bento)
+        self.assertIn(".tool-card__cover", bento)
+        self.assertIn(".quick-card__cover", bento)
+        self.assertIn(".tool-hero__cover", bento)
 
     def test_error_page_renders_without_database(self):
         previous = self.app.config.get("PROPAGATE_EXCEPTIONS")

@@ -1,4 +1,4 @@
-"""Generate Fileora's self-hosted silver/platinum brand artwork and tool logos.
+﻿"""Generate Fileora's self-hosted silver/platinum brand artwork and tool logos.
 
 The assets are plain SVG, need no build step, and are served from Flask's static
 folder with long-lived caching. Run from the repository root:
@@ -16,8 +16,9 @@ TOOLS = ASSETS / "tools"
 
 INK = "#172033"
 MUTED = "#64748b"
-ACCENT = "#2563eb"
+ACCENT = "#60a5fa"
 PAPER = "url(#paper)"
+SILVER = "#e2e8f0"
 
 
 def doc_path(x: float, y: float, w: float, h: float, fold: float = 6) -> str:
@@ -70,8 +71,8 @@ def text_lines(x: float, y: float, widths: tuple[float, ...]) -> str:
     out = []
     for index, width in enumerate(widths):
         out.append(
-            f'<path d="M{x} {y + index * 5.2:.1f}h{width}" fill="none" stroke="{INK}" '
-            f'stroke-width="2.2" stroke-linecap="round" opacity="{1 if index == 0 else .62}"/>'
+            f'<path d="M{x} {y + index * 5.2:.1f}h{width}" fill="none" stroke="{SILVER}" '
+            f'stroke-width="2.2" stroke-linecap="round" opacity="{0.95 if index == 0 else .58}"/>'
         )
     return "".join(out)
 
@@ -84,28 +85,54 @@ def sparkle(cx: float, cy: float, r: float, fill: str = ACCENT) -> str:
     )
 
 
-BASE_DEFS = f"""<defs>
-  <linearGradient id="bg" x1="8" y1="5" x2="56" y2="60" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="#ffffff"/><stop offset=".52" stop-color="#e9eef4"/><stop offset="1" stop-color="#c4cedb"/>
+COVER_DEFS = f"""<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="400" y2="240" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#263449"/><stop offset=".48" stop-color="#111c2e"/><stop offset="1" stop-color="#020617"/>
+  </linearGradient>
+  <radialGradient id="glow" cx="50%" cy="44%" r="62%">
+    <stop offset="0" stop-color="#dbe6f4" stop-opacity=".3"/><stop offset=".5" stop-color="#8da2bb" stop-opacity=".09"/><stop offset="1" stop-color="#0f172a" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="sheen" x1="0" y1="0" x2="400" y2="240" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#ffffff" stop-opacity=".13"/><stop offset=".45" stop-color="#ffffff" stop-opacity="0"/><stop offset="1" stop-color="#ffffff" stop-opacity=".06"/>
+  </linearGradient>
+  <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#cbd5e1" stop-opacity=".42"/><stop offset="1" stop-color="#64748b" stop-opacity="0"/>
+  </linearGradient>
+  <linearGradient id="metal" x1="18" y1="18" x2="98" y2="48" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#e2e8f0"/><stop offset="1" stop-color="#94a3b8"/>
   </linearGradient>
   <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dce4ee"/>
+    <stop offset="0" stop-color="#ffffff"/><stop offset=".62" stop-color="#eef3f9"/><stop offset="1" stop-color="#cfdae7"/>
   </linearGradient>
+  <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+    <path d="M32 0H0V32" fill="none" stroke="#e2e8f0" stroke-opacity=".075" stroke-width="1"/>
+  </pattern>
 </defs>"""
 
 
-def logo(label: str, art: str, name: str) -> str:
-    # The format pill scales its width and type to the label length.
-    width = {2: 19, 3: 24, 4: 29, 5: 33}.get(len(label), 36)
-    font = 6.2 if len(label) <= 3 else 5.4 if len(label) == 4 else 4.8
-    x = 32 - width / 2
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="{name} logo">
-  {BASE_DEFS}
-  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#bg)" stroke="#aab6c6" stroke-width="1.5"/>
-  <path d="M13 4.5h38" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" opacity=".9"/>
-  {art}
-  <rect x="{x:.1f}" y="48.5" width="{width}" height="11.5" rx="5.75" fill="#0f172a"/>
-  <text x="32" y="56.6" text-anchor="middle" font-family="Inter, Arial, Helvetica, sans-serif" font-size="{font}" font-weight="800" letter-spacing=".35" fill="#f8fafc">{label}</text>
+def cover(label: str, art: str, name: str) -> str:
+    """Full-bleed dark graphite artwork with metallic silver paper illustration."""
+    pill_w = max(54, len(label) * 9 + 26)
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" role="img" aria-label="{name} artwork">
+  {COVER_DEFS}
+  <rect width="400" height="240" fill="url(#bg)"/>
+  <rect width="400" height="240" fill="url(#grid)"/>
+  <rect width="400" height="240" fill="url(#glow)"/>
+  <path d="M258 0h142v240H112Z" fill="url(#sheen)"/>
+  <path d="M0 184c82-22 164-28 232-16 62 11 112 24 168 18v54H0Z" fill="#020617" opacity=".32"/>
+  <ellipse cx="200" cy="201" rx="148" ry="24" fill="#020617" opacity=".55"/>
+  <ellipse cx="200" cy="199" rx="126" ry="15" fill="url(#floor)"/>
+  <g transform="translate(72 22) scale(4)">
+    {art}
+  </g>
+  <rect x="42" y="18" width="{pill_w}" height="30" rx="15" fill="url(#metal)" stroke="#ffffff" stroke-opacity=".65" stroke-width="1"/>
+  <text x="{42 + pill_w / 2:.1f}" y="37.8" text-anchor="middle" font-family="Inter, Arial, Helvetica, sans-serif" font-size="12.5" font-weight="800" letter-spacing=".7" fill="#0f172a">{label}</text>
+  <g transform="translate(310 26)" opacity=".62">
+    <rect width="44" height="4" rx="2" fill="#f1f5f9"/>
+    <rect y="9" width="28" height="4" rx="2" fill="#94a3b8"/>
+    <rect y="18" width="36" height="4" rx="2" fill="#64748b"/>
+  </g>
+  <rect x="1" y="1" width="398" height="238" rx="20" fill="none" stroke="#e2e8f0" stroke-opacity=".2" stroke-width="2"/>
 </svg>
 """
 
@@ -167,7 +194,7 @@ def build_tools() -> dict[str, str]:
     )
     out["summarize-pdf"] = (
         doc_path(13, 8, 25, 32, 6) + lines(18, 20, (14, 11, 15, 8), 4.3)
-        + sparkle(46, 15, 7) + sparkle(52, 28, 3.5, INK)
+        + sparkle(46, 15, 7) + sparkle(52, 28, 3.5, SILVER)
         + f'<path d="M45 36h7" stroke="{ACCENT}" stroke-width="2.4" stroke-linecap="round"/>'
     )
     out["inspect-pdf"] = (
@@ -181,12 +208,12 @@ def build_tools() -> dict[str, str]:
     out["pdf-to-png"] = (
         doc_path(7, 10, 19, 27, 5) + lines(11, 18, (10, 8), 4)
         + arrow_right(28, 35, 25)
-        + photo(38, 14, 19, 20, checker=True) + '<path d="M41 39h10" stroke="' + MUTED + '" stroke-width="2" stroke-linecap="round"/>'
+        + photo(38, 14, 19, 20, checker=True) + '<path d="M41 39h10" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"/>'
     )
     out["pdf-to-jpg"] = (
         doc_path(7, 10, 19, 27, 5) + lines(11, 18, (10, 8), 4)
         + arrow_right(28, 35, 25)
-        + photo(38, 14, 19, 20) + '<path d="M41 39h10" stroke="' + MUTED + '" stroke-width="2" stroke-linecap="round"/>'
+        + photo(38, 14, 19, 20) + '<path d="M41 39h10" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"/>'
     )
     out["pdf-to-text"] = (
         doc_path(8, 9, 20, 29, 5) + lines(12, 17, (11, 9, 10), 4.2)
@@ -223,13 +250,13 @@ def build_tools() -> dict[str, str]:
     out["protect-pdf"] = (
         doc_path(10, 8, 25, 32, 6) + lines(15, 20, (13, 10, 12), 4.2)
         + f'<rect x="34" y="25" width="19" height="15" rx="4" fill="{ACCENT}" stroke="#fff" stroke-width="1.6"/>'
-        + '<path d="M38.5 25v-4a5 5 0 0 1 10 0v4" fill="none" stroke="' + INK + '" stroke-width="2.8" stroke-linecap="round"/>'
+        + '<path d="M38.5 25v-4a5 5 0 0 1 10 0v4" fill="none" stroke="' + SILVER + '" stroke-width="2.8" stroke-linecap="round"/>'
         + '<circle cx="43.5" cy="31.5" r="2.1" fill="#fff"/><path d="M43.5 33v3" stroke="#fff" stroke-width="2" stroke-linecap="round"/>'
     )
     out["unlock-pdf"] = (
         doc_path(10, 8, 25, 32, 6) + lines(15, 20, (13, 10, 12), 4.2)
         + f'<rect x="35" y="25" width="18" height="14" rx="4" fill="{ACCENT}"/>'
-        + '<path d="M39 25v-4a4.5 4.5 0 0 1 9 0" fill="none" stroke="' + INK + '" stroke-width="2.6" stroke-linecap="round"/>'
+        + '<path d="M39 25v-4a4.5 4.5 0 0 1 9 0" fill="none" stroke="' + SILVER + '" stroke-width="2.6" stroke-linecap="round"/>'
         + '<circle cx="44" cy="31" r="2" fill="#fff"/><path d="M44 32.5v3" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/>'
     )
 
@@ -292,7 +319,7 @@ def build_tools() -> dict[str, str]:
         + text_lines(39, 16, (13, 10, 14, 9))
     )
 
-    return {key: logo(label, art, key.replace("-", " ").title()) for key, (label, art) in {
+    return {key: cover(label, art, key.replace("-", " ").title()) for key, (label, art) in {
         "merge-pdf": ("PDF", out["merge-pdf"]),
         "split-pdf": ("ZIP", out["split-pdf"]),
         "extract-pdf-pages": ("PDF", out["extract-pdf-pages"]),
@@ -424,3 +451,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
