@@ -13,6 +13,7 @@ export type RecentItem = {
   toolId: string;
   role: "input" | "output";
   createdAt: number;
+  beforeBytes?: number;
   file: File;
 };
 
@@ -68,7 +69,7 @@ export async function listRecentFiles(): Promise<RecentItem[]> {
   return items.filter((item) => item && item.file instanceof Blob).sort((a, b) => b.createdAt - a.createdAt);
 }
 
-export async function addRecentFile(input: { file: File; toolId: string; role: "input" | "output" }): Promise<RecentItem[]> {
+export async function addRecentFile(input: { file: File; toolId: string; role: "input" | "output"; beforeBytes?: number }): Promise<RecentItem[]> {
   const current = await listRecentFiles();
   const item: RecentItem = {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -78,6 +79,7 @@ export async function addRecentFile(input: { file: File; toolId: string; role: "
     toolId: input.toolId,
     role: input.role,
     createdAt: Date.now(),
+    beforeBytes: input.beforeBytes,
     file: input.file,
   };
   let next = [item, ...current.filter((entry) => !(entry.name === item.name && entry.size === item.size && entry.toolId === item.toolId))].slice(0, 14);
@@ -90,6 +92,13 @@ export async function addRecentFile(input: { file: File; toolId: string; role: "
 
 export async function clearRecentFiles(): Promise<void> {
   await idbSet(RECENT_KEY, []);
+}
+
+export async function deleteRecentFile(id: string): Promise<RecentItem[]> {
+  const current = await listRecentFiles();
+  const next = current.filter((item) => item.id !== id);
+  await idbSet(RECENT_KEY, next);
+  return next;
 }
 
 /* ------------------------------ Pending handoff ---------------------------- */

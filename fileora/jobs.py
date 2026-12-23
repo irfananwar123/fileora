@@ -20,6 +20,7 @@ import pymupdf as fitz
 
 from .converters import ConversionCancelled, MAX_IMAGE_PIXELS, convert
 from .db import close_db, get_db, is_postgres, log_event, query_all, query_one, setting, utcnow
+from .plans import PlanLimitError, check_job_allowed, limits_for
 from .security import current_user, login_required, new_id
 from .tools import TOOL_MAP
 
@@ -217,6 +218,8 @@ def create_job():
     if not uploads:
         return jsonify({"error": "Select at least one file."}), 400
     max_files = 10 if tool["multiple"] else 1
+    if current_app.config.get("PLAN_ENFORCEMENT"):
+        max_files = min(max_files, int(limits_for(user)["batch"]))
     if len(uploads) > max_files:
         return jsonify({"error": f"This tool accepts {max_files} file{'s' if max_files > 1 else ''} at a time."}), 400
     options = _json_options(request.form.get("options", "{}"))
@@ -227,6 +230,8 @@ def create_job():
     source_dir.mkdir(parents=True, exist_ok=True)
 
     names: list[str] = []
+    sizes: list[int] = []
+    paths: list[Path] = []
     total_bytes = 0
     for index, upload in enumerate(uploads):
         ext = _extension(upload.filename)
@@ -242,11 +247,37 @@ def create_job():
             shutil.rmtree(job_dir, ignore_errors=True)
             return jsonify({"error": f"{original} exceeds the 50 MB file limit."}), 413
         names.append(original)
+        sizes.append(size)
+        paths.append(path)
         total_bytes += size
 
     conn = None
     try:
         conn = get_db()
+        if current_app.config.get("PLAN_ENFORCEMENT"):
+            limits = limits_for(user)
+            max_pages = limits["maxPages"]
+            if max_pages is not None:
+                total_pages = 0
+                for source_path in paths:
+                    if source_path.suffix.lower() != ".pdf":
+                        continue
+                    try:
+                        document = fitz.open(str(source_path))
+                        try:
+                            total_pages += document.page_count
+                        finally:
+                            document.close()
+                    except Exception:
+                        continue
+                if total_pages > int(max_pages):
+                    raise PlanLimitError(
+                        f"This document has {total_pages} pages. The {limits['name']} plan allows "
+                        f"{max_pages} pages per job - upgrade to Pro for unlimited pages.",
+                        413,
+                        {"limit": "maxPages", "allowed": max_pages, "plan": limits["name"]},
+                    )
+            check_job_allowed(user, conn, list(zip(names, sizes)), len(names))
         active = query_one(
             conn,
             "SELECT COUNT(*) AS n FROM jobs WHERE status IN ('QUEUED','VALIDATING','PROCESSING','FINALIZING')",
@@ -266,6 +297,9 @@ def create_job():
             ),
         )
         log_event(conn, "job_created", f"{tool['name']} queued with {len(names)} file(s)", user["id"], request.remote_addr)
+    except PlanLimitError as error:
+        shutil.rmtree(job_dir, ignore_errors=True)
+        return jsonify({"error": error.message, "upgrade": error.upgrade}), error.status
     except Exception:
         current_app.logger.exception("Could not create the conversion job")
         if conn is not None:

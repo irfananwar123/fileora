@@ -59,6 +59,8 @@ def create_app(config_object=None) -> Flask:
     @app.before_request
     def enforce_csrf() -> None:
         csrf_token()  # Ensure every session has a token for meta tags/forms.
+        if request.path.startswith("/api/webhooks/"):
+            return None  # Billing providers authenticate with their own signatures.
         if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
             supplied = request.headers.get("X-CSRF-Token") or request.form.get("csrf_token")
             expected = session.get("csrf_token")

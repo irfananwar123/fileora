@@ -44,6 +44,14 @@ class Config:
     MAX_PENDING_JOBS = max(1, int(os.environ.get("FILEORA_MAX_PENDING_JOBS", "25")))
     STALE_JOB_MINUTES = max(5, int(os.environ.get("FILEORA_STALE_JOB_MINUTES", "15")))
 
+    # Plan enforcement is always on in production; development and tests stay
+    # unrestricted unless explicitly enabled for quota testing.
+    PLAN_ENFORCEMENT = _flag("FILEORA_PLAN_ENFORCEMENT") or _environment() in {"production", "staging", "prod"}
+    STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "").strip()
+    RAZORPAY_WEBHOOK_SECRET = os.environ.get("RAZORPAY_WEBHOOK_SECRET", "").strip()
+    STRIPE_PAYMENT_LINK = os.environ.get("STRIPE_PAYMENT_LINK", "").strip()
+    RAZORPAY_PAYMENT_LINK = os.environ.get("RAZORPAY_PAYMENT_LINK", "").strip()
+
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
     SESSION_COOKIE_SECURE = False

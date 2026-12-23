@@ -1,9 +1,15 @@
 import { ArrowRight, ArrowUpRight, Layers, MousePointerClick, ShieldCheck } from "lucide-react";
-import MascotCrew from "@/components/mascots/MascotCrew";
-import UniversalDropzone from "@/components/home/UniversalDropzone";
+import FloatingWidgets from "@/components/home/FloatingWidgets";
+import HistoryDashboard from "@/components/home/HistoryDashboard";
 import ToolDirectory from "@/components/home/ToolDirectory";
-import LivePanel from "@/components/home/LivePanel";
-import { STUDIO_EXTRAS, accentStyle, categoryName, coverSrc, getTool, type Tool } from "@/lib/tools";
+import {
+  STUDIO_EXTRAS,
+  accentStyle,
+  categoryName,
+  coverSrc,
+  getTool,
+  type Tool,
+} from "@/lib/tools";
 
 const QUICK_IDS = ["merge-pdf", "compress-pdf", "ai-pdf"];
 
@@ -17,63 +23,31 @@ function quickTools(): Tool[] {
 export default function HomePage() {
   return (
     <>
-      <section className="hero">
-        <div className="shell hero__grid">
-          <div className="hero__copy">
-            <span className="eyebrow eyebrow--lime">32 friendly PDF tools</span>
-            <h1 className="hero__title">
-              PDF chores, <em>handled</em> by a tiny{" "}
-              <span className="ink-chip">mascot crew.</span>
+      <section className="hero hero--clario">
+        <div className="shell">
+          <div className="hero-clario">
+            <span className="eyebrow eyebrow--paper">The PDF workspace for people in a hurry</span>
+            <h1 className="hero__title hero__title--center">
+              PDF clarity, <em>engineered</em> for speed.
             </h1>
-            <p className="hero__lede">
-              Merge, split, compress, convert, OCR, summarize and sign documents in seconds. The helpers do the
-              heavy lifting right in your browser.
+            <p className="hero__lede hero__lede--center">
+              Merge, split, compress, convert, OCR, summarize and sign - with instant previews, real on-device
+              processing and a crew of helpers that never make you wait.
             </p>
-            <UniversalDropzone />
-            <div className="hero__trust">
-              <span className="badge badge--green">On-device by default</span>
-              <span className="badge">No sign-up to start</span>
-              <span className="badge">60 fps processing theatre</span>
-            </div>
-            <div className="hero__actions">
-              <a className="btn btn--primary btn--large" href="/tools">
-                Browse all tools <ArrowRight size={18} aria-hidden="true" />
+            <div className="hero__actions hero__actions--center">
+              <a className="btn btn--primary btn--large" href="#drop">
+                Drop a PDF to Start <ArrowRight size={17} aria-hidden="true" />
               </a>
-              <a className="btn btn--large" href="/tools/ai-pdf">
-                Chat with a PDF
+              <a className="btn btn--large btn--glass" href="/pricing">
+                Explore Pro Plans
               </a>
             </div>
-          </div>
-
-          <div className="hero__stage" aria-hidden="true">
-            <span className="eyebrow eyebrow--paper hero__stage-badge">The crew</span>
-            <div className="hero__stage-deck">
-              <div className="page-slab page-slab--1">
-                <span />
-                <span />
-                <span />
-                <span />
-              </div>
-              <div className="page-slab page-slab--2">
-                <span />
-                <span />
-                <span />
-                <span />
-              </div>
-              <div className="page-slab page-slab--3">
-                <span />
-                <span />
-                <span />
-                <span />
-              </div>
-            </div>
-            <div className="hero__stage-mascots">
-              <MascotCrew variant="hero" size={76} showNames={false} />
-            </div>
-            <span className="hero__stage-caption">Squish · Stitch · Snip · Spark · Morph · Vault</span>
+            <FloatingWidgets />
           </div>
         </div>
       </section>
+
+      <HistoryDashboard />
 
       <section className="section" aria-labelledby="quick-title">
         <div className="shell">
@@ -131,8 +105,6 @@ export default function HomePage() {
         </div>
       </section>
 
-      <LivePanel />
-
       <section className="section section--tight" aria-labelledby="studio-title">
         <div className="shell">
           <div className="studio-strip">
@@ -184,7 +156,7 @@ export default function HomePage() {
               <MousePointerClick size={18} aria-hidden="true" />
             </article>
             <article className="step-card">
-              <span className="step-card__num" style={{ background: "#2327D6", color: "#fff" }}>
+              <span className="step-card__num" style={{ background: "#B2B3CD", color: "#050505" }}>
                 2
               </span>
               <h3>Tune it visually</h3>
@@ -195,7 +167,7 @@ export default function HomePage() {
               <Layers size={18} aria-hidden="true" />
             </article>
             <article className="step-card">
-              <span className="step-card__num" style={{ background: "#D8F36B" }}>
+              <span className="step-card__num" style={{ background: "#CABAC3" }}>
                 3
               </span>
               <h3>Run &amp; chain</h3>

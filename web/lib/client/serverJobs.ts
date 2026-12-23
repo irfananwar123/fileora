@@ -8,9 +8,36 @@ export type ServerUser = {
   plan: string;
 } | null;
 
+export type PlanInfo = {
+  tier: "free" | "pro";
+  name: string;
+  dailyTasks: number | null;
+  usedToday: number;
+  remaining: number | null;
+  maxFileMb: number;
+  maxPages: number | null;
+  batch: number;
+  historyDays: number;
+  enforced: boolean;
+};
+
+export const FREE_PLAN: PlanInfo = {
+  tier: "free",
+  name: "Free",
+  dailyTasks: 3,
+  usedToday: 0,
+  remaining: 3,
+  maxFileMb: 15,
+  maxPages: 25,
+  batch: 2,
+  historyDays: 1,
+  enforced: false,
+};
+
 export type ServerSession = {
   user: ServerUser;
   csrfToken: string;
+  plan: PlanInfo;
 };
 
 export class AuthRequiredError extends Error {
@@ -28,10 +55,11 @@ export async function getServerSession(force = false): Promise<ServerSession> {
     const response = await fetch("/api/session", { credentials: "same-origin", cache: "no-store" });
     if (!response.ok) throw new Error("session unavailable");
     const data = (await response.json()) as ServerSession;
-    cached = { value: data, at: Date.now() };
-    return data;
+    const normalized: ServerSession = { user: data.user ?? null, csrfToken: data.csrfToken ?? "", plan: data.plan ?? FREE_PLAN };
+    cached = { value: normalized, at: Date.now() };
+    return normalized;
   } catch {
-    const fallback: ServerSession = { user: null, csrfToken: "" };
+    const fallback: ServerSession = { user: null, csrfToken: "", plan: FREE_PLAN };
     cached = { value: fallback, at: Date.now() };
     return fallback;
   }

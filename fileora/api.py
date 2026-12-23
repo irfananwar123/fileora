@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -9,6 +12,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from .db import get_db, log_event, query_all, query_one, setting, utcnow
 from .jobs import job_to_dict
+from .plans import plan_payload
 from .security import admin_required, csrf_token, current_user, login_required
 from .tools import CATEGORIES, public_tools
 
@@ -17,12 +21,21 @@ api_bp = Blueprint("api", __name__)
 
 @api_bp.get("/session")
 def session_info():
-    """Expose the signed-in user and CSRF token to the studio frontend."""
+    """Expose the signed-in user, CSRF token and plan entitlements to the studio."""
     user = current_user()
+    conn = None
+    if user:
+        try:
+            conn = get_db()
+        except Exception:
+            conn = None
+    plan = plan_payload(user, conn)
+    plan["enforced"] = bool(current_app.config.get("PLAN_ENFORCEMENT"))
     return jsonify(
         {
             "user": {key: user.get(key) for key in ("id", "name", "email", "role", "plan")} if user else None,
             "csrfToken": csrf_token(),
+            "plan": plan,
         }
     )
 
@@ -314,3 +327,114 @@ def change_role(user_id: str):
     conn.execute("UPDATE users SET role=? WHERE id=?", (role, user_id))
     log_event(conn, "role_changed", f"Role changed to {role}", current_user()["id"], request.remote_addr)
     return jsonify({"ok": True})
+
+
+@api_bp.post("/admin/users/<user_id>/plan")
+@admin_required
+def change_plan(user_id: str):
+    """Grant or revoke Pro without a billing provider (support/admin path)."""
+    data = request.get_json(silent=True) or {}
+    requested = str(data.get("plan", "")).strip().lower()
+    if requested not in {"free", "pro", "team"}:
+        return jsonify({"error": "Plan must be Free, Pro or Team."}), 400
+    conn = get_db()
+    target = query_one(conn, "SELECT id FROM users WHERE id=?", (user_id,))
+    if not target:
+        return jsonify({"error": "User not found."}), 404
+    plan = {"free": "Free", "pro": "Pro", "team": "Team"}[requested]
+    conn.execute("UPDATE users SET plan=? WHERE id=?", (plan, user_id))
+    log_event(conn, "plan_changed", f"Plan changed to {plan}", current_user()["id"], request.remote_addr)
+    return jsonify({"ok": True, "plan": plan})
+
+
+@api_bp.post("/billing/checkout")
+@login_required
+def billing_checkout():
+    data = request.get_json(silent=True) or {}
+    provider = str(data.get("provider", "stripe")).strip().lower()
+    link = current_app.config.get("STRIPE_PAYMENT_LINK" if provider == "stripe" else "RAZORPAY_PAYMENT_LINK", "")
+    if not link:
+        return jsonify({"error": "Billing is not configured on this deployment yet."}), 503
+    return jsonify({"url": link, "provider": provider})
+
+
+def _verify_stripe_signature(body: bytes, header: str, secret: str) -> bool:
+    parts = dict(part.split("=", 1) for part in header.split(",") if "=" in part)
+    timestamp = parts.get("t", "")
+    signature = parts.get("v1", "")
+    if not timestamp or not signature:
+        return False
+    try:
+        if abs(time.time() - int(timestamp)) > 300:
+            return False
+    except ValueError:
+        return False
+    expected = hmac.new(secret.encode(), f"{timestamp}.".encode() + body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, signature)
+
+
+@api_bp.post("/webhooks/billing")
+def billing_webhook():
+    """Verified Stripe / Razorpay webhook: the only path that changes a plan."""
+    body = request.get_data() or b""
+    stripe_header = request.headers.get("Stripe-Signature", "")
+    razorpay_header = request.headers.get("X-Razorpay-Signature", "")
+    email = ""
+    plan = ""
+    provider = ""
+    event: dict = {}
+
+    if stripe_header:
+        provider = "stripe"
+        secret = current_app.config.get("STRIPE_WEBHOOK_SECRET", "")
+        if not secret or not _verify_stripe_signature(body, stripe_header, secret):
+            return jsonify({"error": "Invalid Stripe signature."}), 400
+        try:
+            event = json.loads(body or b"{}")
+        except ValueError:
+            return jsonify({"error": "Invalid Stripe payload."}), 400
+        obj = (event.get("data") or {}).get("object") or {}
+        email = (
+            obj.get("customer_email")
+            or (obj.get("customer_details") or {}).get("email")
+            or (obj.get("metadata") or {}).get("email")
+            or ""
+        ).strip().lower()
+        kind = event.get("type", "")
+        if kind in {"checkout.session.completed", "customer.subscription.updated", "invoice.payment_succeeded"}:
+            plan = "Pro"
+        elif kind in {"customer.subscription.deleted", "invoice.payment_failed"}:
+            plan = "Free"
+    elif razorpay_header:
+        provider = "razorpay"
+        secret = current_app.config.get("RAZORPAY_WEBHOOK_SECRET", "")
+        if not secret:
+            return jsonify({"error": "Razorpay billing is not configured."}), 503
+        expected = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(expected, razorpay_header):
+            return jsonify({"error": "Invalid Razorpay signature."}), 400
+        try:
+            event = json.loads(body or b"{}")
+        except ValueError:
+            return jsonify({"error": "Invalid Razorpay payload."}), 400
+        payload = event.get("payload") or {}
+        payment = (payload.get("payment") or {}).get("entity") or {}
+        subscription = (payload.get("subscription") or {}).get("entity") or {}
+        email = (payment.get("email") or subscription.get("email") or "").strip().lower()
+        kind = event.get("event", "")
+        if kind in {"payment.captured", "subscription.activated", "subscription.charged"}:
+            plan = "Pro"
+        elif kind in {"subscription.cancelled", "subscription.halted", "payment.failed"}:
+            plan = "Free"
+    else:
+        return jsonify({"error": "Missing billing signature."}), 400
+
+    if not email or not plan:
+        return jsonify({"received": True, "updated": False})
+    conn = get_db()
+    row = query_one(conn, "SELECT id FROM users WHERE LOWER(email)=LOWER(?)", (email,))
+    if not row:
+        return jsonify({"received": True, "updated": False})
+    conn.execute("UPDATE users SET plan=? WHERE id=?", (plan, row["id"]))
+    log_event(conn, "plan_updated", f"{provider} webhook set plan to {plan}", row["id"], request.remote_addr)
+    return jsonify({"received": True, "updated": True})

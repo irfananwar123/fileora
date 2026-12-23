@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { motion } from "framer-motion";
 import {
   Check,
   ChevronDown,
@@ -16,6 +17,7 @@ import {
   Sparkles,
   Sun,
   X,
+  Zap,
 } from "lucide-react";
 import { useStudio } from "@/components/providers/StudioProvider";
 import CommandPalette from "./CommandPalette";
@@ -24,11 +26,11 @@ import RecentDrawer from "./RecentDrawer";
 import MascotCrew from "@/components/mascots/MascotCrew";
 
 const NAV = [
-  { href: "/", label: "Home" },
-  { href: "/tools", label: "All tools" },
-  { href: "/tools/ai-pdf", label: "AI PDF" },
-  { href: "/tools/ocr-pdf", label: "OCR" },
+  { href: "/tools", label: "Tools" },
+  { href: "/#history", label: "History" },
+  { href: "/workflows", label: "Workflows" },
   { href: "/pricing", label: "Pricing" },
+  { href: "/api-docs", label: "API" },
 ];
 
 const FOOTER_POPULAR = [
@@ -51,7 +53,7 @@ const FOOTER_CONVERT = [
 
 export default function StudioShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() || "/";
-  const { theme, toggleTheme, setPaletteOpen, setDrawerOpen, isDragging, toasts, account, accountReady, signOut } =
+  const { theme, toggleTheme, setPaletteOpen, setDrawerOpen, isDragging, toasts, account, accountReady, plan, signOut } =
     useStudio();
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -103,6 +105,7 @@ export default function StudioShell({ children }: { children: ReactNode }) {
 
   const isActive = (href: string) => {
     if (href === "/") return pathname === "/";
+    if (href === "/#history") return pathname === "/";
     if (href === "/tools") return pathname === "/tools" || pathname.startsWith("/tools/");
     return pathname === href || pathname.startsWith(`${href}/`);
   };
@@ -122,19 +125,49 @@ export default function StudioShell({ children }: { children: ReactNode }) {
           </a>
           <nav className="nav" aria-label="Primary">
             {NAV.map((item) => (
-              <a key={item.href} href={item.href} className="nav__link" data-active={isActive(item.href) ? "true" : "false"}>
-                {item.label}
+              <a
+                key={item.href}
+                href={item.href}
+                className="nav__link"
+                data-active={isActive(item.href) ? "true" : "false"}
+              >
+                {isActive(item.href) ? (
+                  <motion.span
+                    className="nav__pill"
+                    layoutId="studio-nav-pill"
+                    transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                  />
+                ) : null}
+                <span className="nav__label">{item.label}</span>
               </a>
             ))}
           </nav>
           <div className="header-actions">
+            <a
+              className="plan-badge"
+              data-tier={plan.tier}
+              href="/pricing"
+              title={plan.tier === "pro" ? "Pro plan" : "Free plan - see what Pro unlocks"}
+            >
+              {plan.tier === "pro" ? (
+                <>
+                  <Zap size={12} aria-hidden="true" /> PRO
+                </>
+              ) : (
+                <>
+                  Free
+                  {account && plan.dailyTasks !== null ? (
+                    <span className="plan-badge__count num">
+                      · {plan.remaining}/{plan.dailyTasks} left
+                    </span>
+                  ) : null}
+                </>
+              )}
+            </a>
             <button type="button" className="search-pill" onClick={() => setPaletteOpen(true)} aria-label="Search tools (Ctrl+K)">
               <Search size={15} aria-hidden="true" />
-              <span className="search-pill__text">Search tools</span>
+              <span className="search-pill__text">Search</span>
               <span className="kbd">Ctrl K</span>
-            </button>
-            <button type="button" className="icon-btn" aria-label="Recent files" title="Recent files (on-device)" onClick={() => setDrawerOpen(true)}>
-              <History size={17} />
             </button>
             <button
               type="button"
@@ -237,6 +270,9 @@ export default function StudioShell({ children }: { children: ReactNode }) {
                     {item.label}
                   </a>
                 ))}
+                <a className="chip" href="/pricing">
+                  {plan.tier === "pro" ? "PRO" : "Free plan"}
+                </a>
                 <button type="button" className="chip" onClick={() => { setMenuOpen(false); setPaletteOpen(true); }}>
                   <Search size={13} /> Search
                 </button>
@@ -314,7 +350,8 @@ export default function StudioShell({ children }: { children: ReactNode }) {
               <h4>Studio</h4>
               <ul>
                 <li><a href="/tools">All 28 tools</a></li>
-                <li><a href="/tools/convert-pdf">Format transformer</a></li>
+                <li><a href="/workflows">Workflows</a></li>
+                <li><a href="/api-docs">API docs</a></li>
                 <li><a href="/pricing">Pricing</a></li>
                 <li><a href="/login">Sign in</a></li>
                 <li><a href="/dashboard">Dashboard</a></li>

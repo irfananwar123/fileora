@@ -175,6 +175,32 @@
     return { load, state };
   };
 
+  const planButton = (user) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn btn--ghost btn--sm";
+    const pro = ["pro", "team", "enterprise", "business", "premium"].includes(String(user.plan || "").toLowerCase());
+    button.textContent = pro ? "Set Free" : "Grant Pro";
+    button.addEventListener("click", async () => {
+      button.classList.add("is-loading");
+      try {
+        const response = await fetch(`/api/admin/users/${user.id}/plan`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+          body: JSON.stringify({ plan: pro ? "Free" : "Pro" }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || "Could not change plan.");
+        usersPager.load();
+        loadSummary();
+        window.Fileora?.toast("Plan updated.", "success", "Saved");
+      } catch (error) {
+        window.Fileora?.toast(error.message, "error", "Plan change failed");
+      } finally { button.classList.remove("is-loading"); }
+    });
+    return button;
+  };
+
   const roleButton = (user) => {
     const cell = document.createElement("td");
     cell.className = "text-right";
@@ -199,7 +225,11 @@
         window.Fileora?.toast(error.message, "error", "Role change failed");
       } finally { button.classList.remove("is-loading"); }
     });
-    cell.append(button);
+    const wrap = document.createElement("div");
+    wrap.style.display = "inline-flex";
+    wrap.style.gap = "6px";
+    wrap.append(button, planButton(user));
+    cell.append(wrap);
     return cell;
   };
 

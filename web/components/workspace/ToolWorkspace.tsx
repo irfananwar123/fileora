@@ -23,6 +23,7 @@ import AiStudio from "./controls/AiStudio";
 import OcrStudio from "./controls/OcrStudio";
 import ConvertStudio from "./controls/ConvertStudio";
 import ProtectStudio from "./controls/ProtectStudio";
+import UpgradeModal from "@/components/ui/UpgradeModal";
 import {
   accentStyle,
   categoryName,
@@ -163,6 +164,8 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
   const [detail, setDetail] = useState<WorkspaceDetail>({});
   const [error, setError] = useState<string | null>(null);
   const [sampleLoading, setSampleLoading] = useState(false);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
 
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
@@ -242,6 +245,25 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
       return;
     }
     const rawFiles = files.map((item) => item.file);
+    const needsServer = tool.serverOnly || (tool.id === "protect-sign" && Boolean(runConfig.protect?.password));
+    if (needsServer && studio.plan.enforced) {
+      const maxBytes = studio.plan.maxFileMb * 1024 * 1024;
+      const oversized = rawFiles.find((file) => file.size > maxBytes);
+      if (oversized) {
+        const message = `${oversized.name} is ${formatBytes(oversized.size)} - the ${studio.plan.name} plan allows ${studio.plan.maxFileMb} MB per secure-server file.`;
+        setError(message);
+        setUpgradeReason(message);
+        setUpgradeOpen(true);
+        return;
+      }
+      if (studio.plan.dailyTasks !== null && (studio.plan.remaining ?? 0) <= 0) {
+        const message = `You have used all ${studio.plan.dailyTasks} server tasks for today on the ${studio.plan.name} plan.`;
+        setError(message);
+        setUpgradeReason(message);
+        setUpgradeOpen(true);
+        return;
+      }
+    }
     setPhase("processing");
     phaseRef.current = "processing";
     setError(null);
@@ -370,7 +392,9 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
         file: new File([output.blob], output.name, { type: output.mime || "application/octet-stream" }),
         toolId: tool.id,
         role: "output",
+        beforeBytes: totalSize,
       });
+      studio.refreshAccount();
       toast(`${tool.name} finished - ${output.name}`, "success");
     } catch (err) {
       const message = err instanceof Error ? err.message : "Something went wrong while processing this file.";
@@ -379,11 +403,15 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
       phaseRef.current = "error";
       queueFail(queueId, message);
       toast(message, "error");
+      if (/upgrade|plan allows|tasks for today|daily|quota/i.test(message)) {
+        setUpgradeReason(message);
+        setUpgradeOpen(true);
+      }
       if (err instanceof AuthRequiredError) {
         setProgress((current) => ({ ...current, label: "Sign in required", detail: message }));
       }
     }
-  }, [tool, files, options, runConfig, totalSize, queueStart, queueUpdate, queueComplete, queueFail, rememberFile, toast]);
+  }, [tool, files, options, runConfig, totalSize, queueStart, queueUpdate, queueComplete, queueFail, rememberFile, toast, studio]);
 
   runRef.current = run;
 
@@ -640,6 +668,12 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
           </aside>
         </div>
       </div>
+      <UpgradeModal
+        open={upgradeOpen}
+        onClose={() => setUpgradeOpen(false)}
+        plan={studio.plan}
+        reason={upgradeReason}
+      />
     </div>
   );
 }

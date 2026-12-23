@@ -22,7 +22,9 @@ import {
 } from "@/lib/client/fileStore";
 import {
   clearServerSessionCache,
+  FREE_PLAN,
   getServerSession,
+  type PlanInfo,
   type ServerUser,
 } from "@/lib/client/serverJobs";
 import type { ResultFile } from "@/lib/types";
@@ -65,7 +67,7 @@ type StudioContextValue = {
   toast: (message: string, tone?: ToastTone) => void;
   recent: RecentItem[];
   refreshRecent: () => void;
-  rememberFile: (input: { file: File; toolId: string; role: "input" | "output" }) => void;
+  rememberFile: (input: { file: File; toolId: string; role: "input" | "output"; beforeBytes?: number }) => void;
   clearRecent: () => void;
   routeFiles: (files: File[], navigate?: boolean) => { toolId: string; reason: string };
   setPageDropHandler: (handler: ((files: File[]) => void) | null) => void;
@@ -73,6 +75,7 @@ type StudioContextValue = {
   downloadResult: (result: Pick<ResultFile, "name"> & { blob: Blob }) => void;
   account: ServerUser;
   accountReady: boolean;
+  plan: PlanInfo;
   refreshAccount: () => void;
   signOut: () => void;
 };
@@ -103,6 +106,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   const [recent, setRecent] = useState<RecentItem[]>([]);
   const [account, setAccount] = useState<ServerUser>(null);
   const [accountReady, setAccountReady] = useState(false);
+  const [plan, setPlan] = useState<PlanInfo>(FREE_PLAN);
   const [csrfToken, setCsrfToken] = useState("");
   const dropHandlerRef = useRef<((files: File[]) => void) | null>(null);
   const dragDepth = useRef(0);
@@ -213,6 +217,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     setAccountReady(false);
     void getServerSession(true).then((session) => {
       setAccount(session.user);
+      setPlan(session.plan ?? FREE_PLAN);
       setCsrfToken(session.csrfToken);
       setAccountReady(true);
     });
@@ -356,6 +361,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       downloadResult,
       account,
       accountReady,
+      plan,
       refreshAccount,
       signOut,
     }),
@@ -363,7 +369,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       theme, toggleTheme, paletteOpen, drawerOpen, isDragging, queue, queueStart, queueUpdate,
       queueComplete, queueFail, removeQueueItem, clearFinishedQueue, toasts, toast, recent,
       refreshRecent, rememberFile, clearRecent, routeFiles, setPageDropHandler, consumePending, downloadResult,
-      account, accountReady, refreshAccount, signOut,
+      account, accountReady, plan, refreshAccount, signOut,
     ],
   );
 

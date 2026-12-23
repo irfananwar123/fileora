@@ -94,7 +94,26 @@ def tool_detail(tool_id: str):
 
 @routes_bp.get("/pricing")
 def pricing():
+    studio = render_studio("pricing.html")
+    if studio is not None:
+        return studio
     return render_template("pricing.html", section="pricing")
+
+
+@routes_bp.get("/workflows")
+def workflows():
+    studio = render_studio("workflows.html")
+    if studio is not None:
+        return studio
+    abort(404)
+
+
+@routes_bp.get("/api-docs")
+def api_docs():
+    studio = render_studio("api-docs.html")
+    if studio is not None:
+        return studio
+    abort(404)
 
 
 @routes_bp.route("/login", methods=["GET", "POST"])
