@@ -41,6 +41,8 @@ export type RunConfig = {
   cuts?: number[];
   convertTarget?: string;
   aiSentences?: number;
+  formValues?: Record<string, string | boolean | string[]>;
+  formFlatten?: boolean;
   protect?: ProtectConfig;
 };
 

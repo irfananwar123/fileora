@@ -80,6 +80,37 @@ def make_multipage_pdf() -> None:
         source.close()
 
 
+def make_form_pdf() -> None:
+    """One-page AcroForm sample for the form filler."""
+    path = OUT / "sample-form.pdf"
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((72, 64), "Fileora Studio - Vendor Onboarding Form", fontsize=16, fontname="hebo")
+    page.insert_text((72, 84), "Fill the fields, flatten, done.", fontsize=9)
+
+    def add_text(name: str, rect: tuple, label: str) -> None:
+        page.insert_text((rect[0], rect[1] - 5), label, fontsize=8)
+        widget = fitz.Widget()
+        widget.field_name = name
+        widget.field_type = fitz.PDF_WIDGET_TYPE_TEXT
+        widget.rect = fitz.Rect(*rect)
+        widget.field_value = ""
+        page.add_widget(widget)
+
+    add_text("Company name", (72, 120, 380, 148), "Company name")
+    add_text("Contact email", (72, 176, 380, 204), "Contact email")
+    add_text("Notes", (72, 232, 380, 300), "Notes")
+    checkbox = fitz.Widget()
+    checkbox.field_name = "Approved"
+    checkbox.field_type = fitz.PDF_WIDGET_TYPE_CHECKBOX
+    checkbox.rect = fitz.Rect(72, 320, 90, 338)
+    checkbox.field_value = False
+    page.add_widget(checkbox)
+    page.insert_text((98, 333), "I approve this vendor", fontsize=9)
+    doc.save(str(path))
+    doc.close()
+
+
 def make_scanned_pdf() -> None:
     path = OUT / "sample-scanned.pdf"
     images = []
@@ -216,6 +247,7 @@ def make_xlsx() -> None:
 if __name__ == "__main__":
     make_pdf()
     make_multipage_pdf()
+    make_form_pdf()
     make_scanned_pdf()
     make_images()
     make_text_csv()

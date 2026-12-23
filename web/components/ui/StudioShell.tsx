@@ -24,6 +24,7 @@ import CommandPalette from "./CommandPalette";
 import BatchQueueDock from "./BatchQueueDock";
 import RecentDrawer from "./RecentDrawer";
 import MascotCrew from "@/components/mascots/MascotCrew";
+import { ALL_TOOLS } from "@/lib/tools";
 
 const NAV = [
   { href: "/tools", label: "Tools" },
@@ -327,7 +328,7 @@ export default function StudioShell({ children }: { children: ReactNode }) {
               </p>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 14 }}>
                 <span className="badge badge--green">Private by default</span>
-                <span className="badge">32 tools</span>
+                <span className="badge">{ALL_TOOLS.length} tools</span>
               </div>
             </div>
             <div className="footer-col">

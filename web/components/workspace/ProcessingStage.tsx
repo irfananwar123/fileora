@@ -4,6 +4,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { LoaderCircle } from "lucide-react";
 import PdfProcessScene from "@/components/three/PdfProcessScene";
 import { Mascot } from "@/components/mascots/Mascot";
+import AdSlot from "@/components/ads/AdSlot";
 import type { Tool } from "@/lib/tools";
 import type { TelemetryEntry } from "./types";
 
@@ -78,6 +79,7 @@ export default function ProcessingStage({
           </div>
         </div>
       </div>
+      <AdSlot placement="processing" />
     </section>
   );
 }

@@ -47,6 +47,13 @@ class Config:
     # Plan enforcement is always on in production; development and tests stay
     # unrestricted unless explicitly enabled for quota testing.
     PLAN_ENFORCEMENT = _flag("FILEORA_PLAN_ENFORCEMENT") or _environment() in {"production", "staging", "prod"}
+    ADMIN_EMAILS = os.environ.get("ADMIN_EMAILS", "").strip()
+    ENABLE_PAYMENTS = _flag("ENABLE_PAYMENTS")
+    CASHFREE_APP_ID = os.environ.get("CASHFREE_APP_ID", "").strip()
+    CASHFREE_SECRET_KEY = os.environ.get("CASHFREE_SECRET_KEY", "").strip()
+    CASHFREE_ENV = os.environ.get("CASHFREE_ENV", "sandbox").strip().lower()
+    CASHFREE_WEBHOOK_SECRET = os.environ.get("CASHFREE_WEBHOOK_SECRET", "").strip()
+    PRO_PRICE_INR = int(os.environ.get("PRO_PRICE_INR", "999"))
     STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "").strip()
     RAZORPAY_WEBHOOK_SECRET = os.environ.get("RAZORPAY_WEBHOOK_SECRET", "").strip()
     STRIPE_PAYMENT_LINK = os.environ.get("STRIPE_PAYMENT_LINK", "").strip()

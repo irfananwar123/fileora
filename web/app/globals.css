@@ -3343,3 +3343,60 @@ button.chip:hover { background: var(--paper); color: var(--ink); transform: tran
   .price-card { padding: 22px; }
 }
 
+/* ------------------------------------ ads ---------------------------------- */
+
+.ad-slot {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  padding: 12px;
+  border: 1px dashed var(--line);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.45);
+  color: var(--muted);
+}
+[data-theme="dark"] .ad-slot { background: rgba(255, 255, 255, 0.03); }
+.ad-slot__label { font-size: 9px; letter-spacing: 0.18em; text-transform: uppercase; font-weight: 700; color: var(--muted); }
+.ad-slot__house {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: linear-gradient(120deg, rgba(202, 186, 195, 0.4), rgba(178, 179, 205, 0.4));
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+.ad-slot__house:hover { background: linear-gradient(120deg, rgba(202, 186, 195, 0.62), rgba(178, 179, 205, 0.62)); }
+.ad-slot__house img { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); }
+.ad-slot__house-copy { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.ad-slot__house-copy strong { font-size: 13.5px; }
+.ad-slot__house-copy span { font-size: 11.5px; color: var(--muted); }
+.ad-slot__house-cta { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.ad-slot__upgrade { font-size: 10.5px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; text-align: center; }
+.ad-slot__upgrade:hover { color: var(--ink); }
+.ad-slot--home-banner { max-width: 728px; margin-inline: auto; width: 100%; }
+.ad-slot--home-banner .ad-slot__house { min-height: 90px; }
+.ad-slot--tool-rail { width: 100%; }
+.ad-slot--tool-rail .ad-slot__house { flex-direction: column; text-align: center; }
+.ad-slot--tool-rail .ad-slot__house-cta { justify-content: center; }
+.ad-slot--processing {
+  background: rgba(244, 237, 224, 0.05);
+  border-color: rgba(244, 237, 224, 0.25);
+  color: rgba(244, 237, 224, 0.7);
+  border-radius: 16px;
+}
+.ad-slot--processing .ad-slot__house {
+  background: rgba(244, 237, 224, 0.08);
+  border-color: rgba(244, 237, 224, 0.2);
+  color: #f4ede0;
+}
+.ad-slot--processing .ad-slot__house-copy span,
+.ad-slot--processing .ad-slot__upgrade { color: rgba(244, 237, 224, 0.6); }
+.ad-slot--processing .ad-slot__label { color: rgba(244, 237, 224, 0.5); }
+@media (max-width: 720px) {
+  .ad-slot--home-banner .ad-slot__house { min-height: 100px; }
+  .ad-slot__house-cta { display: none; }
+}
+

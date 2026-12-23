@@ -104,6 +104,7 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user','admin')),
     plan TEXT NOT NULL DEFAULT 'Free',
+    pro_expires_at TEXT,
     created_at TEXT NOT NULL,
     last_login_at TEXT
 );
@@ -155,6 +156,7 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user','admin')),
     plan TEXT NOT NULL DEFAULT 'Free',
+    pro_expires_at TEXT,
     created_at TEXT NOT NULL,
     last_login_at TEXT
 );
@@ -589,6 +591,7 @@ def ensure_schema_upgrades() -> None:
         if is_postgres():
             conn.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS heartbeat_at TEXT")
             conn.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0")
+            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS pro_expires_at TEXT")
             conn.commit()
             return
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(jobs)").fetchall()}
@@ -596,6 +599,9 @@ def ensure_schema_upgrades() -> None:
             conn.execute("ALTER TABLE jobs ADD COLUMN heartbeat_at TEXT")
         if "attempts" not in columns:
             conn.execute("ALTER TABLE jobs ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0")
+        user_columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
+        if "pro_expires_at" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN pro_expires_at TEXT")
         conn.commit()
 
 

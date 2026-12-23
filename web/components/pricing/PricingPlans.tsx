@@ -1,17 +1,38 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, Check, Sparkles, Zap } from "lucide-react";
+import { ArrowRight, Check, Lock, Sparkles, Zap } from "lucide-react";
 import { useStudio } from "@/components/providers/StudioProvider";
 import { getServerSession } from "@/lib/client/serverJobs";
 
+type CashfreeCheckout = {
+  checkout: (options: { paymentSessionId: string; redirectTarget?: string }) => void;
+};
+type CashfreeFactory = (options: { mode: "sandbox" | "production" }) => CashfreeCheckout;
+
+declare global {
+  interface Window {
+    Cashfree?: CashfreeFactory;
+  }
+}
+
+type CheckoutResponse = {
+  url?: string;
+  paymentSessionId?: string;
+  mode?: string;
+  provider?: string;
+  error?: string;
+  adminOnly?: boolean;
+};
+
 const FREE_FEATURES = [
-  "All 28 browser-side PDF tools",
+  "All 28 core PDF tools + studio extras",
   "3 secure-server tasks per day",
   "15 MB per file · 25 pages per PDF",
   "Batches of 2 · 24 h history",
   "Standard compression",
   "1 OCR / office-convert trial per day",
+  "Ads in the workspace",
 ];
 
 const PRO_FEATURES = [
@@ -39,7 +60,7 @@ export default function PricingPlans() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const upgrade = async (provider: "stripe" | "razorpay") => {
+  const upgrade = async (provider: "cashfree" | "stripe" | "razorpay") => {
     setBusy(true);
     setNotice(null);
     try {
@@ -54,9 +75,30 @@ export default function PricingPlans() {
         headers: { "Content-Type": "application/json", "X-CSRF-Token": session.csrfToken },
         body: JSON.stringify({ provider }),
       });
-      const data = (await response.json().catch(() => ({}))) as { url?: string; error?: string };
-      if (!response.ok || !data.url) throw new Error(data.error || "Billing is not configured on this deployment yet.");
-      window.location.href = data.url;
+      const data = (await response.json().catch(() => ({}))) as CheckoutResponse;
+      if (!response.ok) throw new Error(data.error || "Billing is not configured on this deployment yet.");
+      if (data.paymentSessionId) {
+        await new Promise<void>((resolve, reject) => {
+          if (window.Cashfree) {
+            resolve();
+            return;
+          }
+          const script = document.createElement("script");
+          script.src = "https://sdk.cashfree.com/js/v3/cashfree.js";
+          script.onload = () => resolve();
+          script.onerror = () => reject(new Error("The payment SDK could not be loaded."));
+          document.head.appendChild(script);
+        });
+        const cashfree = window.Cashfree?.({ mode: data.mode === "production" ? "production" : "sandbox" });
+        if (!cashfree) throw new Error("The payment SDK is unavailable in this browser.");
+        cashfree.checkout({ paymentSessionId: data.paymentSessionId, redirectTarget: "_self" });
+        return;
+      }
+      if (data.url) {
+        window.location.href = data.url;
+        return;
+      }
+      throw new Error("The payment provider returned no checkout.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Billing is unavailable right now.");
       toast("Billing is unavailable right now.", "error");
@@ -113,13 +155,32 @@ export default function PricingPlans() {
               </li>
             ))}
           </ul>
-          <button type="button" className="btn btn--primary btn--block" disabled={busy} onClick={() => void upgrade("stripe")}>
-            <Sparkles size={15} aria-hidden="true" />
-            {plan.tier === "pro" ? "Manage subscription" : "Upgrade to Pro"}
+          <button
+            type="button"
+            className="btn btn--primary btn--block"
+            disabled={busy || !plan.paymentsEnabled}
+            onClick={() => void upgrade("cashfree")}
+          >
+            {plan.paymentsEnabled ? <Sparkles size={15} aria-hidden="true" /> : <Lock size={15} aria-hidden="true" />}
+            {!plan.paymentsEnabled
+              ? plan.admin
+                ? "Pro active (admin)"
+                : "Pro is admin-only for now"
+              : plan.tier === "pro"
+                ? "Manage subscription"
+                : "Upgrade to Pro"}
           </button>
-          <button type="button" className="btn btn--small btn--ghost" disabled={busy} onClick={() => void upgrade("razorpay")}>
-            Pay with Razorpay
-          </button>
+          <span className="field-hint" style={{ textAlign: "center" }}>
+            {plan.paymentsEnabled ? "Secure checkout by Cashfree · UPI, cards and netbanking." : "Payments are not connected yet."}
+          </span>
+          {!plan.paymentsEnabled ? (
+            <div className="notice notice--info">
+              <div>
+                <strong>Admin-only Pro for now.</strong> Administrator accounts automatically get full Pro access and
+                an ad-free workspace. Connect Cashfree (<code>ENABLE_PAYMENTS</code>) to sell Pro to everyone.
+              </div>
+            </div>
+          ) : null}
           {notice ? (
             <div className="notice notice--info">
               <div>

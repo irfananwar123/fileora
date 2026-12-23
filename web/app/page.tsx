@@ -2,6 +2,7 @@ import { ArrowRight, ArrowUpRight, Layers, MousePointerClick, ShieldCheck } from
 import FloatingWidgets from "@/components/home/FloatingWidgets";
 import HistoryDashboard from "@/components/home/HistoryDashboard";
 import ToolDirectory from "@/components/home/ToolDirectory";
+import AdSlot from "@/components/ads/AdSlot";
 import {
   STUDIO_EXTRAS,
   accentStyle,
@@ -46,6 +47,10 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      <div className="shell" style={{ paddingTop: 8 }}>
+        <AdSlot placement="home-banner" />
+      </div>
 
       <HistoryDashboard />
 
@@ -101,6 +106,9 @@ export default function HomePage() {
           </div>
           <div id="fileora-tools">
             <ToolDirectory />
+          </div>
+          <div style={{ marginTop: 24 }}>
+            <AdSlot placement="native" />
           </div>
         </div>
       </section>

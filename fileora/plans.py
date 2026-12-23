@@ -64,8 +64,8 @@ def used_today(conn, user_id: str) -> int:
     return int(row["n"] or 0) if row else 0
 
 
-def plan_payload(user: dict[str, Any] | None = None, conn=None) -> dict[str, Any]:
-    limits = limits_for(user)
+def plan_payload(user: dict[str, Any] | None = None, conn=None, effective: str | None = None) -> dict[str, Any]:
+    limits = limits_for({"plan": effective} if effective else user)
     used = 0
     if user and conn is not None:
         try:

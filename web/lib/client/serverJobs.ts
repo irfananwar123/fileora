@@ -19,6 +19,10 @@ export type PlanInfo = {
   batch: number;
   historyDays: number;
   enforced: boolean;
+  effective?: "FREE" | "PRO";
+  adFree?: boolean;
+  admin?: boolean;
+  paymentsEnabled?: boolean;
 };
 
 export const FREE_PLAN: PlanInfo = {
@@ -32,6 +36,10 @@ export const FREE_PLAN: PlanInfo = {
   batch: 2,
   historyDays: 1,
   enforced: false,
+  effective: "FREE",
+  adFree: false,
+  admin: false,
+  paymentsEnabled: false,
 };
 
 export type ServerSession = {

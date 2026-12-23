@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
@@ -11,9 +12,10 @@ from flask import Blueprint, current_app, jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .db import get_db, log_event, query_all, query_one, setting, utcnow
+from .entitlements import entitlements
 from .jobs import job_to_dict
 from .plans import plan_payload
-from .security import admin_required, csrf_token, current_user, login_required
+from .security import admin_required, csrf_token, current_user, login_required, new_id
 from .tools import CATEGORIES, public_tools
 
 api_bp = Blueprint("api", __name__)
@@ -21,7 +23,7 @@ api_bp = Blueprint("api", __name__)
 
 @api_bp.get("/session")
 def session_info():
-    """Expose the signed-in user, CSRF token and plan entitlements to the studio."""
+    """Expose the signed-in user, CSRF token, plan and ad entitlements to the studio."""
     user = current_user()
     conn = None
     if user:
@@ -29,13 +31,50 @@ def session_info():
             conn = get_db()
         except Exception:
             conn = None
-    plan = plan_payload(user, conn)
+    entitlements_payload = entitlements(user, current_app)
+    plan = plan_payload(user, conn, effective=entitlements_payload["plan"])
+    plan["effective"] = entitlements_payload["plan"]
+    plan["adFree"] = entitlements_payload["adFree"]
+    plan["admin"] = entitlements_payload["admin"]
+    plan["paymentsEnabled"] = entitlements_payload["paymentsEnabled"]
     plan["enforced"] = bool(current_app.config.get("PLAN_ENFORCEMENT"))
     return jsonify(
         {
             "user": {key: user.get(key) for key in ("id", "name", "email", "role", "plan")} if user else None,
             "csrfToken": csrf_token(),
             "plan": plan,
+            "entitlements": entitlements_payload,
+        }
+    )
+
+
+@api_bp.get("/ads")
+def ads():
+    """Ad configuration. Pro, Team and admin sessions get nothing at all."""
+    user = current_user()
+    ent = entitlements(user, current_app)
+    if ent["adFree"]:
+        return jsonify({"showAds": False, "reason": "ad-free", "slots": {}})
+    try:
+        rows = query_all(get_db(), "SELECT key,value FROM settings WHERE key LIKE 'ad_%'")
+        values = {row["key"]: row["value"] for row in rows}
+    except Exception:
+        values = {}
+    return jsonify(
+        {
+            "showAds": True,
+            "reason": "free",
+            "adsenseClient": values.get("ad_adsense_client", ""),
+            "slots": {
+                "home": values.get("ad_adsense_slot_home", ""),
+                "tool": values.get("ad_adsense_slot_tool", ""),
+            },
+            "sponsor": {
+                "text": values.get("ad_sponsor_text", ""),
+                "link": values.get("ad_sponsor_link", ""),
+                "image": values.get("ad_sponsor_image", ""),
+            },
+            "paymentsEnabled": ent["paymentsEnabled"],
         }
     )
 
@@ -292,7 +331,17 @@ def get_settings():
 def update_settings():
     data = request.get_json(silent=True) or {}
     conn = get_db()
-    allowed = {"max_file_mb", "retention_hours", "require_login"}
+    allowed = {
+        "max_file_mb",
+        "retention_hours",
+        "require_login",
+        "ad_adsense_client",
+        "ad_adsense_slot_home",
+        "ad_adsense_slot_tool",
+        "ad_sponsor_text",
+        "ad_sponsor_link",
+        "ad_sponsor_image",
+    }
     for key, value in data.items():
         if key not in allowed:
             continue
@@ -342,7 +391,11 @@ def change_plan(user_id: str):
     if not target:
         return jsonify({"error": "User not found."}), 404
     plan = {"free": "Free", "pro": "Pro", "team": "Team"}[requested]
-    conn.execute("UPDATE users SET plan=? WHERE id=?", (plan, user_id))
+    if plan == "Free":
+        conn.execute("UPDATE users SET plan=?, pro_expires_at=NULL WHERE id=?", (plan, user_id))
+    else:
+        expires = (datetime.now(timezone.utc) + timedelta(days=365)).isoformat(timespec="seconds")
+        conn.execute("UPDATE users SET plan=?, pro_expires_at=? WHERE id=?", (plan, expires, user_id))
     log_event(conn, "plan_changed", f"Plan changed to {plan}", current_user()["id"], request.remote_addr)
     return jsonify({"ok": True, "plan": plan})
 
@@ -350,11 +403,75 @@ def change_plan(user_id: str):
 @api_bp.post("/billing/checkout")
 @login_required
 def billing_checkout():
+    if not current_app.config.get("ENABLE_PAYMENTS"):
+        return (
+            jsonify(
+                {
+                    "error": "Pro access is admin-only until payments are enabled.",
+                    "adminOnly": True,
+                }
+            ),
+            403,
+        )
     data = request.get_json(silent=True) or {}
-    provider = str(data.get("provider", "stripe")).strip().lower()
+    provider = str(data.get("provider", "cashfree")).strip().lower()
+    user = current_user()
+
+    if provider == "cashfree":
+        app_id = current_app.config.get("CASHFREE_APP_ID", "")
+        secret = current_app.config.get("CASHFREE_SECRET_KEY", "")
+        if not app_id or not secret:
+            return jsonify({"error": "Cashfree is not configured on this deployment yet."}), 503
+        import urllib.request
+
+        base = (
+            "https://api.cashfree.com/pg"
+            if current_app.config.get("CASHFREE_ENV") == "production"
+            else "https://sandbox.cashfree.com/pg"
+        )
+        order_id = f"fileora_{new_id()[:18]}"
+        payload = json.dumps(
+            {
+                "order_amount": float(current_app.config.get("PRO_PRICE_INR", 999)),
+                "order_currency": "INR",
+                "order_id": order_id,
+                "customer_details": {
+                    "customer_id": user["id"],
+                    "customer_email": user["email"],
+                    "customer_name": user["name"],
+                },
+                "order_meta": {"return_url": request.host_url.rstrip("/") + "/pricing?order_id={order_id}"},
+            }
+        ).encode()
+        http_request = urllib.request.Request(
+            base + "/orders",
+            data=payload,
+            method="POST",
+            headers={
+                "Content-Type": "application/json",
+                "x-api-version": "2023-08-01",
+                "x-client-id": app_id,
+                "x-client-secret": secret,
+            },
+        )
+        try:
+            with urllib.request.urlopen(http_request, timeout=15) as response:
+                order = json.loads(response.read().decode())
+        except Exception:
+            current_app.logger.exception("Cashfree order creation failed")
+            return jsonify({"error": "The payment provider did not accept the order. Try again in a moment."}), 502
+        return jsonify(
+            {
+                "provider": "cashfree",
+                "orderId": order.get("order_id", order_id),
+                "paymentSessionId": order.get("payment_session_id"),
+                "mode": current_app.config.get("CASHFREE_ENV", "sandbox"),
+            }
+        )
+
     link = current_app.config.get("STRIPE_PAYMENT_LINK" if provider == "stripe" else "RAZORPAY_PAYMENT_LINK", "")
     if not link:
-        return jsonify({"error": "Billing is not configured on this deployment yet."}), 503
+        return jsonify({"error": "This payment provider is not configured on this deployment yet."}), 503
     return jsonify({"url": link, "provider": provider})
 
 
@@ -373,18 +490,52 @@ def _verify_stripe_signature(body: bytes, header: str, secret: str) -> bool:
     return hmac.compare_digest(expected, signature)
 
 
+def _apply_plan(conn, user_id: str, plan: str, provider: str, remote_addr) -> None:
+    if plan == "Pro":
+        expires = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(timespec="seconds")
+        conn.execute("UPDATE users SET plan=?, pro_expires_at=? WHERE id=?", ("Pro", expires, user_id))
+    else:
+        conn.execute("UPDATE users SET plan=?, pro_expires_at=NULL WHERE id=?", ("Free", user_id))
+    log_event(conn, "plan_updated", f"{provider} webhook set plan to {plan}", user_id, remote_addr)
+
+
 @api_bp.post("/webhooks/billing")
 def billing_webhook():
-    """Verified Stripe / Razorpay webhook: the only path that changes a plan."""
+    """Verified Stripe / Razorpay / Cashfree webhook: the only path that changes a plan."""
     body = request.get_data() or b""
     stripe_header = request.headers.get("Stripe-Signature", "")
     razorpay_header = request.headers.get("X-Razorpay-Signature", "")
+    cashfree_header = request.headers.get("x-webhook-signature", "")
+    cashfree_timestamp = request.headers.get("x-webhook-timestamp", "")
     email = ""
     plan = ""
     provider = ""
     event: dict = {}
 
-    if stripe_header:
+    if cashfree_header:
+        provider = "cashfree"
+        secret = current_app.config.get("CASHFREE_WEBHOOK_SECRET", "")
+        if not secret:
+            return jsonify({"error": "Cashfree billing is not configured."}), 503
+        expected = base64.b64encode(
+            hmac.new(secret.encode(), cashfree_timestamp.encode() + body, hashlib.sha256).digest()
+        ).decode()
+        if not hmac.compare_digest(expected, cashfree_header):
+            return jsonify({"error": "Invalid Cashfree signature."}), 400
+        try:
+            event = json.loads(body or b"{}")
+        except ValueError:
+            return jsonify({"error": "Invalid Cashfree payload."}), 400
+        data = event.get("data") or {}
+        order = data.get("order") or {}
+        customer = data.get("customer_details") or {}
+        email = (customer.get("customer_email") or order.get("customer_email") or "").strip().lower()
+        kind = event.get("type", "")
+        if kind == "PAYMENT_SUCCESS_WEBHOOK":
+            plan = "Pro"
+        elif kind == "REFUND_STATUS_WEBHOOK":
+            plan = "Free"
+    elif stripe_header:
         provider = "stripe"
         secret = current_app.config.get("STRIPE_WEBHOOK_SECRET", "")
         if not secret or not _verify_stripe_signature(body, stripe_header, secret):
@@ -435,6 +586,5 @@ def billing_webhook():
     row = query_one(conn, "SELECT id FROM users WHERE LOWER(email)=LOWER(?)", (email,))
     if not row:
         return jsonify({"received": True, "updated": False})
-    conn.execute("UPDATE users SET plan=? WHERE id=?", (plan, row["id"]))
-    log_event(conn, "plan_updated", f"{provider} webhook set plan to {plan}", row["id"], request.remote_addr)
+    _apply_plan(conn, row["id"], plan, provider, request.remote_addr)
     return jsonify({"received": True, "updated": True})

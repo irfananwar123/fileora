@@ -14,7 +14,7 @@ export default function ToolsPage() {
       <section className="hero" style={{ paddingBottom: 0 }}>
         <div className="shell">
           <div className="section-head__copy" style={{ maxWidth: 780 }}>
-            <span className="eyebrow eyebrow--lime">28 core tools + 4 studio extras</span>
+            <span className="eyebrow eyebrow--lime">28 core tools + {STUDIO_EXTRAS.length} studio extras</span>
             <h1 className="section-title">Every PDF chore, one shelf.</h1>
             <p className="section-sub">
               Browse by category or search by what you are trying to do. Each card opens a dedicated workspace with

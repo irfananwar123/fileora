@@ -20,6 +20,7 @@ import pymupdf as fitz
 
 from .converters import ConversionCancelled, MAX_IMAGE_PIXELS, convert
 from .db import close_db, get_db, is_postgres, log_event, query_all, query_one, setting, utcnow
+from .entitlements import effective_plan
 from .plans import PlanLimitError, check_job_allowed, limits_for
 from .security import current_user, login_required, new_id
 from .tools import TOOL_MAP
@@ -211,6 +212,7 @@ def _thumbnail(image: Image.Image) -> Image.Image:
 @login_required
 def create_job():
     user = current_user()
+    entitled = {**user, "plan": effective_plan(user, current_app)}
     tool = TOOL_MAP.get(request.form.get("tool_id", ""))
     if tool is None:
         return jsonify({"error": "Unknown tool."}), 400
@@ -219,7 +221,7 @@ def create_job():
         return jsonify({"error": "Select at least one file."}), 400
     max_files = 10 if tool["multiple"] else 1
     if current_app.config.get("PLAN_ENFORCEMENT"):
-        max_files = min(max_files, int(limits_for(user)["batch"]))
+        max_files = min(max_files, int(limits_for(entitled)["batch"]))
     if len(uploads) > max_files:
         return jsonify({"error": f"This tool accepts {max_files} file{'s' if max_files > 1 else ''} at a time."}), 400
     options = _json_options(request.form.get("options", "{}"))
@@ -255,7 +257,7 @@ def create_job():
     try:
         conn = get_db()
         if current_app.config.get("PLAN_ENFORCEMENT"):
-            limits = limits_for(user)
+            limits = limits_for(entitled)
             max_pages = limits["maxPages"]
             if max_pages is not None:
                 total_pages = 0
@@ -277,7 +279,7 @@ def create_job():
                         413,
                         {"limit": "maxPages", "allowed": max_pages, "plan": limits["name"]},
                     )
-            check_job_allowed(user, conn, list(zip(names, sizes)), len(names))
+            check_job_allowed(entitled, conn, list(zip(names, sizes)), len(names))
         active = query_one(
             conn,
             "SELECT COUNT(*) AS n FROM jobs WHERE status IN ('QUEUED','VALIDATING','PROCESSING','FINALIZING')",

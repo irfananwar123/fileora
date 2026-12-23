@@ -1,8 +1,24 @@
-# Plans, quotas and billing
+# Plans, entitlements, ads and billing
 
-Fileora keeps browser-side processing free and gates only the secure-server
-steps. The limits live in `fileora/plans.py` so the API, the job worker and the
-Studio UI all read the same numbers.
+Fileora keeps browser-side processing free and gates only secure-server and
+premium features. Limits live in `fileora/plans.py`; who is actually Pro is
+decided in `fileora/entitlements.py` (the Python twin of
+`web/lib/auth/entitlements.ts`).
+
+## Effective plan (server-verified)
+
+```
+anonymous            -> FREE
+role = admin         -> PRO     (always, and always ad-free)
+email in ADMIN_EMAILS-> PRO     (role is promoted to admin automatically)
+ENABLE_PAYMENTS=true and plan = Pro/Team and pro_expires_at in the future -> PRO
+everything else      -> FREE
+```
+
+`ADMIN_EMAILS` is a comma-separated env var. Admins are ad-free and bypass every
+quota. While `ENABLE_PAYMENTS` is false there is **no way for a normal user to
+unlock Pro** - even a stored Pro plan is ignored. That is the "admin-only Pro
+lock" state.
 
 ## Tiers
 
@@ -13,42 +29,48 @@ Studio UI all read the same numbers.
 | Max pages per job | 25 | unlimited |
 | Files per job | 2 | 50 |
 | History | 24 hours | 90 days |
+| Ads | shown | never rendered |
 
 Usage is derived from the `jobs` table: a job counts until it is `FAILED` or
-`CANCELLED`, so a failed job automatically refunds its quota. Enforcement is
-always on in production and can be enabled elsewhere with
-`FILEORA_PLAN_ENFORCEMENT=1`.
+`CANCELLED`, so failures refund quota automatically. Enforcement is always on in
+production and can be enabled elsewhere with `FILEORA_PLAN_ENFORCEMENT=1`.
 
-The signed-in plan and remaining quota are exposed by `GET /api/session`:
+`GET /api/session` returns the user, CSRF token, plan limits and
+`entitlements` (`plan`, `adFree`, `admin`, `paymentsEnabled`).
 
-```json
-{
-  "user": {"id": "...", "name": "...", "email": "...", "role": "user", "plan": "Free"},
-  "csrfToken": "...",
-  "plan": {"tier": "free", "dailyTasks": 3, "usedToday": 1, "remaining": 2, "maxFileMb": 15, "maxPages": 25, "batch": 2, "enforced": true}
-}
-```
+## Ads
 
-## Billing
+`GET /api/ads` returns `showAds: false` for Pro/admin sessions, and no ad
+component or third-party script is rendered for them in the Studio
+(`components/ads/AdSlot.tsx`). Free users get a house/sponsor card or an AdSense
+unit when configured.
 
-No payment SDK is required. Configure these environment variables to turn on
-checkout links and webhooks:
+Admin-editable settings (Settings tab in `/admin`):
 
-- `STRIPE_PAYMENT_LINK` / `RAZORPAY_PAYMENT_LINK` - hosted checkout URLs returned
-  by `POST /api/billing/checkout`.
-- `STRIPE_WEBHOOK_SECRET` - Stripe signing secret (`whsec_...`).
-- `RAZORPAY_WEBHOOK_SECRET` - Razorpay webhook secret.
+- `ad_adsense_client`, `ad_adsense_slot_home`, `ad_adsense_slot_tool`
+- `ad_sponsor_text`, `ad_sponsor_link`, `ad_sponsor_image`
 
-`POST /api/webhooks/billing` is CSRF-exempt but verifies the provider signature
-(HMAC-SHA256, 5-minute window for Stripe) before changing a plan. It is the only
-automated path that upgrades or downgrades an account.
+The AdSense script is only injected when a publisher ID and slot exist and the
+viewer is not ad-free.
 
-Without billing configured, an administrator can grant Pro from the admin
-console (Users tab) or with:
+## Payments
 
-```
-POST /api/admin/users/<user_id>/plan   {"plan": "Pro"}
-```
+`ENABLE_PAYMENTS=1` plus Cashfree credentials turn on checkout:
+
+- `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, `CASHFREE_ENV` (`sandbox`/`production`)
+- `CASHFREE_WEBHOOK_SECRET`, `PRO_PRICE_INR` (default 999)
+
+`POST /api/billing/checkout` creates a Cashfree order and returns a
+`paymentSessionId` for the Cashfree JS SDK. Legacy Stripe/Razorpay hosted links
+still work if `STRIPE_PAYMENT_LINK` / `RAZORPAY_PAYMENT_LINK` are set.
+
+`POST /api/webhooks/billing` is CSRF-exempt but verifies provider signatures
+(Cashfree `x-webhook-signature` = base64 HMAC-SHA256 of timestamp + body; Stripe
+HMAC with a 5-minute window; Razorpay HMAC). It is the only automated path that
+changes a plan, and it sets `pro_expires_at` to 30 days out.
+
+Without payments, an administrator can still change a plan from the admin
+console (Users tab) - the stored plan only takes effect once payments are on.
 
 ## Studio frontend
 

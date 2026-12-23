@@ -134,6 +134,12 @@
               <input type="hidden" name="csrf_token" value="{{ csrf_token_value }}">
               <div class="field"><label class="label" for="setting-max">Maximum file size (MB)</label><input class="input" id="setting-max" type="number" min="1" max="500" data-setting="max_file_mb"></div>
               <div class="field"><label class="label" for="setting-retention">Retention period (hours)</label><input class="input" id="setting-retention" type="number" min="1" max="720" data-setting="retention_hours"></div>
+              <div class="field"><label class="label" for="setting-ad-client">AdSense publisher ID</label><input class="input" id="setting-ad-client" type="text" placeholder="ca-pub-…" data-setting="ad_adsense_client"></div>
+              <div class="field"><label class="label" for="setting-ad-home">AdSense slot · home banner</label><input class="input" id="setting-ad-home" type="text" placeholder="1234567890" data-setting="ad_adsense_slot_home"></div>
+              <div class="field"><label class="label" for="setting-ad-tool">AdSense slot · tool pages</label><input class="input" id="setting-ad-tool" type="text" placeholder="0987654321" data-setting="ad_adsense_slot_tool"></div>
+              <div class="field"><label class="label" for="setting-sponsor-text">Sponsor headline</label><input class="input" id="setting-sponsor-text" type="text" placeholder="Fileora Pro - priority lane" data-setting="ad_sponsor_text"></div>
+              <div class="field"><label class="label" for="setting-sponsor-link">Sponsor link</label><input class="input" id="setting-sponsor-link" type="text" placeholder="/pricing or https://…" data-setting="ad_sponsor_link"></div>
+              <div class="field"><label class="label" for="setting-sponsor-image">Sponsor image URL</label><input class="input" id="setting-sponsor-image" type="text" placeholder="/static/assets/…" data-setting="ad_sponsor_image"></div>
               <div><button class="btn btn--primary" type="submit">Save settings</button></div>
               <div class="form-error" data-settings-error hidden></div>
             </form>

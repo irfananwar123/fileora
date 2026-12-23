@@ -5,7 +5,7 @@ import { ArrowUpRight, Sparkles } from "lucide-react";
 import UniversalDropzone from "./UniversalDropzone";
 import RollingNumber from "@/components/ui/RollingNumber";
 import { useStudio } from "@/components/providers/StudioProvider";
-import { formatBytes } from "@/lib/tools";
+import { formatBytes, ALL_TOOLS } from "@/lib/tools";
 
 const QUICK_CHIPS = [
   { label: "Merge", href: "/tools/merge-pdf", color: "#050505" },
@@ -112,7 +112,7 @@ export default function FloatingWidgets() {
           )}
         </div>
         <a className="widget__link" href="/tools">
-          All 32 tools <ArrowUpRight size={13} aria-hidden="true" />
+          All {ALL_TOOLS.length} tools <ArrowUpRight size={13} aria-hidden="true" />
         </a>
       </aside>
     </div>

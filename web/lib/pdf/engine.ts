@@ -1211,6 +1211,241 @@ export async function previewAnyFile(file: File, maxPages = 4): Promise<{ previe
 
 /* ------------------------- unified generic dispatcher ---------------------- */
 
+export async function batesNumberPdf(file: File, options: Record<string, string>): Promise<ResultFile> {
+  const { PDFDocument, StandardFonts, rgb } = await getPdfLib();
+  const doc = await PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true });
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const prefix = options.prefix ?? "CASE-2026-";
+  const start = Math.max(0, Number(options.start ?? "1") || 1);
+  const digits = Math.max(1, Math.min(10, Number(options.digits ?? "4") || 4));
+  const size = Math.max(6, Math.min(24, Number(options.font_size ?? "10") || 10));
+  const position = options.position ?? "bottom-right";
+  const header = (options.header ?? "").replace("{date}", new Date().toLocaleDateString());
+  const includeDate = options.include_date === "1";
+  const pages = doc.getPages();
+  const date = new Date().toISOString().slice(0, 10);
+  pages.forEach((page, index) => {
+    const { width, height } = page.getSize();
+    const id = `${prefix}${String(start + index).padStart(digits, "0")}`;
+    const stamp = includeDate ? `${id} · ${date}` : id;
+    const textWidth = font.widthOfTextAtSize(stamp, size);
+    const margin = 22;
+    const x = position.endsWith("left")
+      ? margin
+      : position.endsWith("center")
+        ? Math.max(margin, (width - textWidth) / 2)
+        : Math.max(margin, width - margin - textWidth);
+    const y = position.startsWith("top") ? Math.max(margin, height - margin - size) : margin;
+    page.drawText(stamp, { x, y, size, font, color: rgb(0.05, 0.05, 0.05), opacity: 0.82 });
+    if (header) {
+      const headerSize = Math.max(7, size - 1);
+      const headerWidth = font.widthOfTextAtSize(header, headerSize);
+      page.drawText(header, {
+        x: Math.max(margin, (width - headerWidth) / 2),
+        y: position.startsWith("top") ? Math.max(margin, height - margin - size * 2.4) : Math.max(margin, height - margin - size),
+        size: headerSize,
+        font,
+        color: rgb(0.2, 0.2, 0.2),
+        opacity: 0.7,
+      });
+    }
+  });
+  const bytes = await doc.save({ useObjectStreams: true });
+  return {
+    name: `${baseName(file.name)}-bates.pdf`,
+    blob: bytesToBlob(bytes, "application/pdf"),
+    size: bytes.byteLength,
+    mime: "application/pdf",
+    meta: {
+      pages: pages.length,
+      firstId: `${prefix}${String(start).padStart(digits, "0")}`,
+      lastId: `${prefix}${String(start + Math.max(0, pages.length - 1)).padStart(digits, "0")}`,
+    },
+  };
+}
+
+const PAPER_SIZES: Record<string, [number, number]> = {
+  a4: [595.28, 841.89],
+  letter: [612, 792],
+  kindle: [480, 640],
+};
+
+export async function cropRepairPdf(file: File, options: Record<string, string>, report?: ProgressFn): Promise<ResultFile> {
+  const mm = (key: string) => Math.max(0, Number(options[key] ?? "0") || 0) * 2.83465;
+  const left = mm("left");
+  const right = mm("right");
+  const top = mm("top");
+  const bottom = mm("bottom");
+  const target = options.target ?? "keep";
+  const name = `${baseName(file.name)}-${target === "keep" ? "cropped" : target}.pdf`;
+
+  try {
+    report?.(10, "Opening PDF", file.name);
+    const { PDFDocument } = await getPdfLib();
+    const doc = await PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true });
+    const pages = doc.getPages();
+    if (target === "keep") {
+      pages.forEach((page) => {
+        const { width, height } = page.getSize();
+        const width2 = Math.max(36, width - left - right);
+        const height2 = Math.max(36, height - top - bottom);
+        page.setCropBox(left, bottom, width2, height2);
+        page.setMediaBox(left, bottom, width2, height2);
+      });
+      report?.(86, "Writing cropped PDF", `${pages.length} page${pages.length === 1 ? "" : "s"}`);
+      const bytes = await doc.save({ useObjectStreams: true });
+      return {
+        name,
+        blob: bytesToBlob(bytes, "application/pdf"),
+        size: bytes.byteLength,
+        mime: "application/pdf",
+        meta: { pages: pages.length, mode: "vector crop" },
+      };
+    }
+  } catch {
+    report?.(18, "PDF could not be opened normally", "Rebuilding from rendered pages");
+  }
+
+  const targetSize = PAPER_SIZES[target] ?? PAPER_SIZES.a4;
+  const pdf = await loadPdfDocument(await file.arrayBuffer());
+  try {
+    const { PDFDocument } = await getPdfLib();
+    const output = await PDFDocument.create();
+    const total = pdf.numPages as number;
+    for (let pageNumber = 1; pageNumber <= total; pageNumber += 1) {
+      report?.(20 + Math.round((pageNumber / total) * 58), "Rendering page", `Page ${pageNumber} of ${total}`);
+      const { canvas } = await renderPageToCanvas(pdf, pageNumber, { maxWidth: 1600, maxPixels: 3_500_000 });
+      const pdfPage = await pdf.getPage(pageNumber);
+      const baseViewport = pdfPage.getViewport({ scale: 1 });
+      const scaleFactor = canvas.width / baseViewport.width;
+      const cropX = Math.min(canvas.width - 8, Math.max(0, left * scaleFactor));
+      const cropY = Math.min(canvas.height - 8, Math.max(0, top * scaleFactor));
+      const cropW = Math.max(8, canvas.width - cropX - right * scaleFactor);
+      const cropH = Math.max(8, canvas.height - cropY - bottom * scaleFactor);
+      const cropped = document.createElement("canvas");
+      cropped.width = Math.round(cropW);
+      cropped.height = Math.round(cropH);
+      const context = cropped.getContext("2d");
+      if (!context) throw new Error("Canvas is unavailable in this browser.");
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, cropped.width, cropped.height);
+      context.drawImage(canvas, cropX, cropY, cropW, cropH, 0, 0, cropped.width, cropped.height);
+      const blob = await canvasToBlob(cropped, "image/jpeg", 0.86);
+      const image = await output.embedJpg(new Uint8Array(await blob.arrayBuffer()));
+      const newPage = output.addPage([targetSize[0], targetSize[1]]);
+      const ratio = Math.min(targetSize[0] / cropped.width, targetSize[1] / cropped.height);
+      const drawWidth = cropped.width * ratio;
+      const drawHeight = cropped.height * ratio;
+      newPage.drawImage(image, {
+        x: (targetSize[0] - drawWidth) / 2,
+        y: (targetSize[1] - drawHeight) / 2,
+        width: drawWidth,
+        height: drawHeight,
+      });
+      canvas.width = 0;
+      canvas.height = 0;
+      cropped.width = 0;
+      cropped.height = 0;
+    }
+    report?.(86, "Writing rebuilt PDF", `${total} page${total === 1 ? "" : "s"}`);
+    const bytes = await output.save({ useObjectStreams: true });
+    return {
+      name,
+      blob: bytesToBlob(bytes, "application/pdf"),
+      size: bytes.byteLength,
+      mime: "application/pdf",
+      meta: { pages: total, mode: "rebuilt", paper: target === "keep" ? "A4" : target },
+    };
+  } finally {
+    await destroyPdfDocument(pdf);
+  }
+}
+
+export type PdfFormField = {
+  name: string;
+  type: "text" | "checkbox" | "radio" | "dropdown" | "optionlist" | "unknown";
+  value: string | boolean | string[];
+  options?: string[];
+  multiline?: boolean;
+};
+
+export async function readPdfForm(file: File): Promise<{ fields: PdfFormField[]; hasForm: boolean }> {
+  const { PDFDocument, PDFTextField, PDFCheckBox, PDFRadioGroup, PDFDropdown, PDFOptionList } = await getPdfLib();
+  const doc = await PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true });
+  const form = doc.getForm();
+  const fields: PdfFormField[] = form.getFields().map((field) => {
+    const name = field.getName();
+    if (field instanceof PDFTextField) {
+      return { name, type: "text", value: field.getText() ?? "", multiline: field.isMultiline() };
+    }
+    if (field instanceof PDFCheckBox) return { name, type: "checkbox", value: field.isChecked() };
+    if (field instanceof PDFRadioGroup) {
+      return { name, type: "radio", value: field.getSelected() ?? "", options: field.getOptions() };
+    }
+    if (field instanceof PDFDropdown) {
+      return { name, type: "dropdown", value: field.getSelected()[0] ?? "", options: field.getOptions() };
+    }
+    if (field instanceof PDFOptionList) {
+      return { name, type: "optionlist", value: field.getSelected(), options: field.getOptions() };
+    }
+    return { name, type: "unknown", value: "" };
+  });
+  return { fields, hasForm: form.getFields().length > 0 };
+}
+
+export async function fillPdfForm(
+  file: File,
+  values: Record<string, string | boolean | string[]>,
+  flatten = true,
+): Promise<ResultFile> {
+  const { PDFDocument, PDFTextField, PDFCheckBox, PDFRadioGroup, PDFDropdown, PDFOptionList } = await getPdfLib();
+  const doc = await PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true });
+  const form = doc.getForm();
+  let filled = 0;
+  for (const field of form.getFields()) {
+    const value = values[field.getName()];
+    if (value === undefined) continue;
+    try {
+      if (field instanceof PDFTextField && typeof value === "string") {
+        field.setText(value);
+      } else if (field instanceof PDFCheckBox && typeof value === "boolean") {
+        if (value) field.check();
+        else field.uncheck();
+      } else if (field instanceof PDFRadioGroup && typeof value === "string") {
+        field.select(value);
+      } else if (field instanceof PDFDropdown) {
+        const next = Array.isArray(value)
+          ? value.filter((entry): entry is string => typeof entry === "string")
+          : typeof value === "string"
+            ? [value]
+            : [];
+        if (next[0]) field.select(next[0]);
+      } else if (field instanceof PDFOptionList) {
+        const next = Array.isArray(value)
+          ? value.filter((entry): entry is string => typeof entry === "string")
+          : typeof value === "string"
+            ? [value]
+            : [];
+        if (next.length) field.select(next);
+      } else {
+        continue;
+      }
+      filled += 1;
+    } catch {
+      /* incompatible field value - leave it for the user */
+    }
+  }
+  if (flatten) form.flatten();
+  const bytes = await doc.save({ useObjectStreams: true });
+  return {
+    name: `${baseName(file.name)}-filled.pdf`,
+    blob: bytesToBlob(bytes, "application/pdf"),
+    size: bytes.byteLength,
+    mime: "application/pdf",
+    meta: { fields: filled, flattened: flatten ? "yes" : "no" },
+  };
+}
+
 export async function runGenericTool(toolId: string, files: File[], options: Record<string, string>, report?: ProgressFn): Promise<ResultFile> {
   const file = files[0];
   const option = (key: string, fallback = "") => options[key] ?? fallback;
@@ -1265,6 +1500,10 @@ export async function runGenericTool(toolId: string, files: File[], options: Rec
       return csvToXlsx(file, option("sheet", "Sheet1"));
     case "xlsx-to-csv":
       return xlsxToCsv(file, Number(option("sheet_index", "1")));
+    case "bates-number":
+      return batesNumberPdf(file, options);
+    case "crop-repair":
+      return cropRepairPdf(file, options, report);
     default:
       throw new Error(`The ${toolId} converter is not wired for local processing.`);
   }

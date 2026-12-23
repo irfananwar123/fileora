@@ -112,7 +112,7 @@ export default function CommandPalette() {
           <input
             ref={inputRef}
             className="palette__input"
-            placeholder="Search 32 tools or type a command…"
+            placeholder={`Search ${ALL_TOOLS.length} tools or type a command…`}
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
@@ -179,7 +179,7 @@ export default function CommandPalette() {
             <span><span className="kbd">↵</span> open</span>
             <span><span className="kbd">esc</span> close</span>
           </div>
-          <span>32 tools · on-device by default</span>
+          <span>{ALL_TOOLS.length} tools · on-device by default</span>
         </div>
         <input
           ref={fileRef}

@@ -26,7 +26,24 @@ def current_user() -> dict | None:
             # Short-lived read: never pin a pool connection for the whole request.
             conn = connect_db()
             try:
-                row = query_one(conn, "SELECT id,name,email,role,plan,created_at,last_login_at FROM users WHERE id=?", (uid,))
+                row = query_one(
+                    conn,
+                    "SELECT id,name,email,role,plan,pro_expires_at,created_at,last_login_at FROM users WHERE id=?",
+                    (uid,),
+                )
+                emails = {
+                    part.strip().lower()
+                    for part in str(current_app.config.get("ADMIN_EMAILS", "")).split(",")
+                    if part.strip()
+                }
+                if row and emails and str(row["email"]).strip().lower() in emails and row["role"] != "admin":
+                    conn.execute("UPDATE users SET role='admin' WHERE id=?", (uid,))
+                    conn.commit()
+                    row = query_one(
+                        conn,
+                        "SELECT id,name,email,role,plan,pro_expires_at,created_at,last_login_at FROM users WHERE id=?",
+                        (uid,),
+                    )
             finally:
                 conn.close()
             if row:

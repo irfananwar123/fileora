@@ -23,7 +23,9 @@ import AiStudio from "./controls/AiStudio";
 import OcrStudio from "./controls/OcrStudio";
 import ConvertStudio from "./controls/ConvertStudio";
 import ProtectStudio from "./controls/ProtectStudio";
+import FormStudio from "./controls/FormStudio";
 import UpgradeModal from "@/components/ui/UpgradeModal";
+import AdSlot from "@/components/ads/AdSlot";
 import {
   accentStyle,
   categoryName,
@@ -37,6 +39,7 @@ import { fetchSampleFile } from "@/lib/client/fileStore";
 import { getPdfPageCount, getPdfPreview } from "@/lib/pdf/pdfjs";
 import {
   compressPdf,
+  fillPdfForm,
   mergePdfs,
   runGenericTool,
   type CompressPreset,
@@ -107,6 +110,7 @@ function runLabel(tool: Tool): string {
     case "ai-pdf": return "Save summary";
     case "ocr-pdf": return "Run OCR";
     case "protect-sign": return "Sign & protect";
+    case "form-filler": return "Fill & flatten";
     case "protect-pdf": return "Encrypt PDF";
     case "unlock-pdf": return "Unlock PDF";
     default: return tool.name;
@@ -366,6 +370,9 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
           }
           break;
         }
+        case "form-filler":
+          output = await fillPdfForm(rawFiles[0], runConfig.formValues ?? {}, runConfig.formFlatten !== false);
+          break;
         default: {
           if (tool.serverOnly) {
             const job = await runServerJob(tool.id, rawFiles, options, report);
@@ -583,6 +590,7 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
                   {tool.special === "ocr" ? <OcrStudio {...controlProps} /> : null}
                   {tool.special === "convert" ? <ConvertStudio {...controlProps} /> : null}
                   {tool.special === "protect" ? <ProtectStudio {...controlProps} /> : null}
+                  {tool.special === "form" && files.length ? <FormStudio {...controlProps} /> : null}
 
                   {tool.serverOnly ? (
                     <div className="notice notice--info">
@@ -649,6 +657,7 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
 
           <aside className="tool-side">
             <PrivacyInspector tool={tool} files={files} />
+            <AdSlot placement="tool-rail" format="rectangle" />
             <section className="inspector" aria-label="Related tools">
               <div className="inspector__head">
                 <span className="inspector__title">

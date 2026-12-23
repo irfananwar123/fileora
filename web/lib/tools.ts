@@ -23,6 +23,7 @@ export type WorkspaceSpecial =
   | "ocr"
   | "convert"
   | "protect"
+  | "form"
   | "generic";
 
 export type Tool = {
@@ -150,6 +151,9 @@ const MASCOT_BY_ID: Record<string, MascotName> = {
   "txt-to-docx": "spark",
   "csv-to-xlsx": "spark",
   "xlsx-to-csv": "spark",
+  "bates-number": "snip",
+  "crop-repair": "morph",
+  "form-filler": "stitch",
 };
 
 const SPECIAL_BY_ID: Record<string, WorkspaceSpecial> = {
@@ -161,6 +165,7 @@ const SPECIAL_BY_ID: Record<string, WorkspaceSpecial> = {
   "ocr-pdf": "ocr",
   "convert-pdf": "convert",
   "protect-sign": "protect",
+  "form-filler": "form",
 };
 
 function makeTool(
@@ -670,6 +675,98 @@ export const STUDIO_EXTRAS: Tool[] = [
     popular: false,
     extra: true,
   }),
+  makeTool({
+    id: "form-filler",
+    name: "Form Filler",
+    category: "organize",
+    description: "Detect AcroForm fields, fill them in and flatten into a final PDF.",
+    accept: [".pdf"],
+    multiple: false,
+    output: ".pdf",
+    popular: true,
+    extra: true,
+  }),
+  makeTool({
+    id: "bates-number",
+    name: "Bates Numbering",
+    category: "organize",
+    description: "Stamp sequential legal Bates IDs, headers and dates across every page.",
+    accept: [".pdf"],
+    multiple: false,
+    output: ".pdf",
+    popular: false,
+    extra: true,
+    options: [
+      { key: "prefix", label: "Bates prefix", type: "text", default: "CASE-2026-" },
+      { key: "start", label: "Start number", type: "number", default: "1" },
+      { key: "digits", label: "Number padding", type: "number", default: "4" },
+      {
+        key: "position",
+        label: "Stamp position",
+        type: "select",
+        default: "bottom-right",
+        choices: [
+          ["bottom-right", "Bottom right"],
+          ["bottom-center", "Bottom center"],
+          ["bottom-left", "Bottom left"],
+          ["top-right", "Top right"],
+          ["top-center", "Top center"],
+          ["top-left", "Top left"],
+        ],
+      },
+      {
+        key: "font_size",
+        label: "Font size",
+        type: "select",
+        default: "10",
+        choices: [
+          ["8", "Small (8)"],
+          ["10", "Standard (10)"],
+          ["12", "Large (12)"],
+        ],
+      },
+      { key: "header", label: "Header text", type: "text", default: "", placeholder: "Optional · {date} becomes today" },
+      {
+        key: "include_date",
+        label: "Include date",
+        type: "select",
+        default: "0",
+        choices: [
+          ["0", "No"],
+          ["1", "Yes · next to the Bates ID"],
+        ],
+      },
+    ],
+  }),
+  makeTool({
+    id: "crop-repair",
+    name: "Crop & Repair",
+    category: "optimize",
+    description: "Crop margins, resize to A4/Letter/Kindle and rebuild broken PDFs.",
+    accept: [".pdf"],
+    multiple: false,
+    output: ".pdf",
+    popular: false,
+    extra: true,
+    options: [
+      { key: "top", label: "Top margin (mm)", type: "number", default: "0" },
+      { key: "right", label: "Right margin (mm)", type: "number", default: "0" },
+      { key: "bottom", label: "Bottom margin (mm)", type: "number", default: "0" },
+      { key: "left", label: "Left margin (mm)", type: "number", default: "0" },
+      {
+        key: "target",
+        label: "Resize target",
+        type: "select",
+        default: "keep",
+        choices: [
+          ["keep", "Keep original size"],
+          ["a4", "A4"],
+          ["letter", "US Letter"],
+          ["kindle", "Kindle"],
+        ],
+      },
+    ],
+  }),
 ];
 
 export const ALL_TOOLS = [...TOOLS, ...STUDIO_EXTRAS];
@@ -686,6 +783,9 @@ export function coverId(id: string): string {
   if (id === "ai-pdf") return "summarize-pdf";
   if (id === "ocr-pdf") return "pdf-to-text";
   if (id === "protect-sign") return "protect-pdf";
+  if (id === "bates-number") return "add-page-numbers";
+  if (id === "crop-repair") return "resize-image";
+  if (id === "form-filler") return "pdf-to-docx";
   return id;
 }
 
@@ -696,6 +796,7 @@ export function coverSrc(id: string): string {
 export function samplePath(tool: Tool): string {
   if (tool.id === "ocr-pdf") return "/static/samples/sample-scanned.pdf";
   if (tool.id === "split-pdf" || tool.id === "extract-pdf-pages") return "/static/samples/sample-multipage.pdf";
+  if (tool.id === "form-filler") return "/static/samples/sample-form.pdf";
   const accept = tool.accept;
   const normalized = tool.id === "image-to-pdf" || tool.accept.some((ext) => [".jpg", ".jpeg", ".png", ".webp", ".bmp"].includes(ext))
     ? tool.id === "image-to-pdf"
