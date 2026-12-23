@@ -1,43 +1,39 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" role="img" aria-label="Add Page Numbers artwork">
   <defs>
-  <linearGradient id="bg" x1="0" y1="0" x2="400" y2="240" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="#263449"/><stop offset=".48" stop-color="#111c2e"/><stop offset="1" stop-color="#020617"/>
+  <linearGradient id="bg" x1="18" y1="0" x2="298" y2="240" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#1e3a8a"/><stop offset=".52" stop-color="#172554"/><stop offset="1" stop-color="#070b24"/>
   </linearGradient>
-  <radialGradient id="glow" cx="50%" cy="44%" r="62%">
-    <stop offset="0" stop-color="#dbe6f4" stop-opacity=".3"/><stop offset=".5" stop-color="#8da2bb" stop-opacity=".09"/><stop offset="1" stop-color="#0f172a" stop-opacity="0"/>
+  <radialGradient id="glow" cx="34%" cy="38%" r="68%">
+    <stop offset="0" stop-color="#60a5fa" stop-opacity=".42"/><stop offset=".48" stop-color="#60a5fa" stop-opacity=".14"/><stop offset="1" stop-color="#60a5fa" stop-opacity="0"/>
   </radialGradient>
   <linearGradient id="sheen" x1="0" y1="0" x2="400" y2="240" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="#ffffff" stop-opacity=".13"/><stop offset=".45" stop-color="#ffffff" stop-opacity="0"/><stop offset="1" stop-color="#ffffff" stop-opacity=".06"/>
+    <stop offset="0" stop-color="#ffffff" stop-opacity=".16"/><stop offset=".45" stop-color="#ffffff" stop-opacity="0"/><stop offset="1" stop-color="#ffffff" stop-opacity=".07"/>
   </linearGradient>
   <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#cbd5e1" stop-opacity=".42"/><stop offset="1" stop-color="#64748b" stop-opacity="0"/>
-  </linearGradient>
-  <linearGradient id="metal" x1="18" y1="18" x2="98" y2="48" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#e2e8f0"/><stop offset="1" stop-color="#94a3b8"/>
+    <stop offset="0" stop-color="#ffffff" stop-opacity=".3"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
   </linearGradient>
   <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stop-color="#ffffff"/><stop offset=".62" stop-color="#eef3f9"/><stop offset="1" stop-color="#cfdae7"/>
+    <stop offset="0" stop-color="#ffffff"/><stop offset=".62" stop-color="#f1f5f9"/><stop offset="1" stop-color="#dbe4ef"/>
   </linearGradient>
   <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
-    <path d="M32 0H0V32" fill="none" stroke="#e2e8f0" stroke-opacity=".075" stroke-width="1"/>
+    <path d="M32 0H0V32" fill="none" stroke="#ffffff" stroke-opacity=".08" stroke-width="1"/>
   </pattern>
 </defs>
   <rect width="400" height="240" fill="url(#bg)"/>
   <rect width="400" height="240" fill="url(#grid)"/>
   <rect width="400" height="240" fill="url(#glow)"/>
   <path d="M258 0h142v240H112Z" fill="url(#sheen)"/>
-  <path d="M0 184c82-22 164-28 232-16 62 11 112 24 168 18v54H0Z" fill="#020617" opacity=".32"/>
-  <ellipse cx="200" cy="201" rx="148" ry="24" fill="#020617" opacity=".55"/>
-  <ellipse cx="200" cy="199" rx="126" ry="15" fill="url(#floor)"/>
-  <g transform="translate(72 22) scale(4)">
-    <path d="M17 8H39L46 15V40H17Z" fill="url(#paper)" stroke="#172033" stroke-width="2.2" stroke-linejoin="round"/><path d="M39 8V15H46" fill="none" stroke="#172033" stroke-width="2.2" stroke-linejoin="round"/><path d="M22 19.0h15" fill="none" stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/><path d="M22 23.2h13" fill="none" stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/><path d="M22 27.4h16" fill="none" stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/><path d="M22 31.6h10" fill="none" stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/><circle cx="39" cy="35" r="5.5" fill="#60a5fa"/><path d="M39 31.8v6.4M37.4 33.4l1.6-1.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>
+  <circle cx="342" cy="172" r="92" fill="none" stroke="#93c5fd" stroke-opacity=".2" stroke-width="1.5"/>
+  <circle cx="342" cy="172" r="126" fill="none" stroke="#93c5fd" stroke-opacity=".11" stroke-width="1.5"/>
+  <path d="M0 188c82-20 164-26 232-14 62 11 112 22 168 16v50H0Z" fill="#020617" opacity=".3"/>
+  <ellipse cx="200" cy="213" rx="140" ry="15" fill="#020617" opacity=".52"/>
+  <ellipse cx="200" cy="208" rx="112" ry="11" fill="url(#floor)"/>
+  <g transform="translate(74 56) scale(3.9)">
+    <path d="M17 8H39L46 15V40H17Z" fill="url(#paper)" stroke="#172033" stroke-width="2.2" stroke-linejoin="round"/><path d="M39 8V15H46" fill="none" stroke="#172033" stroke-width="2.2" stroke-linejoin="round"/><path d="M22 19.0h15" fill="none" stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/><path d="M22 23.2h13" fill="none" stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/><path d="M22 27.4h16" fill="none" stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/><path d="M22 31.6h10" fill="none" stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/><circle cx="39" cy="35" r="5.5" fill="#93c5fd"/><path d="M39 31.8v6.4M37.4 33.4l1.6-1.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>
   </g>
-  <rect x="42" y="18" width="54" height="30" rx="15" fill="url(#metal)" stroke="#ffffff" stroke-opacity=".65" stroke-width="1"/>
-  <text x="69.0" y="37.8" text-anchor="middle" font-family="Inter, Arial, Helvetica, sans-serif" font-size="12.5" font-weight="800" letter-spacing=".7" fill="#0f172a">PDF</text>
-  <g transform="translate(310 26)" opacity=".62">
-    <rect width="44" height="4" rx="2" fill="#f1f5f9"/>
-    <rect y="9" width="28" height="4" rx="2" fill="#94a3b8"/>
-    <rect y="18" width="36" height="4" rx="2" fill="#64748b"/>
-  </g>
-  <rect x="1" y="1" width="398" height="238" rx="20" fill="none" stroke="#e2e8f0" stroke-opacity=".2" stroke-width="2"/>
+  <text x="20" y="45" font-family="Inter, Arial, Helvetica, sans-serif" font-size="20" font-weight="800" letter-spacing="0.1" fill="#ffffff" stroke="#020617" stroke-opacity=".28" stroke-width="3" stroke-linejoin="round" paint-order="stroke">ADD PAGE NUMBERS</text>
+  <rect x="322" y="16" width="58" height="32" rx="16" fill="#ffffff" stroke="#93c5fd" stroke-opacity=".85" stroke-width="1.5"/>
+  <text x="351.0" y="37.6" text-anchor="middle" font-family="Inter, Arial, Helvetica, sans-serif" font-size="16.5" font-weight="800" letter-spacing=".6" fill="#0b1220">PDF</text>
+  <text x="20" y="227" font-family="Inter, Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" letter-spacing="1.7" fill="#ffffff" fill-opacity=".68">FILEORA / ORGANIZE</text>
+  <rect x="1" y="1" width="398" height="238" rx="20" fill="none" stroke="#ffffff" stroke-opacity=".26" stroke-width="2"/>
 </svg>

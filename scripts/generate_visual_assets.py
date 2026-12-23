@@ -85,54 +85,87 @@ def sparkle(cx: float, cy: float, r: float, fill: str = ACCENT) -> str:
     )
 
 
-COVER_DEFS = f"""<defs>
-  <linearGradient id="bg" x1="0" y1="0" x2="400" y2="240" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="#263449"/><stop offset=".48" stop-color="#111c2e"/><stop offset="1" stop-color="#020617"/>
+# Rich, distinct colour themes per tool family. Each family gets its own
+# gradient, glow and accent so adjacent cards never look alike on the page.
+PALETTES = {
+    "organize": {"bg": ("#1e3a8a", "#172554", "#070b24"), "accent": "#93c5fd", "glow": "#60a5fa"},
+    "optimize": {"bg": ("#155e75", "#083344", "#03131c"), "accent": "#67e8f9", "glow": "#22d3ee"},
+    "convert-from-pdf": {"bg": ("#5b21b6", "#3b0764", "#12042b"), "accent": "#c4b5fd", "glow": "#a78bfa"},
+    "convert-to-pdf": {"bg": ("#9d174d", "#500724", "#20020f"), "accent": "#f9a8d4", "glow": "#f472b6"},
+    "security": {"bg": ("#991b1b", "#450a0a", "#1a0303"), "accent": "#fca5a5", "glow": "#f87171"},
+    "image": {"bg": ("#115e59", "#042f2e", "#01110f"), "accent": "#5eead4", "glow": "#2dd4bf"},
+    "office": {"bg": ("#92400e", "#451a03", "#1a0802"), "accent": "#fde68a", "glow": "#fbbf24"},
+}
+
+
+def cover_defs(palette: dict[str, str], variant: int) -> str:
+    bg1, bg2, bg3 = palette["bg"]
+    accent = palette["accent"]
+    glow = palette["glow"]
+    x1 = 12 + (variant * 29) % 110
+    x2 = 390 - (variant * 23) % 110
+    cx = 22 + (variant * 17) % 56
+    cy = 18 + (variant * 11) % 24
+    return f"""<defs>
+  <linearGradient id="bg" x1="{x1}" y1="0" x2="{x2}" y2="240" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="{bg1}"/><stop offset=".52" stop-color="{bg2}"/><stop offset="1" stop-color="{bg3}"/>
   </linearGradient>
-  <radialGradient id="glow" cx="50%" cy="44%" r="62%">
-    <stop offset="0" stop-color="#dbe6f4" stop-opacity=".3"/><stop offset=".5" stop-color="#8da2bb" stop-opacity=".09"/><stop offset="1" stop-color="#0f172a" stop-opacity="0"/>
+  <radialGradient id="glow" cx="{cx}%" cy="{cy}%" r="68%">
+    <stop offset="0" stop-color="{glow}" stop-opacity=".42"/><stop offset=".48" stop-color="{glow}" stop-opacity=".14"/><stop offset="1" stop-color="{glow}" stop-opacity="0"/>
   </radialGradient>
   <linearGradient id="sheen" x1="0" y1="0" x2="400" y2="240" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="#ffffff" stop-opacity=".13"/><stop offset=".45" stop-color="#ffffff" stop-opacity="0"/><stop offset="1" stop-color="#ffffff" stop-opacity=".06"/>
+    <stop offset="0" stop-color="#ffffff" stop-opacity=".16"/><stop offset=".45" stop-color="#ffffff" stop-opacity="0"/><stop offset="1" stop-color="#ffffff" stop-opacity=".07"/>
   </linearGradient>
   <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#cbd5e1" stop-opacity=".42"/><stop offset="1" stop-color="#64748b" stop-opacity="0"/>
-  </linearGradient>
-  <linearGradient id="metal" x1="18" y1="18" x2="98" y2="48" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#e2e8f0"/><stop offset="1" stop-color="#94a3b8"/>
+    <stop offset="0" stop-color="#ffffff" stop-opacity=".3"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
   </linearGradient>
   <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stop-color="#ffffff"/><stop offset=".62" stop-color="#eef3f9"/><stop offset="1" stop-color="#cfdae7"/>
+    <stop offset="0" stop-color="#ffffff"/><stop offset=".62" stop-color="#f1f5f9"/><stop offset="1" stop-color="#dbe4ef"/>
   </linearGradient>
   <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
-    <path d="M32 0H0V32" fill="none" stroke="#e2e8f0" stroke-opacity=".075" stroke-width="1"/>
+    <path d="M32 0H0V32" fill="none" stroke="#ffffff" stroke-opacity=".08" stroke-width="1"/>
   </pattern>
 </defs>"""
 
 
-def cover(label: str, art: str, name: str) -> str:
-    """Full-bleed dark graphite artwork with metallic silver paper illustration."""
-    pill_w = max(54, len(label) * 9 + 26)
+def cover(label: str, art: str, name: str, category: str, variant: int) -> str:
+    """Full-bleed coloured artwork with large, high-contrast labels."""
+    palette = PALETTES[category]
+    accent = palette["accent"]
+    glow = palette["glow"]
+    art = art.replace(ACCENT, accent)
+    title = name.upper()
+    if len(title) <= 9:
+        title_size, title_spacing = 31, 0.4
+    elif len(title) <= 12:
+        title_size, title_spacing = 27, 0.3
+    elif len(title) <= 15:
+        title_size, title_spacing = 23, 0.2
+    else:
+        title_size, title_spacing = 20, 0.1
+    pill_w = max(58, len(label) * 10 + 28)
+    pill_x = 380 - pill_w
+    ring_x = 318 + (variant % 3) * 24
+    ring_y = 186 - (variant % 3) * 14
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" role="img" aria-label="{name} artwork">
-  {COVER_DEFS}
+  {cover_defs(palette, variant)}
   <rect width="400" height="240" fill="url(#bg)"/>
   <rect width="400" height="240" fill="url(#grid)"/>
   <rect width="400" height="240" fill="url(#glow)"/>
   <path d="M258 0h142v240H112Z" fill="url(#sheen)"/>
-  <path d="M0 184c82-22 164-28 232-16 62 11 112 24 168 18v54H0Z" fill="#020617" opacity=".32"/>
-  <ellipse cx="200" cy="201" rx="148" ry="24" fill="#020617" opacity=".55"/>
-  <ellipse cx="200" cy="199" rx="126" ry="15" fill="url(#floor)"/>
-  <g transform="translate(72 22) scale(4)">
+  <circle cx="{ring_x}" cy="{ring_y}" r="92" fill="none" stroke="{accent}" stroke-opacity=".2" stroke-width="1.5"/>
+  <circle cx="{ring_x}" cy="{ring_y}" r="126" fill="none" stroke="{accent}" stroke-opacity=".11" stroke-width="1.5"/>
+  <path d="M0 188c82-20 164-26 232-14 62 11 112 22 168 16v50H0Z" fill="#020617" opacity=".3"/>
+  <ellipse cx="200" cy="213" rx="140" ry="15" fill="#020617" opacity=".52"/>
+  <ellipse cx="200" cy="208" rx="112" ry="11" fill="url(#floor)"/>
+  <g transform="translate(74 56) scale(3.9)">
     {art}
   </g>
-  <rect x="42" y="18" width="{pill_w}" height="30" rx="15" fill="url(#metal)" stroke="#ffffff" stroke-opacity=".65" stroke-width="1"/>
-  <text x="{42 + pill_w / 2:.1f}" y="37.8" text-anchor="middle" font-family="Inter, Arial, Helvetica, sans-serif" font-size="12.5" font-weight="800" letter-spacing=".7" fill="#0f172a">{label}</text>
-  <g transform="translate(310 26)" opacity=".62">
-    <rect width="44" height="4" rx="2" fill="#f1f5f9"/>
-    <rect y="9" width="28" height="4" rx="2" fill="#94a3b8"/>
-    <rect y="18" width="36" height="4" rx="2" fill="#64748b"/>
-  </g>
-  <rect x="1" y="1" width="398" height="238" rx="20" fill="none" stroke="#e2e8f0" stroke-opacity=".2" stroke-width="2"/>
+  <text x="20" y="45" font-family="Inter, Arial, Helvetica, sans-serif" font-size="{title_size}" font-weight="800" letter-spacing="{title_spacing}" fill="#ffffff" stroke="#020617" stroke-opacity=".28" stroke-width="3" stroke-linejoin="round" paint-order="stroke">{title}</text>
+  <rect x="{pill_x}" y="16" width="{pill_w}" height="32" rx="16" fill="#ffffff" stroke="{accent}" stroke-opacity=".85" stroke-width="1.5"/>
+  <text x="{pill_x + pill_w / 2:.1f}" y="37.6" text-anchor="middle" font-family="Inter, Arial, Helvetica, sans-serif" font-size="16.5" font-weight="800" letter-spacing=".6" fill="#0b1220">{label}</text>
+  <text x="20" y="227" font-family="Inter, Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" letter-spacing="1.7" fill="#ffffff" fill-opacity=".68">FILEORA / {category.replace('-', ' ').upper()}</text>
+  <rect x="1" y="1" width="398" height="238" rx="20" fill="none" stroke="#ffffff" stroke-opacity=".26" stroke-width="2"/>
 </svg>
 """
 
@@ -319,36 +352,40 @@ def build_tools() -> dict[str, str]:
         + text_lines(39, 16, (13, 10, 14, 9))
     )
 
-    return {key: cover(label, art, key.replace("-", " ").title()) for key, (label, art) in {
-        "merge-pdf": ("PDF", out["merge-pdf"]),
-        "split-pdf": ("ZIP", out["split-pdf"]),
-        "extract-pdf-pages": ("PDF", out["extract-pdf-pages"]),
-        "rotate-pdf": ("PDF", out["rotate-pdf"]),
-        "add-page-numbers": ("PDF", out["add-page-numbers"]),
-        "compress-pdf": ("PDF", out["compress-pdf"]),
-        "summarize-pdf": ("TXT", out["summarize-pdf"]),
-        "inspect-pdf": ("TXT", out["inspect-pdf"]),
-        "pdf-to-png": ("PNG", out["pdf-to-png"]),
-        "pdf-to-jpg": ("JPG", out["pdf-to-jpg"]),
-        "pdf-to-text": ("TXT", out["pdf-to-text"]),
-        "pdf-to-docx": ("DOCX", out["pdf-to-docx"]),
-        "image-to-pdf": ("PDF", out["image-to-pdf"]),
-        "docx-to-pdf": ("PDF", out["docx-to-pdf"]),
-        "pptx-to-pdf": ("PDF", out["pptx-to-pdf"]),
-        "txt-to-pdf": ("PDF", out["txt-to-pdf"]),
-        "protect-pdf": ("PDF", out["protect-pdf"]),
-        "unlock-pdf": ("PDF", out["unlock-pdf"]),
-        "jpg-to-png": ("PNG", out["jpg-to-png"]),
-        "png-to-jpg": ("JPG", out["png-to-jpg"]),
-        "webp-to-png": ("PNG", out["webp-to-png"]),
-        "image-to-webp": ("WEBP", out["image-to-webp"]),
-        "resize-image": ("PNG", out["resize-image"]),
-        "docx-to-text": ("TXT", out["docx-to-text"]),
-        "pptx-to-text": ("TXT", out["pptx-to-text"]),
-        "txt-to-docx": ("DOCX", out["txt-to-docx"]),
-        "csv-to-xlsx": ("XLSX", out["csv-to-xlsx"]),
-        "xlsx-to-csv": ("CSV", out["xlsx-to-csv"]),
-    }.items()}
+    catalog = [
+        ("merge-pdf", "PDF", "organize"),
+        ("split-pdf", "ZIP", "organize"),
+        ("extract-pdf-pages", "PDF", "organize"),
+        ("rotate-pdf", "PDF", "organize"),
+        ("add-page-numbers", "PDF", "organize"),
+        ("compress-pdf", "PDF", "optimize"),
+        ("summarize-pdf", "TXT", "optimize"),
+        ("inspect-pdf", "TXT", "optimize"),
+        ("pdf-to-png", "PNG", "convert-from-pdf"),
+        ("pdf-to-jpg", "JPG", "convert-from-pdf"),
+        ("pdf-to-text", "TXT", "convert-from-pdf"),
+        ("pdf-to-docx", "DOCX", "convert-from-pdf"),
+        ("image-to-pdf", "PDF", "convert-to-pdf"),
+        ("docx-to-pdf", "PDF", "convert-to-pdf"),
+        ("pptx-to-pdf", "PDF", "convert-to-pdf"),
+        ("txt-to-pdf", "PDF", "convert-to-pdf"),
+        ("protect-pdf", "PDF", "security"),
+        ("unlock-pdf", "PDF", "security"),
+        ("jpg-to-png", "PNG", "image"),
+        ("png-to-jpg", "JPG", "image"),
+        ("webp-to-png", "PNG", "image"),
+        ("image-to-webp", "WEBP", "image"),
+        ("resize-image", "PNG", "image"),
+        ("docx-to-text", "TXT", "office"),
+        ("pptx-to-text", "TXT", "office"),
+        ("txt-to-docx", "DOCX", "office"),
+        ("csv-to-xlsx", "XLSX", "office"),
+        ("xlsx-to-csv", "CSV", "office"),
+    ]
+    return {
+        key: cover(label, out[key], key.replace("-", " ").title(), category, index)
+        for index, (key, label, category) in enumerate(catalog)
+    }
 
 
 def build_brand() -> dict[str, str]:

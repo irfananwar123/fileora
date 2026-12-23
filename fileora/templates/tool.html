@@ -10,9 +10,7 @@
       <a href="{{ url_for('routes.home') }}">Home</a>{{ icon('chevron-right') }}
       <a href="{{ url_for('routes.tools_index') }}">Tools</a>{{ icon('chevron-right') }}<span>{{ tool.name }}</span>
     </nav>
-    <div class="tool-hero__card" data-reveal>
-      <img class="tool-hero__cover" src="{{ url_for('static', filename='assets/tools/' ~ tool.id ~ '.svg', v=3) }}" alt="" width="400" height="240" decoding="async">
-      <span class="tool-hero__scrim" aria-hidden="true"></span>
+    <div class="tool-hero__card tool-hero--{{ tool.category }}" data-reveal>
       <div class="tool-hero__head">
         <div class="tool-hero__copy">
           <span class="eyebrow eyebrow--pill"><span class="eyebrow__spark" aria-hidden="true"></span> {{ tool.category|replace('-', ' ')|title }}</span>
@@ -20,6 +18,9 @@
           <p class="lead tool-hero__desc">{{ tool.description }}</p>
         </div>
         <a class="btn btn--secondary btn--sm tool-hero__back" href="{{ url_for('routes.tools_index') }}">{{ icon('grid') }} All tools</a>
+      </div>
+      <div class="tool-hero__media">
+        <img class="tool-hero__cover" src="{{ url_for('static', filename='assets/tools/' ~ tool.id ~ '.svg', v=4) }}" alt="{{ tool.name }} artwork" width="400" height="240" decoding="async">
       </div>
       <div class="tool-hero__chips">
         <span class="badge">{{ 'Multiple files' if tool.multiple else 'Single file' }}</span>
@@ -143,7 +144,7 @@
               <span class="bento-kicker">Configure</span>
               <h3>Options</h3>
             </div>
-            <span class="option-icon"><img src="{{ url_for('static', filename='assets/tools/' ~ tool.id ~ '.svg', v=3) }}" alt="" width="46" height="46" loading="lazy" decoding="async"></span>
+            <span class="option-icon"><img src="{{ url_for('static', filename='assets/tools/' ~ tool.id ~ '.svg', v=4) }}" alt="" width="46" height="46" loading="lazy" decoding="async"></span>
           </div>
           <div class="stack">
             {% for option in tool.options %}
@@ -217,5 +218,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/workspace.js', v=3) }}" defer></script>
+<script src="{{ url_for('static', filename='js/workspace.js', v=4) }}" defer></script>
 {% endblock %}

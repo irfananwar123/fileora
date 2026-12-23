@@ -9,7 +9,7 @@
 <div class="app-shell" data-admin>
   <div class="sidebar-backdrop" data-sidebar-close></div>
   <aside class="app-sidebar">
-    <div class="app-sidebar__brand"><img src="{{ url_for('static', filename='assets/logo-dark.svg', v=3) }}" alt="Fileora" width="126" height="27"></div>
+    <div class="app-sidebar__brand"><img src="{{ url_for('static', filename='assets/logo-dark.svg', v=4) }}" alt="Fileora" width="126" height="27"></div>
     <div class="app-sidebar__label">Administration</div>
     <button class="app-sidebar__link is-active" type="button" data-admin-target="overview">{{ icon('activity') }} Overview</button>
     <button class="app-sidebar__link" type="button" data-admin-target="users">{{ icon('user') }} Users</button>
@@ -146,5 +146,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/admin.js', v=3) }}" defer></script>
+<script src="{{ url_for('static', filename='js/admin.js', v=4) }}" defer></script>
 {% endblock %}

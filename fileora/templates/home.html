@@ -112,40 +112,49 @@
       </article>
 
       <div class="quick-row" aria-label="Quick actions">
-        <a class="quick-card quick-card--featured" href="{{ url_for('routes.tool_detail', tool_id='compress-pdf') }}" data-select-tool="compress-pdf" data-reveal>
-          <img class="quick-card__cover" src="{{ url_for('static', filename='assets/tools/compress-pdf.svg', v=3) }}" alt="" width="400" height="240" decoding="async">
-          <span class="quick-card__scrim" aria-hidden="true"></span>
-          <span class="quick-card__body">
-            <span class="quick-card__title">Compress PDF</span>
-            <span class="quick-card__desc">Shrink large files while keeping them crisp.</span>
+        <a class="quick-card quick-card--featured quick-card--optimize" href="{{ url_for('routes.tool_detail', tool_id='compress-pdf') }}" data-select-tool="compress-pdf" data-reveal>
+          <span class="quick-card__media">
+            <img class="quick-card__cover" src="{{ url_for('static', filename='assets/tools/compress-pdf.svg', v=4) }}" alt="" width="400" height="240" decoding="async">
           </span>
-          <span class="quick-card__foot">
-            <span class="quick-card__pill">−<span data-animated-number data-target="64" data-decimals="0">64</span>%</span>
-            <span class="quick-card__arrow">{{ icon('arrow-up-right') }}</span>
-          </span>
-        </a>
-        <a class="quick-card" href="{{ url_for('routes.tool_detail', tool_id='merge-pdf') }}" data-select-tool="merge-pdf" data-reveal>
-          <img class="quick-card__cover" src="{{ url_for('static', filename='assets/tools/merge-pdf.svg', v=3) }}" alt="" width="400" height="240" loading="lazy" decoding="async">
-          <span class="quick-card__scrim" aria-hidden="true"></span>
-          <span class="quick-card__body">
-            <span class="quick-card__title">Merge PDF</span>
-            <span class="quick-card__desc">Combine documents in the order you choose.</span>
-          </span>
-          <span class="quick-card__foot">
-            <span class="quick-card__pill">2–10 files</span>
-            <span class="quick-card__arrow">{{ icon('arrow-up-right') }}</span>
+          <span class="quick-card__content">
+            <span class="quick-card__body">
+              <span class="quick-card__title">Compress PDF</span>
+              <span class="quick-card__desc">Shrink large files while keeping them crisp.</span>
+            </span>
+            <span class="quick-card__foot">
+              <span class="quick-card__pill">Up to <span data-animated-number data-target="64" data-decimals="0">64</span>% smaller</span>
+              <span class="quick-card__arrow">{{ icon('arrow-up-right') }}</span>
+            </span>
           </span>
         </a>
-        <a class="quick-card" href="{{ url_for('routes.tool_detail', tool_id='pdf-to-docx') }}" data-select-tool="pdf-to-docx" data-reveal>
-          <img class="quick-card__cover" src="{{ url_for('static', filename='assets/tools/pdf-to-docx.svg', v=3) }}" alt="" width="400" height="240" loading="lazy" decoding="async">
-          <span class="quick-card__scrim" aria-hidden="true"></span>
-          <span class="quick-card__body">
-            <span class="quick-card__title">Convert PDF</span>
-            <span class="quick-card__desc">Word, images, text, spreadsheets and more.</span>
+        <a class="quick-card quick-card--organize" href="{{ url_for('routes.tool_detail', tool_id='merge-pdf') }}" data-select-tool="merge-pdf" data-reveal>
+          <span class="quick-card__media">
+            <img class="quick-card__cover" src="{{ url_for('static', filename='assets/tools/merge-pdf.svg', v=4) }}" alt="" width="400" height="240" loading="lazy" decoding="async">
           </span>
-          <span class="quick-card__foot">
-            <span class="quick-card__pill">DOCX · JPG · XLSX</span>
-            <span class="quick-card__arrow">{{ icon('arrow-up-right') }}</span>
+          <span class="quick-card__content">
+            <span class="quick-card__body">
+              <span class="quick-card__title">Merge PDF</span>
+              <span class="quick-card__desc">Combine documents in the order you choose.</span>
+            </span>
+            <span class="quick-card__foot">
+              <span class="quick-card__pill">2-10 files</span>
+              <span class="quick-card__arrow">{{ icon('arrow-up-right') }}</span>
+            </span>
+          </span>
+        </a>
+        <a class="quick-card quick-card--convert-from-pdf" href="{{ url_for('routes.tool_detail', tool_id='pdf-to-docx') }}" data-select-tool="pdf-to-docx" data-reveal>
+          <span class="quick-card__media">
+            <img class="quick-card__cover" src="{{ url_for('static', filename='assets/tools/pdf-to-docx.svg', v=4) }}" alt="" width="400" height="240" loading="lazy" decoding="async">
+          </span>
+          <span class="quick-card__content">
+            <span class="quick-card__body">
+              <span class="quick-card__title">Convert PDF</span>
+              <span class="quick-card__desc">Word, images, text, spreadsheets and more.</span>
+            </span>
+            <span class="quick-card__foot">
+              <span class="quick-card__pill">DOCX / JPG / XLSX</span>
+              <span class="quick-card__arrow">{{ icon('arrow-up-right') }}</span>
+            </span>
           </span>
         </a>
       </div>
@@ -249,7 +258,7 @@
   <div class="container">
     <div class="section__head section__head--split">
       <div>
-        <img class="section__logo" src="{{ url_for('static', filename='assets/logo-mark.svg', v=3) }}" alt="" width="40" height="40" loading="lazy" decoding="async">
+        <img class="section__logo" src="{{ url_for('static', filename='assets/logo-mark.svg', v=4) }}" alt="" width="40" height="40" loading="lazy" decoding="async">
         <span class="eyebrow"><span class="eyebrow__line"></span> All PDF tools</span>
         <h2>Every tool you need.</h2>
         <p class="lead">Search by name, filter by category, and send a file straight into the live processor.</p>
@@ -400,7 +409,7 @@
 
 {% block scripts %}
 <script type="application/json" id="fileora-tools">{{ tools|tojson }}</script>
-<script src="{{ url_for('static', filename='js/catalog.js', v=3) }}" defer></script>
-<script src="{{ url_for('static', filename='js/bento.js', v=3) }}" defer></script>
-<script src="{{ url_for('static', filename='js/live-panel.js', v=3) }}" defer></script>
+<script src="{{ url_for('static', filename='js/catalog.js', v=4) }}" defer></script>
+<script src="{{ url_for('static', filename='js/bento.js', v=4) }}" defer></script>
+<script src="{{ url_for('static', filename='js/live-panel.js', v=4) }}" defer></script>
 {% endblock %}

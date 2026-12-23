@@ -4,16 +4,19 @@
 
 {% macro tool_card(tool) -%}
 <a class="tool-card tool-card--{{ tool.category }}" href="{{ url_for('routes.tool_detail', tool_id=tool.id) }}" aria-label="Open {{ tool.name }}" data-select-tool="{{ tool.id }}">
-  <img class="tool-card__cover" src="{{ url_for('static', filename='assets/tools/' ~ tool.id ~ '.svg', v=3) }}" alt="" width="400" height="240" loading="lazy" decoding="async">
-  <span class="tool-card__scrim" aria-hidden="true"></span>
-  <span class="tool-card__arrow">{{ icon('arrow-up-right') }}</span>
-  <span class="tool-card__body">
-    <span class="tool-card__title">{{ tool.name }}</span>
-    <span class="tool-card__desc">{{ tool.description }}</span>
+  <span class="tool-card__media">
+    <img class="tool-card__cover" src="{{ url_for('static', filename='assets/tools/' ~ tool.id ~ '.svg', v=4) }}" alt="" width="400" height="240" loading="lazy" decoding="async">
   </span>
-  <span class="tool-card__foot">
-    <span class="tool-card__tag">{{ tool.output|upper }} output</span>
-    <span class="tool-card__cta">Run tool {{ icon('arrow-right') }}</span>
+  <span class="tool-card__content">
+    <span class="tool-card__head">
+      <span class="tool-card__title">{{ tool.name }}</span>
+      <span class="tool-card__arrow">{{ icon('arrow-up-right') }}</span>
+    </span>
+    <span class="tool-card__desc">{{ tool.description }}</span>
+    <span class="tool-card__foot">
+      <span class="tool-card__tag">{{ tool.output|upper }} output</span>
+      <span class="tool-card__cta">Run tool {{ icon('arrow-right') }}</span>
+    </span>
   </span>
 </a>
 {%- endmacro %}
