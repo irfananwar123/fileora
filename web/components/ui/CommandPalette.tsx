@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, History, Moon, Search, Sparkles, Sun, Upload } from "lucide-react";
 import { ALL_TOOLS, categoryName } from "@/lib/tools";
 import { useStudio } from "@/components/providers/StudioProvider";
+import { navigateTo } from "@/lib/client/runtime";
 import ToolGlyph from "./ToolGlyph";
 
 type Row =
@@ -62,7 +63,7 @@ export default function CommandPalette() {
     if (!row) return;
     if (row.kind === "tool") {
       setPaletteOpen(false);
-      window.location.href = `/tools/${row.toolId}`;
+      navigateTo(`/tools/${row.toolId}`);
       return;
     }
     if (row.action === "theme") {

@@ -338,7 +338,7 @@ export default function AiStudio({ tool, files, options, runConfig, setRunConfig
                     type="button"
                     className="btn btn--small"
                     onClick={() =>
-                      downloadBlob(
+                      void downloadBlob(
                         new Blob([actionItems.lines.map((line) => `- ${line}`).join("\n")], {
                           type: "text/plain;charset=utf-8",
                         }),
@@ -373,7 +373,7 @@ export default function AiStudio({ tool, files, options, runConfig, setRunConfig
                     type="button"
                     className="btn btn--small"
                     onClick={() =>
-                      downloadBlob(new Blob([rowsToCsv(tableRows)], { type: "text/csv;charset=utf-8" }), "tables.csv")
+                      void downloadBlob(new Blob([rowsToCsv(tableRows)], { type: "text/csv;charset=utf-8" }), "tables.csv")
                     }
                   >
                     Table → CSV

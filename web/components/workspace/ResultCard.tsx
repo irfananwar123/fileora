@@ -16,6 +16,7 @@ import Confetti from "@/components/mascots/Confetti";
 import ToolChainBar from "./ToolChainBar";
 import { useStudio } from "@/components/providers/StudioProvider";
 import { downloadBlob } from "@/lib/client/fileStore";
+import { webUrl } from "@/lib/client/runtime";
 import { renderPdfBlobPageToDataUrl } from "@/lib/pdf/pdfjs";
 import { formatBytes, type Tool } from "@/lib/tools";
 import type { ResultFile } from "@/lib/types";
@@ -128,9 +129,13 @@ export default function ResultCard({
     ([, value]) => value !== "" && value !== null && value !== undefined,
   );
 
-  const download = () => {
-    downloadBlob(result.blob, result.name);
-    toast(`Downloading ${result.name}`, "success");
+  const download = async () => {
+    try {
+      await downloadBlob(result.blob, result.name);
+      toast(`Saved ${result.name}`, "success");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "The file could not be saved.", "error");
+    }
   };
 
   const openFile = () => {
@@ -139,7 +144,7 @@ export default function ResultCard({
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   };
 
-  const toolUrl = () => `${window.location.origin}/tools/${tool.id}`;
+  const toolUrl = () => webUrl(`/tools/${tool.id}`);
 
   const showQr = async () => {
     if (qr) {

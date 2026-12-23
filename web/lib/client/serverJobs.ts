@@ -1,4 +1,6 @@
 import type { ProgressFn, } from "@/lib/pdf/engine";
+import { fetchAuthorizedBlob, mobileFetch, mobileMe } from "@/lib/client/mobileAuth";
+import { isNativeApp } from "@/lib/client/runtime";
 
 export type ServerUser = {
   id: string;
@@ -48,6 +50,42 @@ export type ServerSession = {
   plan: PlanInfo;
 };
 
+/**
+ * The Android app only has GET /api/mobile/auth/me for entitlements, so the
+ * badge is derived from the account's stored plan. Quotas are still enforced
+ * by the backend; this is display state only.
+ */
+export function planForUser(user: ServerUser): PlanInfo {
+  if (!user) return FREE_PLAN;
+  const pro = user.role === "admin" || user.plan === "Pro" || user.plan === "Team";
+  if (!pro) {
+    return {
+      ...FREE_PLAN,
+      name: user.plan || "Free",
+      admin: user.role === "admin",
+      adFree: user.role === "admin",
+      enforced: true,
+    };
+  }
+  return {
+    ...FREE_PLAN,
+    tier: "pro",
+    name: user.plan || "Pro",
+    dailyTasks: null,
+    remaining: null,
+    maxFileMb: 250,
+    maxPages: null,
+    batch: 50,
+    historyDays: 90,
+    effective: "PRO",
+    // The mobile /me payload has no entitlements; the stored plan is the best
+    // display signal and the backend still enforces the real quota.
+    adFree: true,
+    admin: user.role === "admin",
+    enforced: true,
+  };
+}
+
 export class AuthRequiredError extends Error {
   constructor(message = "Sign in to use server-side processing.") {
     super(message);
@@ -59,6 +97,18 @@ let cached: { value: ServerSession; at: number } | null = null;
 
 export async function getServerSession(force = false): Promise<ServerSession> {
   if (!force && cached && Date.now() - cached.at < 20_000) return cached.value;
+  if (isNativeApp()) {
+    try {
+      const user = await mobileMe(force);
+      const normalized: ServerSession = { user, csrfToken: "", plan: planForUser(user) };
+      cached = { value: normalized, at: Date.now() };
+      return normalized;
+    } catch {
+      const fallback: ServerSession = { user: null, csrfToken: "", plan: FREE_PLAN };
+      cached = { value: fallback, at: Date.now() };
+      return fallback;
+    }
+  }
   try {
     const response = await fetch("/api/session", { credentials: "same-origin", cache: "no-store" });
     if (!response.ok) throw new Error("session unavailable");
@@ -116,11 +166,12 @@ export async function runServerJob(
   form.append("tool_id", toolId);
   form.append("options", JSON.stringify(options));
   files.forEach((file) => form.append("files", file, file.name));
-  const response = await fetch("/api/jobs", {
+  const headers: Record<string, string> = {};
+  if (!isNativeApp()) headers["X-CSRF-Token"] = session.csrfToken;
+  const response = await mobileFetch("/api/jobs", {
     method: "POST",
     body: form,
-    credentials: "same-origin",
-    headers: { "X-CSRF-Token": session.csrfToken },
+    headers,
   });
   if (response.status === 401 || response.status === 403) {
     clearServerSessionCache();
@@ -136,7 +187,7 @@ export async function runServerJob(
   let lastProgress = 10;
   while (Date.now() - started < 5 * 60_000) {
     await new Promise((resolve) => setTimeout(resolve, 650));
-    const poll = await fetch(`/api/jobs/${jobId}`, { credentials: "same-origin", cache: "no-store" });
+    const poll = await mobileFetch(`/api/jobs/${jobId}`, { cache: "no-store" });
     if (poll.status === 401) throw new AuthRequiredError("Your session expired while the job was running. Sign in again.");
     if (!poll.ok) continue;
     const job = (await poll.json()) as {
@@ -150,9 +201,7 @@ export async function runServerJob(
     if (typeof job.progress === "number") lastProgress = Math.max(lastProgress, Math.min(96, job.progress));
     if (job.status === "COMPLETED") {
       report?.(95, "Fetching encrypted result", job.message || "Done");
-      const download = await fetch(job.download_url || `/api/jobs/${jobId}/download`, { credentials: "same-origin" });
-      if (!download.ok) throw new Error("The finished file could not be downloaded.");
-      const blob = await download.blob();
+      const blob = await fetchAuthorizedBlob(job.download_url || `/api/jobs/${jobId}/download`);
       report?.(100, "Finished", job.output_name || "Result ready");
       return {
         blob,

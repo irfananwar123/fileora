@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Fileora</string>
+    <string name="title_activity_main">Fileora</string>
+    <string name="package_name">com.fileora.studio</string>
+    <string name="custom_url_scheme">com.fileora.studio</string>
+</resources>

@@ -1,4 +1,5 @@
 import { extensionOf, sampleName, samplePath, type Tool } from "@/lib/tools";
+import { isNativeApp } from "@/lib/client/runtime";
 
 const DB_NAME = "fileora-studio";
 const DB_VERSION = 1;
@@ -126,7 +127,40 @@ export async function takePendingFiles(): Promise<File[]> {
 
 /* --------------------------------- Helpers --------------------------------- */
 
-export function downloadBlob(blob: Blob, name: string): void {
+async function blobToBase64(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = "";
+  const chunk = 0x8000;
+  for (let index = 0; index < bytes.length; index += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + chunk));
+  }
+  return btoa(binary);
+}
+
+/**
+ * Browser: normal anchor download. Android: write to the cache directory and
+ * open the native share/save sheet (no storage permission required).
+ */
+export async function downloadBlob(blob: Blob, name: string): Promise<void> {
+  if (isNativeApp()) {
+    const [{ Filesystem, Directory }, { Share }] = await Promise.all([
+      import("@capacitor/filesystem"),
+      import("@capacitor/share"),
+    ]);
+    const safeName = (name.replace(/[^\w.\- ]+/g, "_") || "fileora-output").slice(-120);
+    const written = await Filesystem.writeFile({
+      path: `downloads/${Date.now()}-${safeName}`,
+      data: await blobToBase64(blob),
+      directory: Directory.Cache,
+      recursive: true,
+    });
+    await Share.share({
+      title: name,
+      url: written.uri,
+      dialogTitle: "Save, open or share your file",
+    });
+    return;
+  }
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;

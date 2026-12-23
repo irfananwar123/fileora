@@ -1,0 +1,223 @@
+import { apiUrl, isNativeApp } from "./runtime";
+import { readSecureToken, removeSecureToken, writeSecureToken } from "./secureTokens";
+
+export type MobileUser = {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  plan: string;
+};
+
+type TokenPayload = {
+  tokenType?: string;
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
+  refreshExpiresIn?: number;
+  user?: MobileUser | null;
+};
+
+let accessToken: string | null = null;
+let accessExpiresAt = 0;
+let cachedUser: MobileUser | null = null;
+let refreshInFlight: Promise<string | null> | null = null;
+
+export function cachedMobileUser(): MobileUser | null {
+  return cachedUser;
+}
+
+export function hasMobileAccessToken(): boolean {
+  return Boolean(accessToken && Date.now() < accessExpiresAt);
+}
+
+function forgetTokens(): void {
+  accessToken = null;
+  accessExpiresAt = 0;
+  cachedUser = null;
+}
+
+async function clearMobileSession(): Promise<void> {
+  forgetTokens();
+  try {
+    await removeSecureToken();
+  } catch {
+    /* storage may already be gone */
+  }
+}
+
+async function applyTokens(payload: TokenPayload): Promise<void> {
+  accessToken = payload.accessToken;
+  accessExpiresAt = Date.now() + Math.max(0, Number(payload.expiresIn) - 30) * 1000;
+  if (payload.user !== undefined) cachedUser = payload.user;
+  await writeSecureToken(payload.refreshToken);
+}
+
+function platformName(): string {
+  return "Fileora Android app";
+}
+
+async function performRefresh(): Promise<string | null> {
+  const refreshToken = await readSecureToken().catch(() => null);
+  if (!refreshToken) return null;
+  try {
+    const response = await fetch(apiUrl("/api/mobile/auth/refresh"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken }),
+      cache: "no-store",
+    });
+    if (response.status === 401 || response.status === 403) {
+      await clearMobileSession();
+      return null;
+    }
+    if (!response.ok) return null; // rate-limited or temporary outage: keep the token
+    const payload = (await response.json()) as TokenPayload;
+    await applyTokens(payload);
+    return payload.accessToken;
+  } catch {
+    return null;
+  }
+}
+
+/** Single-flight: concurrent callers share one rotation request. */
+export function refreshAccessToken(force = false): Promise<string | null> {
+  if (!force && hasMobileAccessToken()) return Promise.resolve(accessToken);
+  if (!refreshInFlight) {
+    refreshInFlight = performRefresh().finally(() => {
+      refreshInFlight = null;
+    });
+  }
+  return refreshInFlight;
+}
+
+export async function mobileLogin(email: string, password: string): Promise<MobileUser | null> {
+  const response = await fetch(apiUrl("/api/mobile/auth/login"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password, deviceName: platformName() }),
+    cache: "no-store",
+  });
+  const data = (await response.json().catch(() => ({}))) as TokenPayload & { error?: string };
+  if (!response.ok) throw new Error(data.error || "Sign-in failed.");
+  try {
+    await applyTokens(data);
+  } catch {
+    await clearMobileSession();
+    throw new Error("Secure token storage is unavailable on this device.");
+  }
+  return cachedUser;
+}
+
+export async function mobileLogout(): Promise<void> {
+  const refreshToken = await readSecureToken().catch(() => null);
+  const token = accessToken;
+  if (refreshToken || token) {
+    const headers: Record<string, string> = {};
+    if (refreshToken) headers["Content-Type"] = "application/json";
+    if (token) headers.Authorization = `Bearer ${token}`;
+    try {
+      await fetch(apiUrl("/api/mobile/auth/logout"), {
+        method: "POST",
+        headers,
+        body: refreshToken ? JSON.stringify({ refreshToken }) : "{}",
+        cache: "no-store",
+      });
+    } catch {
+      /* clear locally even if the server is unreachable */
+    }
+  }
+  await clearMobileSession();
+}
+
+export async function mobileMe(force = false): Promise<MobileUser | null> {
+  if (!force && cachedUser && hasMobileAccessToken()) return cachedUser;
+  let token = await refreshAccessToken(force);
+  if (!token) return null;
+  let response = await fetch(apiUrl("/api/mobile/auth/me"), {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (response.status === 401) {
+    token = await refreshAccessToken(true);
+    if (!token) return null;
+    response = await fetch(apiUrl("/api/mobile/auth/me"), {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    });
+  }
+  if (!response.ok) return cachedUser;
+  const data = (await response.json()) as { user?: MobileUser | null };
+  cachedUser = data.user ?? null;
+  return cachedUser;
+}
+
+async function nativeAuthorizedFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  let token = await refreshAccessToken();
+  if (!token) throw new Error("Sign in to continue.");
+  const send = (value: string) => {
+    const headers = new Headers(init.headers);
+    headers.set("Authorization", `Bearer ${value}`);
+    return fetch(apiUrl(path), { ...init, headers, credentials: "omit" });
+  };
+  let response = await send(token);
+  if (response.status === 401) {
+    token = await refreshAccessToken(true);
+    if (token) response = await send(token);
+  }
+  return response;
+}
+
+export async function mobileFetch(
+  path: string,
+  init: RequestInit = {},
+  options: { authenticated?: boolean } = {},
+): Promise<Response> {
+  if (!isNativeApp()) return fetch(path, { credentials: "same-origin", ...init });
+  if (options.authenticated === false) {
+    return fetch(apiUrl(path), { ...init, credentials: "omit" });
+  }
+  return nativeAuthorizedFetch(path, init);
+}
+
+function base64ToBlob(value: string, type: string): Blob {
+  const binary = atob(value.replace(/\s+/g, ""));
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return new Blob([bytes], { type: type || "application/octet-stream" });
+}
+
+/**
+ * Binary-safe download. The patched Capacitor HTTP fetch treats non-JSON
+ * responses as text, so native binary downloads go through the explicit
+ * CapacitorHttp blob response type instead.
+ */
+export async function fetchAuthorizedBlob(path: string): Promise<Blob> {
+  if (!isNativeApp()) {
+    const response = await fetch(path, { credentials: "same-origin", cache: "no-store" });
+    if (!response.ok) throw new Error("The finished file could not be downloaded.");
+    return response.blob();
+  }
+
+  const { CapacitorHttp } = await import("@capacitor/core");
+  let token = await refreshAccessToken();
+  if (!token) throw new Error("Sign in to continue.");
+  const request = (value: string) =>
+    CapacitorHttp.request({
+      url: apiUrl(path),
+      method: "GET",
+      headers: { Authorization: `Bearer ${value}` },
+      responseType: "blob",
+    });
+  let result = await request(token);
+  if (result.status === 401) {
+    token = await refreshAccessToken(true);
+    if (token) result = await request(token);
+  }
+  if (result.status < 200 || result.status >= 300) {
+    throw new Error(`The file could not be downloaded (HTTP ${result.status}).`);
+  }
+  const contentType =
+    result.headers["Content-Type"] || result.headers["content-type"] || "application/octet-stream";
+  return base64ToBlob(String(result.data ?? ""), String(contentType));
+}

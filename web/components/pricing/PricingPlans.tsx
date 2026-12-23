@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ArrowRight, Check, Lock, Sparkles, Zap } from "lucide-react";
 import { useStudio } from "@/components/providers/StudioProvider";
+import { mobileFetch } from "@/lib/client/mobileAuth";
 import { getServerSession } from "@/lib/client/serverJobs";
 
 type CashfreeCheckout = {
@@ -56,7 +57,7 @@ const MATRIX: { label: string; free: string; pro: string }[] = [
 ];
 
 export default function PricingPlans() {
-  const { account, plan, toast } = useStudio();
+  const { account, plan, toast, nativeApp, openAuth } = useStudio();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -66,13 +67,15 @@ export default function PricingPlans() {
     try {
       const session = await getServerSession(true);
       if (!session.user) {
-        window.location.href = `/login?next=${encodeURIComponent("/pricing")}`;
+        if (nativeApp) openAuth();
+        else window.location.href = `/login?next=${encodeURIComponent("/pricing")}`;
         return;
       }
-      const response = await fetch("/api/billing/checkout", {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (!nativeApp) headers["X-CSRF-Token"] = session.csrfToken;
+      const response = await mobileFetch("/api/billing/checkout", {
         method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": session.csrfToken },
+        headers,
         body: JSON.stringify({ provider }),
       });
       const data = (await response.json().catch(() => ({}))) as CheckoutResponse;

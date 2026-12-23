@@ -13,6 +13,8 @@ import {
 import { useStudio } from "@/components/providers/StudioProvider";
 import ToolGlyph from "@/components/ui/ToolGlyph";
 import { deleteRecentFile, downloadBlob, stashPendingFiles } from "@/lib/client/fileStore";
+import { fetchAuthorizedBlob, mobileFetch } from "@/lib/client/mobileAuth";
+import { navigateTo } from "@/lib/client/runtime";
 import { formatBytes, getTool } from "@/lib/tools";
 
 type ServerJob = {
@@ -206,7 +208,7 @@ function TrendChart({ days }: { days: DayBucket[] }) {
 }
 
 export default function HistoryDashboard() {
-  const { recent, account, plan, refreshRecent, toast } = useStudio();
+  const { recent, account, plan, refreshRecent, toast, nativeApp } = useStudio();
   const [serverJobs, setServerJobs] = useState<ServerJob[]>([]);
 
   useEffect(() => {
@@ -215,7 +217,7 @@ export default function HistoryDashboard() {
       return;
     }
     let cancelled = false;
-    fetch("/api/me/jobs?per_page=8", { credentials: "same-origin", cache: "no-store" })
+    mobileFetch("/api/me/jobs?per_page=8", { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
       .then((data: { jobs?: ServerJob[] } | null) => {
         if (!cancelled && data?.jobs) setServerJobs(data.jobs);
@@ -285,28 +287,33 @@ export default function HistoryDashboard() {
   const weekTotal = days.reduce((sum, day) => sum + day.bytes, 0);
   const ring = plan.dailyTasks ? Math.round(((plan.remaining ?? 0) / plan.dailyTasks) * 100) : 100;
 
-  const download = (row: HistoryRow) => {
-    if (row.file) {
-      downloadBlob(row.file, row.name);
-      return;
+  const download = async (row: HistoryRow) => {
+    try {
+      if (row.file) {
+        await downloadBlob(row.file, row.name);
+        return;
+      }
+      if (row.serverId) {
+        const blob = await fetchAuthorizedBlob(`/api/jobs/${row.serverId}/download`);
+        await downloadBlob(blob, row.name);
+      }
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "That file could not be downloaded.", "error");
     }
-    if (row.serverId) window.location.href = `/api/jobs/${row.serverId}/download`;
   };
 
   const chainTo = async (row: HistoryRow, target: string) => {
     try {
       let file = row.file;
       if (!file && row.serverId) {
-        const response = await fetch(`/api/jobs/${row.serverId}/download`, { credentials: "same-origin" });
-        if (!response.ok) throw new Error("That file is no longer available on the server.");
-        const blob = await response.blob();
+        const blob = await fetchAuthorizedBlob(`/api/jobs/${row.serverId}/download`);
         const name = row.name.includes(".") ? row.name : `${row.name}.pdf`;
         file = new File([blob], name, { type: blob.type || "application/pdf" });
       }
       if (!file) throw new Error("This entry has no downloadable file.");
       stashPendingFiles([file]);
       window.setTimeout(() => {
-        window.location.href = `/tools/${target}`;
+        navigateTo(`/tools/${target}`);
       }, 200);
     } catch (error) {
       toast(error instanceof Error ? error.message : "Could not open that file.", "error");
@@ -334,9 +341,11 @@ export default function HistoryDashboard() {
               account, with one-click re-download and chaining.
             </p>
           </div>
-          <a className="btn btn--small" href="/dashboard">
-            Full history <ArrowRight size={14} aria-hidden="true" />
-          </a>
+          {!nativeApp ? (
+            <a className="btn btn--small" href="/dashboard">
+              Full history <ArrowRight size={14} aria-hidden="true" />
+            </a>
+          ) : null}
         </div>
 
         <div className="history-layout">
@@ -435,7 +444,7 @@ export default function HistoryDashboard() {
                           className="icon-btn"
                           title="Download"
                           aria-label={`Download ${row.name}`}
-                          onClick={() => download(row)}
+                          onClick={() => void download(row)}
                         >
                           <Download size={14} />
                         </button>

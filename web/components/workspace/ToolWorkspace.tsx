@@ -155,7 +155,7 @@ function relatedTools(tool: Tool): Tool[] {
 
 export default function ToolWorkspace({ tool }: { tool: Tool }) {
   const studio = useStudio();
-  const { toast, queueStart, queueUpdate, queueComplete, queueFail, rememberFile, consumePending, setPageDropHandler } = studio;
+  const { toast, queueStart, queueUpdate, queueComplete, queueFail, rememberFile, consumePending, setPageDropHandler, nativeApp, openAuth } = studio;
 
   const [files, setFiles] = useState<StagedFile[]>([]);
   const [options, setOptions] = useState<Record<string, string>>(() => {
@@ -543,7 +543,13 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
                 <CircleAlert size={16} aria-hidden="true" />
                 <div>
                   <strong>That run hit a snag.</strong> {error}{" "}
-                  {/sign in|session|401|403/i.test(error) ? <a href="/login">Sign in</a> : null}
+                  {/sign in|session|401|403/i.test(error) ? (
+                    nativeApp ? (
+                      <button type="button" className="text-link" onClick={openAuth}>Sign in</button>
+                    ) : (
+                      <a href="/login">Sign in</a>
+                    )
+                  ) : null}
                 </div>
               </div>
             ) : null}
@@ -611,7 +617,13 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
                       <Lock size={16} aria-hidden="true" />
                       <div>
                         <strong>Secure server step.</strong> This tool needs an encrypted upload to our processing
-                        server. <a href="/login">Sign in</a> first - nothing is sent until you do.
+                        server.{" "}
+                        {nativeApp ? (
+                          <button type="button" className="text-link" onClick={openAuth}>Sign in</button>
+                        ) : (
+                          <a href="/login">Sign in</a>
+                        )}{" "}
+                        first - nothing is sent until you do.
                       </div>
                     </div>
                   ) : null}

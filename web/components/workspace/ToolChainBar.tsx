@@ -3,6 +3,7 @@
 import { ArrowRight } from "lucide-react";
 import { getTool, type Tool } from "@/lib/tools";
 import { stashPendingFiles } from "@/lib/client/fileStore";
+import { navigateTo } from "@/lib/client/runtime";
 import type { ResultFile } from "@/lib/types";
 
 const CHAINS: Record<string, string[]> = {
@@ -36,7 +37,7 @@ export default function ToolChainBar({ tool, result }: { tool: Tool; result: Res
     stashPendingFiles([file]);
     // Give IndexedDB a beat to persist the handoff before the full navigation.
     window.setTimeout(() => {
-      window.location.href = `/tools/${target.id}`;
+      navigateTo(`/tools/${target.id}`);
     }, 220);
   };
 

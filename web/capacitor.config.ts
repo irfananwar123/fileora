@@ -19,6 +19,26 @@ const config: CapacitorConfig = {
   server: {
     androidScheme: "https",
   },
+  plugins: {
+    // Native HTTP avoids browser CORS for the cross-origin Render API while
+    // keeping the exact-origin policy on the Flask side for browser clients.
+    CapacitorHttp: { enabled: true },
+    SplashScreen: {
+      launchShowDuration: 800,
+      launchAutoHide: true,
+      backgroundColor: "#ECE4D4",
+      androidScaleType: "CENTER_CROP",
+      showSpinner: false,
+    },
+    StatusBar: {
+      overlaysWebView: false,
+      style: "LIGHT",
+      backgroundColor: "#ECE4D4",
+    },
+    Keyboard: {
+      resizeOnFullScreen: true,
+    },
+  },
 };
 
 export default config;

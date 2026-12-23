@@ -20,6 +20,8 @@ import {
   Zap,
 } from "lucide-react";
 import { useStudio } from "@/components/providers/StudioProvider";
+import MobileAuthDialog from "@/components/auth/MobileAuthDialog";
+import NativeBridge from "@/components/native/NativeBridge";
 import CommandPalette from "./CommandPalette";
 import BatchQueueDock from "./BatchQueueDock";
 import RecentDrawer from "./RecentDrawer";
@@ -54,8 +56,10 @@ const FOOTER_CONVERT = [
 
 export default function StudioShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() || "/";
-  const { theme, toggleTheme, setPaletteOpen, setDrawerOpen, isDragging, toasts, account, accountReady, plan, signOut } =
-    useStudio();
+  const {
+    theme, toggleTheme, setPaletteOpen, setDrawerOpen, isDragging, toasts, account, accountReady,
+    plan, signOut, nativeApp, openAuth,
+  } = useStudio();
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
 
@@ -113,6 +117,7 @@ export default function StudioShell({ children }: { children: ReactNode }) {
 
   return (
     <>
+      <NativeBridge />
       <header className="site-header">
         <div className="shell site-header__inner">
           <a className="brand" href="/" aria-label="Fileora Studio home">
@@ -206,14 +211,28 @@ export default function StudioShell({ children }: { children: ReactNode }) {
                       <span>{account.email}</span>
                       <span className="badge badge--green">{account.plan}</span>
                     </div>
-                    <a
-                      className="account__item"
-                      role="menuitem"
-                      href="/dashboard"
-                      onClick={() => setAccountOpen(false)}
-                    >
-                      <LayoutDashboard size={16} aria-hidden="true" /> Profile &amp; history
-                    </a>
+                    {nativeApp ? (
+                      <button
+                        className="account__item"
+                        role="menuitem"
+                        type="button"
+                        onClick={() => {
+                          setAccountOpen(false);
+                          setDrawerOpen(true);
+                        }}
+                      >
+                        <LayoutDashboard size={16} aria-hidden="true" /> Profile &amp; history
+                      </button>
+                    ) : (
+                      <a
+                        className="account__item"
+                        role="menuitem"
+                        href="/dashboard"
+                        onClick={() => setAccountOpen(false)}
+                      >
+                        <LayoutDashboard size={16} aria-hidden="true" /> Profile &amp; history
+                      </a>
+                    )}
                     <button
                       className="account__item"
                       role="menuitem"
@@ -225,7 +244,7 @@ export default function StudioShell({ children }: { children: ReactNode }) {
                     >
                       <History size={16} aria-hidden="true" /> Recent files
                     </button>
-                    {account.role === "admin" ? (
+                    {!nativeApp && account.role === "admin" ? (
                       <a
                         className="account__item"
                         role="menuitem"
@@ -246,6 +265,10 @@ export default function StudioShell({ children }: { children: ReactNode }) {
                   </div>
                 ) : null}
               </div>
+            ) : nativeApp ? (
+              <button type="button" className="btn btn--small btn--ink header-signin" onClick={openAuth}>
+                Sign in
+              </button>
             ) : (
               <a className="btn btn--small btn--ink header-signin" href={`/login?next=${encodeURIComponent(pathname)}`}>
                 Sign in
@@ -279,9 +302,22 @@ export default function StudioShell({ children }: { children: ReactNode }) {
                 </button>
                 {account ? (
                   <>
-                    <a className="chip" href="/dashboard" onClick={() => setMenuOpen(false)}>
-                      Dashboard
-                    </a>
+                    {nativeApp ? (
+                      <button
+                        type="button"
+                        className="chip"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setDrawerOpen(true);
+                        }}
+                      >
+                        Dashboard
+                      </button>
+                    ) : (
+                      <a className="chip" href="/dashboard" onClick={() => setMenuOpen(false)}>
+                        Dashboard
+                      </a>
+                    )}
                     <button
                       type="button"
                       className="chip"
@@ -296,6 +332,10 @@ export default function StudioShell({ children }: { children: ReactNode }) {
                       Sign out
                     </button>
                   </>
+                ) : nativeApp ? (
+                  <button type="button" className="chip" onClick={openAuth}>
+                    Sign in
+                  </button>
                 ) : (
                   <a className="chip" href={`/login?next=${encodeURIComponent(pathname)}`}>
                     Sign in
@@ -354,8 +394,14 @@ export default function StudioShell({ children }: { children: ReactNode }) {
                 <li><a href="/workflows">Workflows</a></li>
                 <li><a href="/api-docs">API docs</a></li>
                 <li><a href="/pricing">Pricing</a></li>
-                <li><a href="/login">Sign in</a></li>
-                <li><a href="/dashboard">Dashboard</a></li>
+                {nativeApp ? (
+                  <li><button type="button" className="footer-link-button" onClick={openAuth}>Sign in</button></li>
+                ) : (
+                  <>
+                    <li><a href="/login">Sign in</a></li>
+                    <li><a href="/dashboard">Dashboard</a></li>
+                  </>
+                )}
               </ul>
             </div>
           </div>
@@ -369,6 +415,7 @@ export default function StudioShell({ children }: { children: ReactNode }) {
       <CommandPalette />
       <RecentDrawer />
       <BatchQueueDock />
+      <MobileAuthDialog />
 
       {isDragging ? (
         <div className="drag-overlay" aria-hidden="true">

@@ -3,6 +3,7 @@
 import { Download, ExternalLink, History, RotateCcw, Trash2, X } from "lucide-react";
 import { useStudio } from "@/components/providers/StudioProvider";
 import { downloadBlob, stashPendingFiles } from "@/lib/client/fileStore";
+import { navigateTo } from "@/lib/client/runtime";
 import { formatBytes, getTool } from "@/lib/tools";
 import ToolGlyph from "./ToolGlyph";
 
@@ -70,7 +71,7 @@ export default function RecentDrawer() {
                             stashPendingFiles([item.file]);
                             setDrawerOpen(false);
                             window.setTimeout(() => {
-                              window.location.href = `/tools/${item.toolId}`;
+                              navigateTo(`/tools/${item.toolId}`);
                             }, 220);
                           }}
                         >
@@ -82,7 +83,7 @@ export default function RecentDrawer() {
                         className="icon-btn"
                         title="Download"
                         aria-label={`Download ${item.name}`}
-                        onClick={() => downloadBlob(item.file, item.name)}
+                        onClick={() => void downloadBlob(item.file, item.name)}
                       >
                         <Download size={15} />
                       </button>

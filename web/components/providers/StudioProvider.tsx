@@ -24,9 +24,12 @@ import {
   clearServerSessionCache,
   FREE_PLAN,
   getServerSession,
+  planForUser,
   type PlanInfo,
   type ServerUser,
 } from "@/lib/client/serverJobs";
+import { mobileLogin, mobileLogout } from "@/lib/client/mobileAuth";
+import { isNativeApp, navigateTo } from "@/lib/client/runtime";
 import type { ResultFile } from "@/lib/types";
 
 export type QueueStatus = "queued" | "processing" | "done" | "error";
@@ -78,6 +81,11 @@ type StudioContextValue = {
   plan: PlanInfo;
   refreshAccount: () => void;
   signOut: () => void;
+  nativeApp: boolean;
+  authOpen: boolean;
+  openAuth: () => void;
+  closeAuth: () => void;
+  signIn: (email: string, password: string) => Promise<void>;
 };
 
 const StudioContext = createContext<StudioContextValue | null>(null);
@@ -108,6 +116,14 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   const [accountReady, setAccountReady] = useState(false);
   const [plan, setPlan] = useState<PlanInfo>(FREE_PLAN);
   const [csrfToken, setCsrfToken] = useState("");
+  const [authOpen, setAuthOpen] = useState(false);
+  // Start false so the Android WebView hydrates exactly like the prerendered
+  // HTML, then switch to the native UI after mount.
+  const [nativeApp, setNativeApp] = useState(false);
+
+  useEffect(() => {
+    setNativeApp(isNativeApp());
+  }, []);
   const dropHandlerRef = useRef<((files: File[]) => void) | null>(null);
   const dragDepth = useRef(0);
   const navigateTimer = useRef<number | null>(null);
@@ -208,9 +224,14 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     void clearRecentFiles().then(() => setRecent([]));
   }, []);
 
-  const downloadResult = useCallback<StudioContextValue["downloadResult"]>((result) => {
-    downloadBlob(result.blob, result.name);
-  }, []);
+  const downloadResult = useCallback<StudioContextValue["downloadResult"]>(
+    (result) => {
+      void downloadBlob(result.blob, result.name).catch((error) => {
+        toast(error instanceof Error ? error.message : "The file could not be saved.", "error");
+      });
+    },
+    [toast],
+  );
 
   /* -------------------------------- account -------------------------------- */
   const refreshAccount = useCallback(() => {
@@ -229,6 +250,15 @@ export function StudioProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(() => {
     clearServerSessionCache();
+    if (nativeApp) {
+      void mobileLogout().then(() => {
+        setAccount(null);
+        setPlan(FREE_PLAN);
+        setAccountReady(true);
+        toast("Signed out.");
+      });
+      return;
+    }
     // Real form POST so Flask clears the session cookie and redirects home.
     const form = document.createElement("form");
     form.method = "POST";
@@ -243,7 +273,19 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     }
     document.body.appendChild(form);
     form.submit();
-  }, [csrfToken]);
+  }, [csrfToken, nativeApp, toast]);
+
+  const openAuth = useCallback(() => setAuthOpen(true), []);
+  const closeAuth = useCallback(() => setAuthOpen(false), []);
+  const signIn = useCallback(async (email: string, password: string) => {
+    const user = await mobileLogin(email, password);
+    clearServerSessionCache();
+    setAccount(user);
+    setPlan(planForUser(user));
+    setCsrfToken("");
+    setAccountReady(true);
+    setAuthOpen(false);
+  }, []);
 
   /* ------------------------------ auto-routing ------------------------------ */
   const routeFiles = useCallback<StudioContextValue["routeFiles"]>((files, navigate = true) => {
@@ -252,7 +294,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     if (navigate && typeof window !== "undefined") {
       if (navigateTimer.current) window.clearTimeout(navigateTimer.current);
       navigateTimer.current = window.setTimeout(() => {
-        window.location.href = `/tools/${route.toolId}`;
+        navigateTo(`/tools/${route.toolId}`);
       }, 420);
     }
     return route;
@@ -364,12 +406,17 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       plan,
       refreshAccount,
       signOut,
+      nativeApp,
+      authOpen,
+      openAuth,
+      closeAuth,
+      signIn,
     }),
     [
       theme, toggleTheme, paletteOpen, drawerOpen, isDragging, queue, queueStart, queueUpdate,
       queueComplete, queueFail, removeQueueItem, clearFinishedQueue, toasts, toast, recent,
       refreshRecent, rememberFile, clearRecent, routeFiles, setPageDropHandler, consumePending, downloadResult,
-      account, accountReady, plan, refreshAccount, signOut,
+      account, accountReady, plan, refreshAccount, signOut, nativeApp, authOpen, openAuth, closeAuth, signIn,
     ],
   );
 

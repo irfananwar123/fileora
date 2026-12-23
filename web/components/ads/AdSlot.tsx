@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, Sparkles } from "lucide-react";
 import { useStudio } from "@/components/providers/StudioProvider";
+import { mobileFetch } from "@/lib/client/mobileAuth";
 
 type AdConfig = {
   showAds: boolean;
@@ -22,7 +23,7 @@ let adsenseLoaded = false;
 
 function loadConfig(): Promise<AdConfig | null> {
   if (!configPromise) {
-    configPromise = fetch("/api/ads", { credentials: "same-origin", cache: "no-store" })
+    configPromise = mobileFetch("/api/ads", { cache: "no-store" }, { authenticated: false })
       .then((response) => (response.ok ? (response.json() as Promise<AdConfig>) : null))
       .catch(() => null);
   }
