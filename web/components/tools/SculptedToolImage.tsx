@@ -138,12 +138,18 @@ export default function SculptedToolImage({ tool, className = "" }: { tool: Pick
                 <Shape slice={art.slice} />
               </g>
             </g>
-            <g transform="translate(190,58)">
-              <rect x="0" y="0" width="98" height="84" rx="14" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.24)" />
-              <rect x="12" y="18" width="74" height="8" rx="4" fill="rgba(255,255,255,0.28)" />
-              <rect x="12" y="34" width="52" height="8" rx="4" fill="rgba(255,255,255,0.20)" />
-              <rect x="12" y="50" width="62" height="8" rx="4" fill="rgba(255,255,255,0.16)" />
-              <rect x="12" y="66" width="34" height="6" rx="3" fill="rgba(255,255,255,0.22)" />
+            <g transform="translate(186,54)">
+              <rect x="0" y="0" width="104" height="92" rx="16" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.26)" />
+              <rect x="10" y="10" width="84" height="72" rx="10" fill="rgba(0,0,0,0.10)" />
+              {(art.slice==="merge"||art.slice==="cascade") && (<g><rect x="18" y="20" width="28" height="38" rx="4" fill="rgba(255,255,255,0.22)"/><rect x="40" y="26" width="28" height="38" rx="4" fill="rgba(255,255,255,0.34)" stroke="rgba(255,255,255,0.35)"/><path d="M46 45 L58 45 M52 39 L52 51" stroke="#fff" strokeWidth="1.8"/></g>)}
+              {(art.slice==="split"||art.slice==="pages") && (<g><rect x="18" y="20" width="28" height="52" rx="4" fill="rgba(255,255,255,0.20)"/><rect x="58" y="20" width="28" height="22" rx="4" fill="rgba(255,255,255,0.32)"/><rect x="58" y="48" width="28" height="24" rx="4" fill="rgba(255,255,255,0.24)"/><path d="M50 18 L50 76" stroke="rgba(255,255,255,0.75)" strokeDasharray="3 2"/></g>)}
+              {(art.slice==="pinch") && (<g><rect x="18" y="20" width="26" height="52" rx="4" fill="rgba(255,255,255,0.20)"/><rect x="60" y="28" width="26" height="36" rx="4" fill="rgba(255,255,255,0.34)"/><path d="M46 46 L58 46" stroke="#A7F3D0" strokeWidth="2"/><path d="M54 40 L58 46 L54 52" fill="none" stroke="#A7F3D0" strokeWidth="2"/></g>)}
+              {(art.slice==="grid") && (<g><path d="M18 24H86 M18 36H86 M18 48H86 M18 60H86 M18 72H86 M40 24V72 M62 24V72" stroke="rgba(255,255,255,0.28)"/><rect x="18" y="24" width="22" height="12" fill="rgba(255,255,255,0.18)"/><rect x="40" y="36" width="22" height="12" fill="rgba(167,243,208,0.22)"/></g>)}
+              {(art.slice==="scan"||art.slice==="image") && (<g><rect x="20" y="22" width="64" height="48" rx="6" fill="rgba(255,255,255,0.16)" stroke="rgba(255,255,255,0.28)"/><path d="M20 46H84" stroke="#67E8F9" strokeWidth="1.5"/><circle cx="38" cy="36" r="5" fill="rgba(255,255,255,0.35)"/></g>)}
+              {(art.slice==="shield"||art.slice==="lock") && (<g><path d="M52 24 L72 32 V48 C72 60 64 68 52 74 C40 68 32 60 32 48 V32 Z" fill="rgba(255,255,255,0.18)" stroke="rgba(255,255,255,0.45)"/><path d="M48 50 L51 54 L58 44" fill="none" stroke="#FDE68A" strokeWidth="2"/></g>)}
+              {(art.slice==="redact") && (<g><rect x="18" y="28" width="68" height="8" rx="2" fill="rgba(0,0,0,0.35)"/><rect x="18" y="42" width="46" height="8" rx="2" fill="rgba(0,0,0,0.35)"/><rect x="18" y="56" width="58" height="8" rx="2" fill="rgba(255,255,255,0.16)"/></g>)}
+              {(art.slice==="compare") && (<g><rect x="18" y="22" width="30" height="50" rx="4" fill="rgba(255,255,255,0.14)"/><rect x="56" y="22" width="30" height="50" rx="4" fill="rgba(255,255,255,0.14)"/><path d="M24 34H42 M24 42H40" stroke="#86EFAC" strokeWidth="1.8"/><path d="M62 34H80 M62 42H78" stroke="#FCA5A5" strokeWidth="1.8"/></g>)}
+              {(art.slice==="star"||art.slice==="waves"||art.slice==="pen"||art.slice==="fold"||art.slice==="doc"||art.slice==="text"||art.slice==="booklet"||art.slice==="rotate"||art.slice==="stamp"||art.slice==="link"||art.slice==="generic") && (<g><rect x="18" y="22" width="68" height="10" rx="4" fill="rgba(255,255,255,0.24)"/><rect x="18" y="38" width="50" height="8" rx="4" fill="rgba(255,255,255,0.18)"/><rect x="18" y="52" width="58" height="8" rx="4" fill="rgba(255,255,255,0.14)"/><rect x="18" y="66" width="34" height="8" rx="4" fill="rgba(255,255,255,0.22)"/></g>)}
             </g>
             <g className="sculpt-tool__sheen">
               <rect x="-80" y="0" width="90" height="200" fill={`url(#${id}_shine)`} transform="skewX(-18)" />
