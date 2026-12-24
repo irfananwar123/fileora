@@ -1,0 +1,14 @@
+# Spring Product Brief
+
+Fileora helps teams handle documents without waiting on desktop software. Every tool runs directly in the browser and keeps files on the device.
+
+## Highlights
+
+- Instant PDF merging, splitting and compression.
+- Local document summaries with page citations.
+- Private image and Office conversions.
+- Playful helpers keep the workspace friendly.
+
+## Next steps
+
+The team should review the onboarding flow on Friday and prepare a launch note for customers.

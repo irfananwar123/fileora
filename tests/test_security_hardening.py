@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
@@ -9,7 +10,9 @@ import os
 import re
 import sys
 import tempfile
+import time
 import unittest
+import urllib.error
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -69,6 +72,10 @@ class SecurityHardeningTests(unittest.TestCase):
                 "AUTH_RATE_LIMIT", "AUTH_FAILURE_DELAY_MS", "REGISTER_RATE_LIMIT",
                 "API_RATE_LIMIT", "FORCE_RATE_LIMITS", "ADMIN_EMAILS",
                 "RAZORPAY_WEBHOOK_SECRET", "ENABLE_PAYMENTS",
+                "CASHFREE_APP_ID", "CASHFREE_SECRET_KEY", "CASHFREE_ENV",
+                "CASHFREE_WEBHOOK_SECRET", "CASHFREE_API_VERSION",
+                "CASHFREE_WEBHOOK_MAX_AGE_SECONDS", "CASHFREE_DEFAULT_CUSTOMER_PHONE",
+                "PUBLIC_BASE_URL", "PRO_PRICE_INR", "STRIPE_WEBHOOK_SECRET",
             )
         }
         self.email = f"secure-{uuid.uuid4().hex[:10]}@fileora.test"
@@ -96,15 +103,85 @@ class SecurityHardeningTests(unittest.TestCase):
             finally:
                 conn.close()
 
-    def create_user(self, *, role: str = "user", plan: str = "Free", expires: str | None = None) -> str:
+    def create_user(self, *, role: str = "user", plan: str = "Free", expires: str | None = None,
+                    email: str | None = None) -> str:
         user_id = uuid.uuid4().hex
+        user_email = email or self.email
         self.db_execute(
             "INSERT INTO users (id,name,email,password_hash,role,plan,pro_expires_at,created_at) "
             "VALUES (?,?,?,?,?,?,?,?)",
-            (user_id, "Security Tester", self.email, generate_password_hash(self.password),
+            (user_id, "Security Tester", user_email, generate_password_hash(self.password),
              role, plan, expires, utcnow()),
         )
         return user_id
+
+    def api_csrf(self) -> str:
+        session = self.client.get("/api/session")
+        self.assertEqual(session.status_code, 200)
+        return session.get_json()["csrfToken"]
+
+    def insert_cashfree_order(self, user_id: str, *, order_id: str | None = None,
+                              amount_paise: int = 99900, status: str = "PENDING") -> str:
+        order_id = order_id or f"fileora_{uuid.uuid4().hex}"
+        now = utcnow()
+        self.db_execute(
+            "INSERT INTO billing_orders "
+            "(order_id,provider,user_id,plan,amount_paise,currency,duration_days,status,created_at,updated_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (order_id, "cashfree", user_id, "Pro", amount_paise, "INR", 30, status, now, now),
+        )
+        return order_id
+
+    @staticmethod
+    def fake_response(payload: dict):
+        class FakeResponse:
+            def __init__(self, value: dict):
+                self.body = json.dumps(value).encode("utf-8")
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self, *_args):
+                return self.body
+
+        return FakeResponse(payload)
+
+    @staticmethod
+    def cashfree_headers(body: bytes, secret: str, *, timestamp: str | None = None) -> dict:
+        stamp = timestamp if timestamp is not None else str(int(time.time() * 1000))
+        signature = base64.b64encode(
+            hmac.new(secret.encode(), stamp.encode() + body, hashlib.sha256).digest()
+        ).decode()
+        return {
+            "x-webhook-signature": signature,
+            "x-webhook-timestamp": stamp,
+            "Content-Type": "application/json",
+        }
+
+    @staticmethod
+    def cashfree_get_order_payload(order_id: str, *, amount: float = 999.0, currency: str = "INR",
+                                   status: str = "PAID") -> dict:
+        return {
+            "order_id": order_id,
+            "order_amount": amount,
+            "order_currency": currency,
+            "order_status": status,
+        }
+
+    def enable_cashfree(self, *, env: str = "sandbox", public_url: str = "https://fileora.test",
+                        secret: str = "PROD_TEST_SECRET") -> None:
+        self.app.config["ENABLE_PAYMENTS"] = True
+        self.app.config["CASHFREE_APP_ID"] = "PROD_TEST_APP"
+        self.app.config["CASHFREE_SECRET_KEY"] = secret
+        self.app.config["CASHFREE_ENV"] = env
+        self.app.config["CASHFREE_WEBHOOK_SECRET"] = ""
+        self.app.config["CASHFREE_API_VERSION"] = "2026-01-01"
+        self.app.config["CASHFREE_WEBHOOK_MAX_AGE_SECONDS"] = 3600
+        self.app.config["PUBLIC_BASE_URL"] = public_url
+        self.app.config["PRO_PRICE_INR"] = 999
 
     @staticmethod
     def csrf(response) -> str:
@@ -313,6 +390,498 @@ class SecurityHardeningTests(unittest.TestCase):
         self.assertEqual(retried.status_code, 200)
         self.assertTrue(retried.get_json().get("updated"))
         self.assertEqual(self.db_one("SELECT plan FROM users WHERE id=?", (user_id,))["plan"], "Pro")
+
+    # --- Cashfree checkout and order isolation ----------------------------
+    def test_cashfree_checkout_persists_pending_order_with_production_config(self):
+        user_id = self.create_user(plan="Free")
+        self.web_login()
+        self.enable_cashfree(env="production", public_url="https://fileora.example")
+        csrf = self.api_csrf()
+        requests = []
+
+        def fake_urlopen(req, timeout=0):
+            requests.append(req)
+            payload = json.loads(req.data.decode("utf-8"))
+            return self.fake_response({
+                "order_id": payload["order_id"],
+                "payment_session_id": "session_test_123",
+                "order_status": "ACTIVE",
+            })
+
+        with patch("fileora.billing.urllib.request.urlopen", side_effect=fake_urlopen):
+            response = self.client.post(
+                "/api/billing/checkout",
+                json={"provider": "cashfree"},
+                headers={"X-CSRF-Token": csrf},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()
+        self.assertEqual(data["provider"], "cashfree")
+        self.assertEqual(data["mode"], "production")
+        self.assertEqual(data["paymentSessionId"], "session_test_123")
+        self.assertNotIn("PROD_TEST_SECRET", response.get_data(as_text=True))
+        self.assertEqual(len(requests), 1)
+        request = requests[0]
+        self.assertEqual(request.full_url, "https://api.cashfree.com/pg/orders")
+        self.assertEqual(request.get_method(), "POST")
+        headers = {key.lower(): value for key, value in request.headers.items()}
+        self.assertEqual(headers["x-client-id"], "PROD_TEST_APP")
+        self.assertEqual(headers["x-client-secret"], "PROD_TEST_SECRET")
+        self.assertEqual(headers["x-api-version"], "2026-01-01")
+        payload = json.loads(request.data.decode("utf-8"))
+        order_id = payload["order_id"]
+        self.assertEqual(order_id, data["orderId"])
+        self.assertTrue(order_id.startswith("fileora_"))
+        self.assertLessEqual(len(order_id), 45)
+        self.assertEqual(payload["order_amount"], 999)
+        self.assertEqual(payload["order_currency"], "INR")
+        self.assertEqual(payload["customer_details"]["customer_id"], user_id)
+        self.assertEqual(payload["customer_details"]["customer_email"], self.email)
+        self.assertEqual(payload["customer_details"]["customer_phone"], "9999999999")
+        self.assertEqual(
+            payload["order_meta"]["return_url"],
+            f"https://fileora.example/pricing?order_id={order_id}",
+        )
+        row = self.db_one(
+            "SELECT user_id,amount_paise,currency,status,payment_session_id,duration_days "
+            "FROM billing_orders WHERE order_id=?",
+            (order_id,),
+        )
+        self.assertIsNotNone(row)
+        self.assertEqual(row["user_id"], user_id)
+        self.assertEqual(row["amount_paise"], 99900)
+        self.assertEqual(row["currency"], "INR")
+        self.assertEqual(row["status"], "PENDING")
+        self.assertEqual(row["payment_session_id"], "session_test_123")
+        self.assertEqual(row["duration_days"], 30)
+        user = self.db_one("SELECT plan,pro_expires_at FROM users WHERE id=?", (user_id,))
+        self.assertEqual(user["plan"], "Free")
+        self.assertIsNone(user["pro_expires_at"])
+
+    def test_cashfree_production_checkout_requires_https_public_url(self):
+        user_id = self.create_user(plan="Free")
+        self.web_login()
+        csrf = self.api_csrf()
+        for public_url in ("", "http://fileora.example", "http://localhost:5000"):
+            with self.subTest(public_url=public_url):
+                self.enable_cashfree(env="production", public_url=public_url)
+                with patch("fileora.billing.urllib.request.urlopen") as mocked:
+                    response = self.client.post(
+                        "/api/billing/checkout",
+                        json={"provider": "cashfree"},
+                        headers={"X-CSRF-Token": csrf},
+                    )
+                self.assertEqual(response.status_code, 503)
+                mocked.assert_not_called()
+                self.assertIsNone(
+                    self.db_one("SELECT order_id FROM billing_orders WHERE user_id=?", (user_id,))
+                )
+
+    def test_cashfree_checkout_missing_credentials_and_provider_failure(self):
+        user_id = self.create_user(plan="Free")
+        self.web_login()
+        self.enable_cashfree(secret="")
+        csrf = self.api_csrf()
+        with patch("fileora.billing.urllib.request.urlopen") as mocked:
+            missing = self.client.post(
+                "/api/billing/checkout",
+                json={"provider": "cashfree"},
+                headers={"X-CSRF-Token": csrf},
+            )
+        self.assertEqual(missing.status_code, 503)
+        mocked.assert_not_called()
+        self.assertIsNone(self.db_one("SELECT order_id FROM billing_orders WHERE user_id=?", (user_id,)))
+
+        self.enable_cashfree()
+        with patch("fileora.billing.urllib.request.urlopen", side_effect=urllib.error.URLError("offline")):
+            failed = self.client.post(
+                "/api/billing/checkout",
+                json={"provider": "cashfree"},
+                headers={"X-CSRF-Token": csrf},
+            )
+        self.assertEqual(failed.status_code, 503)
+        row = self.db_one(
+            "SELECT status FROM billing_orders WHERE user_id=? ORDER BY created_at DESC",
+            (user_id,),
+        )
+        self.assertEqual(row["status"], "FAILED")
+        self.assertEqual(self.db_one("SELECT plan FROM users WHERE id=?", (user_id,))["plan"], "Free")
+
+    def test_cashfree_checkout_disabled_cannot_create_order(self):
+        user_id = self.create_user(plan="Free")
+        self.web_login()
+        self.enable_cashfree()
+        self.app.config["ENABLE_PAYMENTS"] = False
+        csrf = self.api_csrf()
+        with patch("fileora.billing.urllib.request.urlopen") as mocked:
+            response = self.client.post(
+                "/api/billing/checkout",
+                json={"provider": "cashfree"},
+                headers={"X-CSRF-Token": csrf},
+            )
+        self.assertEqual(response.status_code, 403)
+        mocked.assert_not_called()
+        self.assertIsNone(self.db_one("SELECT order_id FROM billing_orders WHERE user_id=?", (user_id,)))
+
+    def test_cashfree_status_verifies_paid_order_then_activates_pro(self):
+        user_id = self.create_user(plan="Free")
+        order_id = self.insert_cashfree_order(user_id)
+        self.web_login()
+        self.enable_cashfree()
+        requests = []
+
+        def fake_urlopen(req, timeout=0):
+            requests.append(req)
+            return self.fake_response(self.cashfree_get_order_payload(order_id))
+
+        with patch("fileora.billing.urllib.request.urlopen", side_effect=fake_urlopen):
+            response = self.client.get(f"/api/billing/orders/{order_id}")
+
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()
+        self.assertTrue(data["paid"])
+        self.assertEqual(data["status"], "PAID")
+        self.assertEqual(data["orderId"], order_id)
+        self.assertEqual(len(requests), 1)
+        self.assertEqual(requests[0].get_method(), "GET")
+        self.assertEqual(
+            requests[0].full_url,
+            f"https://sandbox.cashfree.com/pg/orders/{order_id}",
+        )
+        user = self.db_one("SELECT plan,pro_expires_at FROM users WHERE id=?", (user_id,))
+        self.assertEqual(user["plan"], "Pro")
+        self.assertTrue(user["pro_expires_at"])
+        expires = datetime.fromisoformat(user["pro_expires_at"])
+        self.assertGreater(expires, datetime.now(timezone.utc) + timedelta(days=29))
+        row = self.db_one("SELECT status FROM billing_orders WHERE order_id=?", (order_id,))
+        self.assertEqual(row["status"], "PAID")
+
+        # A second status request is served from the local verified record and
+        # never extends the subscription again.
+        marker = "2030-01-01T00:00:00+00:00"
+        self.db_execute("UPDATE users SET pro_expires_at=? WHERE id=?", (marker, user_id))
+        with patch("fileora.billing.urllib.request.urlopen") as mocked:
+            again = self.client.get(f"/api/billing/orders/{order_id}")
+        self.assertEqual(again.status_code, 200)
+        self.assertTrue(again.get_json()["paid"])
+        mocked.assert_not_called()
+        self.assertEqual(
+            self.db_one("SELECT pro_expires_at FROM users WHERE id=?", (user_id,))["pro_expires_at"],
+            marker,
+        )
+
+    def test_cashfree_status_rejects_mismatch_and_other_users_order(self):
+        user_id = self.create_user(plan="Free")
+        order_id = self.insert_cashfree_order(user_id)
+        self.web_login()
+        self.enable_cashfree()
+        for payload in (
+            self.cashfree_get_order_payload(order_id, amount=1),
+            self.cashfree_get_order_payload(order_id, currency="USD"),
+            self.cashfree_get_order_payload("fileora_other_order"),
+        ):
+            with self.subTest(payload=payload):
+                with patch(
+                    "fileora.billing.urllib.request.urlopen",
+                    return_value=self.fake_response(payload),
+                ):
+                    response = self.client.get(f"/api/billing/orders/{order_id}")
+                self.assertEqual(response.status_code, 502)
+                self.assertEqual(self.db_one("SELECT plan FROM users WHERE id=?", (user_id,))["plan"], "Free")
+                self.assertEqual(
+                    self.db_one("SELECT status FROM billing_orders WHERE order_id=?", (order_id,))["status"],
+                    "PENDING",
+                )
+
+        third_party_id = self.create_user(plan="Free", email=f"other-{uuid.uuid4().hex[:8]}@fileora.test")
+        other_order = self.insert_cashfree_order(third_party_id)
+        with patch("fileora.billing.urllib.request.urlopen") as mocked:
+            response = self.client.get(f"/api/billing/orders/{other_order}")
+        self.assertEqual(response.status_code, 404)
+        mocked.assert_not_called()
+        self.assertEqual(
+            self.db_one("SELECT status FROM billing_orders WHERE order_id=?", (other_order,))["status"],
+            "PENDING",
+        )
+
+    def test_cashfree_status_pending_does_not_activate_pro(self):
+        user_id = self.create_user(plan="Free")
+        order_id = self.insert_cashfree_order(user_id)
+        self.web_login()
+        self.enable_cashfree()
+        with patch(
+            "fileora.billing.urllib.request.urlopen",
+            return_value=self.fake_response(self.cashfree_get_order_payload(order_id, status="ACTIVE")),
+        ):
+            response = self.client.get(f"/api/billing/orders/{order_id}")
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()
+        self.assertFalse(data["paid"])
+        self.assertEqual(data["status"], "PENDING")
+        self.assertEqual(data["providerStatus"], "ACTIVE")
+        self.assertEqual(self.db_one("SELECT plan FROM users WHERE id=?", (user_id,))["plan"], "Free")
+        self.assertEqual(
+            self.db_one("SELECT status FROM billing_orders WHERE order_id=?", (order_id,))["status"],
+            "PENDING",
+        )
+
+        with patch(
+            "fileora.billing.urllib.request.urlopen",
+            return_value=self.fake_response(self.cashfree_get_order_payload(order_id, status="EXPIRED")),
+        ):
+            expired = self.client.get(f"/api/billing/orders/{order_id}")
+        self.assertEqual(expired.status_code, 200)
+        self.assertFalse(expired.get_json()["paid"])
+        self.assertEqual(
+            self.db_one("SELECT status FROM billing_orders WHERE order_id=?", (order_id,))["status"],
+            "FAILED",
+        )
+        self.assertEqual(self.db_one("SELECT plan FROM users WHERE id=?", (user_id,))["plan"], "Free")
+
+    # --- Cashfree webhook verification and isolation ----------------------
+    def test_cashfree_webhook_verifies_with_get_order_and_blocks_replay(self):
+        user_id = self.create_user(plan="Free")
+        order_id = self.insert_cashfree_order(user_id)
+        self.enable_cashfree(secret="PROD_WEBHOOK_SECRET")
+        body = json.dumps({
+            "type": "PAYMENT_SUCCESS_WEBHOOK",
+            "data": {
+                "order": {"order_id": order_id, "order_amount": 999.0, "order_currency": "INR"},
+                "payment": {
+                    "cf_payment_id": "cfpay_123",
+                    "payment_status": "SUCCESS",
+                    "payment_amount": 999.0,
+                    "payment_currency": "INR",
+                },
+            },
+        }).encode("utf-8")
+        headers = self.cashfree_headers(body, "PROD_WEBHOOK_SECRET")
+        requests = []
+
+        def fake_urlopen(req, timeout=0):
+            requests.append(req)
+            return self.fake_response(self.cashfree_get_order_payload(order_id))
+
+        with patch("fileora.billing.urllib.request.urlopen", side_effect=fake_urlopen):
+            response = self.client.post("/api/webhooks/billing", data=body, headers=headers)
+            self.assertEqual(response.status_code, 200)
+            data = response.get_json()
+            self.assertTrue(data["updated"])
+            self.assertFalse(data.get("duplicate", False))
+            self.assertEqual(len(requests), 1)
+            self.assertEqual(requests[0].get_method(), "GET")
+            user = self.db_one("SELECT plan,pro_expires_at FROM users WHERE id=?", (user_id,))
+            self.assertEqual(user["plan"], "Pro")
+            self.assertTrue(user["pro_expires_at"])
+            row = self.db_one(
+                "SELECT status,provider_payment_id FROM billing_orders WHERE order_id=?",
+                (order_id,),
+            )
+            self.assertEqual(row["status"], "PAID")
+            self.assertEqual(row["provider_payment_id"], "cfpay_123")
+
+            marker = "2030-01-01T00:00:00+00:00"
+            self.db_execute("UPDATE users SET pro_expires_at=? WHERE id=?", (marker, user_id))
+            replay = self.client.post("/api/webhooks/billing", data=body, headers=headers)
+            self.assertEqual(replay.status_code, 200)
+            self.assertTrue(replay.get_json().get("duplicate"))
+            self.assertEqual(
+                self.db_one("SELECT pro_expires_at FROM users WHERE id=?", (user_id,))["pro_expires_at"],
+                marker,
+            )
+            self.assertEqual(
+                self.db_one("SELECT status FROM billing_orders WHERE order_id=?", (order_id,))["status"],
+                "PAID",
+            )
+
+    def test_cashfree_webhook_ignores_unrelated_orders_and_rejects_bad_requests(self):
+        user_id = self.create_user(plan="Free")
+        self.enable_cashfree(secret="PROD_WEBHOOK_SECRET")
+
+        unrelated = json.dumps({
+            "type": "PAYMENT_SUCCESS_WEBHOOK",
+            "data": {
+                "order": {"order_id": "grocery_order_001", "order_amount": 500, "order_currency": "INR"},
+                "payment": {
+                    "cf_payment_id": "grocery_pay_1",
+                    "payment_status": "SUCCESS",
+                    "payment_amount": 500,
+                    "payment_currency": "INR",
+                },
+            },
+        }).encode("utf-8")
+        with patch("fileora.billing.urllib.request.urlopen") as mocked:
+            response = self.client.post(
+                "/api/webhooks/billing",
+                data=unrelated,
+                headers=self.cashfree_headers(unrelated, "PROD_WEBHOOK_SECRET"),
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.get_json().get("updated"))
+        mocked.assert_not_called()
+        self.assertEqual(self.db_one("SELECT plan FROM users WHERE id=?", (user_id,))["plan"], "Free")
+
+        order_id = self.insert_cashfree_order(user_id)
+        body = json.dumps({
+            "type": "PAYMENT_SUCCESS_WEBHOOK",
+            "data": {
+                "order": {"order_id": order_id, "order_amount": 999.0, "order_currency": "INR"},
+                "payment": {
+                    "cf_payment_id": "cfpay_bad",
+                    "payment_status": "SUCCESS",
+                    "payment_amount": 1.0,
+                    "payment_currency": "INR",
+                },
+            },
+        }).encode("utf-8")
+        with patch("fileora.billing.urllib.request.urlopen") as mocked:
+            mismatch = self.client.post(
+                "/api/webhooks/billing",
+                data=body,
+                headers=self.cashfree_headers(body, "PROD_WEBHOOK_SECRET"),
+            )
+        self.assertEqual(mismatch.status_code, 400)
+        mocked.assert_not_called()
+        self.assertEqual(self.db_one("SELECT plan FROM users WHERE id=?", (user_id,))["plan"], "Free")
+
+        bad_signature = self.cashfree_headers(body, "WRONG_SECRET")
+        invalid = self.client.post("/api/webhooks/billing", data=body, headers=bad_signature)
+        self.assertEqual(invalid.status_code, 400)
+
+        stale_headers = self.cashfree_headers(
+            body, "PROD_WEBHOOK_SECRET", timestamp=str(int((time.time() - 7200) * 1000))
+        )
+        stale = self.client.post("/api/webhooks/billing", data=body, headers=stale_headers)
+        self.assertEqual(stale.status_code, 400)
+
+        missing_timestamp_headers = self.cashfree_headers(body, "PROD_WEBHOOK_SECRET")
+        missing_timestamp_headers.pop("x-webhook-timestamp")
+        missing = self.client.post("/api/webhooks/billing", data=body, headers=missing_timestamp_headers)
+        self.assertEqual(missing.status_code, 400)
+        self.assertEqual(
+            self.db_one("SELECT status FROM billing_orders WHERE order_id=?", (order_id,))["status"],
+            "PENDING",
+        )
+        self.assertNotEqual(self.db_one("SELECT plan FROM users WHERE id=?", (user_id,))["plan"], "Pro")
+
+    def test_cashfree_webhook_needs_provider_paid_status_and_rolls_back_on_failure(self):
+        user_id = self.create_user(plan="Free")
+        order_id = self.insert_cashfree_order(user_id)
+        self.enable_cashfree(secret="PROD_WEBHOOK_SECRET")
+        body = json.dumps({
+            "type": "PAYMENT_SUCCESS_WEBHOOK",
+            "data": {
+                "order": {"order_id": order_id, "order_amount": 999.0, "order_currency": "INR"},
+                "payment": {
+                    "cf_payment_id": "cfpay_retry",
+                    "payment_status": "SUCCESS",
+                    "payment_amount": 999.0,
+                    "payment_currency": "INR",
+                },
+            },
+        }).encode("utf-8")
+        headers = self.cashfree_headers(body, "PROD_WEBHOOK_SECRET")
+
+        with patch(
+            "fileora.billing.urllib.request.urlopen",
+            return_value=self.fake_response(self.cashfree_get_order_payload(order_id, status="ACTIVE")),
+        ):
+            not_paid = self.client.post("/api/webhooks/billing", data=body, headers=headers)
+        self.assertEqual(not_paid.status_code, 409)
+        self.assertEqual(self.db_one("SELECT plan FROM users WHERE id=?", (user_id,))["plan"], "Free")
+        self.assertEqual(
+            self.db_one("SELECT status FROM billing_orders WHERE order_id=?", (order_id,))["status"],
+            "PENDING",
+        )
+
+        with patch(
+            "fileora.billing.urllib.request.urlopen",
+            return_value=self.fake_response(self.cashfree_get_order_payload(order_id, amount=1)),
+        ):
+            mismatch = self.client.post("/api/webhooks/billing", data=body, headers=headers)
+        self.assertEqual(mismatch.status_code, 400)
+        self.assertEqual(self.db_one("SELECT plan FROM users WHERE id=?", (user_id,))["plan"], "Free")
+
+        with patch(
+            "fileora.billing.urllib.request.urlopen",
+            return_value=self.fake_response(self.cashfree_get_order_payload(order_id)),
+        ), patch("fileora.api.activate_paid_order", side_effect=RuntimeError("boom")):
+            failed = self.client.post("/api/webhooks/billing", data=body, headers=headers)
+        self.assertEqual(failed.status_code, 503)
+        self.assertEqual(self.db_one("SELECT plan FROM users WHERE id=?", (user_id,))["plan"], "Free")
+        self.assertEqual(
+            self.db_one("SELECT status FROM billing_orders WHERE order_id=?", (order_id,))["status"],
+            "PENDING",
+        )
+
+        with patch(
+            "fileora.billing.urllib.request.urlopen",
+            return_value=self.fake_response(self.cashfree_get_order_payload(order_id)),
+        ):
+            retried = self.client.post("/api/webhooks/billing", data=body, headers=headers)
+        self.assertEqual(retried.status_code, 200)
+        self.assertTrue(retried.get_json().get("updated"))
+        self.assertEqual(self.db_one("SELECT plan FROM users WHERE id=?", (user_id,))["plan"], "Pro")
+        self.assertEqual(
+            self.db_one("SELECT status FROM billing_orders WHERE order_id=?", (order_id,))["status"],
+            "PAID",
+        )
+
+    def test_cashfree_refund_revokes_only_for_successful_full_refund(self):
+        user_id = self.create_user(plan="Free")
+        order_id = self.insert_cashfree_order(user_id, status="PAID")
+        future = (datetime.now(timezone.utc) + timedelta(days=20)).isoformat(timespec="seconds")
+        self.db_execute("UPDATE users SET plan='Pro', pro_expires_at=? WHERE id=?", (future, user_id))
+        self.enable_cashfree(secret="PROD_WEBHOOK_SECRET")
+
+        partial = json.dumps({
+            "type": "REFUND_STATUS_WEBHOOK",
+            "data": {"refund": {
+                "order_id": order_id,
+                "refund_id": "rfnd_partial",
+                "refund_status": "SUCCESS",
+                "refund_amount": 100.0,
+                "refund_currency": "INR",
+            }},
+        }).encode("utf-8")
+        partial_response = self.client.post(
+            "/api/webhooks/billing",
+            data=partial,
+            headers=self.cashfree_headers(partial, "PROD_WEBHOOK_SECRET"),
+        )
+        self.assertEqual(partial_response.status_code, 200)
+        self.assertFalse(partial_response.get_json().get("updated"))
+        self.assertEqual(self.db_one("SELECT plan FROM users WHERE id=?", (user_id,))["plan"], "Pro")
+        self.assertEqual(
+            self.db_one("SELECT status FROM billing_orders WHERE order_id=?", (order_id,))["status"],
+            "PAID",
+        )
+
+        full = json.dumps({
+            "type": "REFUND_STATUS_WEBHOOK",
+            "data": {"refund": {
+                "order_id": order_id,
+                "refund_id": "rfnd_full",
+                "refund_status": "SUCCESS",
+                "refund_amount": 999.0,
+                "refund_currency": "INR",
+            }},
+        }).encode("utf-8")
+        full_response = self.client.post(
+            "/api/webhooks/billing",
+            data=full,
+            headers=self.cashfree_headers(full, "PROD_WEBHOOK_SECRET"),
+        )
+        self.assertEqual(full_response.status_code, 200)
+        self.assertTrue(full_response.get_json().get("updated"))
+        self.assertTrue(full_response.get_json().get("revoked"))
+        self.assertEqual(self.db_one("SELECT plan FROM users WHERE id=?", (user_id,))["plan"], "Free")
+        self.assertIsNone(self.db_one("SELECT pro_expires_at FROM users WHERE id=?", (user_id,))["pro_expires_at"])
+        self.assertEqual(
+            self.db_one("SELECT status FROM billing_orders WHERE order_id=?", (order_id,))["status"],
+            "REFUNDED",
+        )
 
     # --- abuse limits ----------------------------------------------------
     def test_global_api_rate_limit_returns_429_with_retry_after(self):

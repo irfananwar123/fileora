@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Fileora PDF tools">
+  <defs>
+    <linearGradient id="bg" x1="5" y1="3" x2="36" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#334155"/><stop offset=".55" stop-color="#0f172a"/><stop offset="1" stop-color="#020617"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="9" y1="6" x2="31" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/><stop offset=".48" stop-color="#dbe3ee"/><stop offset="1" stop-color="#93a1b3"/>
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="9" fill="url(#bg)"/>
+  <rect x=".6" y=".6" width="30.8" height="30.8" rx="8.4" fill="none" stroke="#cbd5e1" stroke-opacity=".34" stroke-width="1.2"/>
+  <g transform="translate(1.6 1.6) scale(.72)">
+    <path d="M10.5 7.5h12l7 7v18h-19z" fill="none" stroke="url(#metal)" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M22.5 7.5v7h7" fill="none" stroke="url(#metal)" stroke-width="2.2" stroke-linejoin="round"/>
+    <rect x="13" y="21" width="14" height="8" rx="2.2" fill="url(#metal)"/>
+    <text x="20" y="27" text-anchor="middle" font-family="Inter, Arial, Helvetica, sans-serif" font-size="5.6" font-weight="800" letter-spacing=".15" fill="#0f172a">PDF</text>
+  </g>
+</svg>

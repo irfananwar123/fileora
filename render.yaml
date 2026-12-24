@@ -20,6 +20,20 @@ services:
         sync: false
       - key: FILEORA_UPLOAD_ROOT
         value: /tmp/fileora-files
+      - key: FILEORA_PUBLIC_URL
+        sync: false # e.g. https://your-whitelisted-fileora-domain
+      - key: ENABLE_PAYMENTS
+        value: "false" # flip to true only after Cashfree domain approval
+      - key: CASHFREE_APP_ID
+        sync: false # existing Production App ID (never commit it)
+      - key: CASHFREE_SECRET_KEY
+        sync: false # existing Production Secret Key (never commit it)
+      - key: CASHFREE_ENV
+        value: production
+      - key: CASHFREE_API_VERSION
+        value: "2026-01-01"
+      - key: PRO_PRICE_INR
+        value: "999"
       - key: FILEORA_DB_POOL_MIN
         value: 1
       - key: FILEORA_DB_POOL_MAX

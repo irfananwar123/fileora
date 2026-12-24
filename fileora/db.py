@@ -224,6 +224,29 @@ CREATE INDEX IF NOT EXISTS idx_mobile_sessions_previous ON mobile_sessions(previ
 CREATE INDEX IF NOT EXISTS idx_mobile_sessions_user ON mobile_sessions(user_id);
 """
 
+# Fileora's own payment orders. Deliberately separate from any other product
+# sharing the Cashfree merchant account: plans are only fulfilled for order IDs
+# recorded here, never from an email or an unverified webhook payload.
+BILLING_ORDERS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS billing_orders (
+    order_id TEXT PRIMARY KEY,
+    provider TEXT NOT NULL DEFAULT 'cashfree',
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    plan TEXT NOT NULL DEFAULT 'Pro',
+    amount_paise INTEGER NOT NULL,
+    currency TEXT NOT NULL DEFAULT 'INR',
+    duration_days INTEGER NOT NULL DEFAULT 30,
+    status TEXT NOT NULL DEFAULT 'CREATED',
+    payment_session_id TEXT,
+    provider_payment_id TEXT,
+    paid_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_billing_orders_user_created ON billing_orders(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_billing_orders_provider_payment ON billing_orders(provider, provider_payment_id);
+"""
+
 # Verified billing webhook receipts, keyed by provider + payload digest, so a
 # captured signed webhook cannot be replayed to extend a subscription forever.
 BILLING_EVENTS_SCHEMA = """
@@ -643,6 +666,8 @@ def ensure_schema_upgrades() -> None:
     with closing(connect_db()) as conn:
         _lock_schema_migration(conn)
         for statement in _statements(MOBILE_SESSIONS_SCHEMA):
+            conn.execute(statement)
+        for statement in _statements(BILLING_ORDERS_SCHEMA):
             conn.execute(statement)
         for statement in _statements(BILLING_EVENTS_SCHEMA):
             conn.execute(statement)

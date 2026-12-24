@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import base64
 import hashlib
 import hmac
 import json
@@ -11,6 +10,28 @@ from pathlib import Path
 from flask import Blueprint, current_app, jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from .billing import (
+    BillingConfigError,
+    CashfreeError,
+    activate_paid_order,
+    amount_matches,
+    cashfree_credentials,
+    cashfree_event_key,
+    cashfree_order_matches,
+    cashfree_timestamp_error,
+    cashfree_webhook_secret,
+    create_cashfree_order,
+    fetch_cashfree_order,
+    insert_order,
+    mark_order_failed,
+    new_cashfree_order_id,
+    refund_paid_order,
+    resolve_public_base_url,
+    set_order_checkout,
+    verify_cashfree_signature,
+    cashfree_mode,
+    PRO_DURATION_DAYS,
+)
 from .db import get_db, log_event, query_all, query_one, setting, utcnow
 from .entitlements import entitlements
 from .jobs import job_to_dict
@@ -20,7 +41,6 @@ from .security import (
     csrf_token,
     current_user,
     login_required,
-    new_id,
     normalize_email,
     valid_email,
     validate_password,
@@ -436,54 +456,79 @@ def billing_checkout():
     user = current_user()
 
     if provider == "cashfree":
-        app_id = current_app.config.get("CASHFREE_APP_ID", "")
-        secret = current_app.config.get("CASHFREE_SECRET_KEY", "")
-        if not app_id or not secret:
-            return jsonify({"error": "Cashfree is not configured on this deployment yet."}), 503
-        import urllib.request
-
-        base = (
-            "https://api.cashfree.com/pg"
-            if current_app.config.get("CASHFREE_ENV") == "production"
-            else "https://sandbox.cashfree.com/pg"
-        )
-        order_id = f"fileora_{new_id()[:18]}"
-        payload = json.dumps(
-            {
-                "order_amount": float(current_app.config.get("PRO_PRICE_INR", 999)),
-                "order_currency": "INR",
-                "order_id": order_id,
-                "customer_details": {
-                    "customer_id": user["id"],
-                    "customer_email": user["email"],
-                    "customer_name": user["name"],
-                },
-                "order_meta": {"return_url": request.host_url.rstrip("/") + "/pricing?order_id={order_id}"},
-            }
-        ).encode()
-        http_request = urllib.request.Request(
-            base + "/orders",
-            data=payload,
-            method="POST",
-            headers={
-                "Content-Type": "application/json",
-                "x-api-version": "2023-08-01",
-                "x-client-id": app_id,
-                "x-client-secret": secret,
-            },
-        )
+        config = current_app.config
+        conn = get_db()
         try:
-            with urllib.request.urlopen(http_request, timeout=15) as response:
-                order = json.loads(response.read().decode())
+            public_base_url = resolve_public_base_url(config, request)
+            # Validate credentials before writing a local order. create_cashfree_order
+            # checks them again so a missing secret can never create a pending row.
+            cashfree_credentials(config)
+        except BillingConfigError as exc:
+            return jsonify({"error": exc.message}), exc.status
+
+        amount_paise = max(1, int(config.get("PRO_PRICE_INR", 999))) * 100
+        order_id = new_cashfree_order_id()
+        try:
+            insert_order(
+                conn,
+                order_id=order_id,
+                user_id=user["id"],
+                amount_paise=amount_paise,
+                duration_days=PRO_DURATION_DAYS,
+            )
         except Exception:
-            current_app.logger.exception("Cashfree order creation failed")
-            return jsonify({"error": "The payment provider did not accept the order. Try again in a moment."}), 502
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            current_app.logger.exception("Could not persist Fileora billing order")
+            return jsonify({"error": "Could not start checkout. Please try again."}), 503
+
+        try:
+            order = create_cashfree_order(
+                config,
+                order_id=order_id,
+                amount_paise=amount_paise,
+                user=user,
+                public_base_url=public_base_url,
+            )
+            returned_order_id = str(order.get("order_id") or order_id).strip()
+            if returned_order_id != order_id:
+                current_app.logger.error(
+                    "Cashfree returned unexpected order id %r for %r", returned_order_id, order_id
+                )
+                raise CashfreeError("The payment provider returned an unexpected order. Please try again.", 502)
+            session_id = str(order.get("payment_session_id") or "").strip()
+            if not session_id:
+                raise CashfreeError("The payment provider did not return a checkout session. Please try again.", 502)
+            set_order_checkout(conn, order_id, session_id=session_id)
+        except BillingConfigError as exc:
+            try:
+                mark_order_failed(conn, order_id)
+            except Exception:
+                pass
+            return jsonify({"error": exc.message}), exc.status
+        except CashfreeError as exc:
+            try:
+                mark_order_failed(conn, order_id)
+            except Exception:
+                current_app.logger.exception("Could not mark billing order failed")
+            return jsonify({"error": exc.message}), exc.status
+        except Exception:
+            try:
+                conn.rollback()
+                mark_order_failed(conn, order_id)
+            except Exception:
+                pass
+            current_app.logger.exception("Cashfree checkout could not be completed")
+            return jsonify({"error": "Cashfree checkout could not be started. Please try again."}), 503
+
         return jsonify(
             {
                 "provider": "cashfree",
-                "orderId": order.get("order_id", order_id),
-                "paymentSessionId": order.get("payment_session_id"),
-                "mode": current_app.config.get("CASHFREE_ENV", "sandbox"),
+                "orderId": order_id,
+                "paymentSessionId": session_id,
+                "mode": cashfree_mode(config),
             }
         )
 
@@ -491,6 +536,97 @@ def billing_checkout():
     if not link:
         return jsonify({"error": "This payment provider is not configured on this deployment yet."}), 503
     return jsonify({"url": link, "provider": provider})
+
+
+def _billing_order_payload(order, *, paid: bool, provider_status: str | None = None) -> dict:
+    payload = {
+        "orderId": order["order_id"],
+        "status": order["status"],
+        "paid": bool(paid),
+        "amount": round(int(order["amount_paise"]) / 100, 2),
+        "currency": order["currency"],
+        "plan": order["plan"],
+    }
+    if provider_status:
+        payload["providerStatus"] = provider_status
+    return payload
+
+
+@api_bp.get("/billing/orders/<order_id>")
+@login_required
+def billing_order_status(order_id: str):
+    """Verify a Fileora order with Cashfree before telling the browser it is paid."""
+    user = current_user()
+    conn = get_db()
+    order = query_one(
+        conn,
+        "SELECT order_id,user_id,plan,amount_paise,currency,duration_days,status,created_at,updated_at "
+        "FROM billing_orders WHERE provider='cashfree' AND order_id=? AND user_id=?",
+        (order_id, user["id"]),
+    )
+    if not order:
+        return jsonify({"error": "Order not found."}), 404
+    if order["status"] == "PAID":
+        return jsonify(_billing_order_payload(order, paid=True, provider_status="PAID"))
+    if order["status"] == "REFUNDED":
+        return jsonify(_billing_order_payload(order, paid=False, provider_status="REFUNDED"))
+    if order["status"] == "FAILED":
+        return jsonify(_billing_order_payload(order, paid=False, provider_status="FAILED"))
+
+    config = current_app.config
+    try:
+        provider_order = fetch_cashfree_order(config, order_id)
+    except BillingConfigError as exc:
+        return jsonify({"error": exc.message}), exc.status
+    except CashfreeError as exc:
+        return jsonify({"error": exc.message}), exc.status
+
+    matches, reason = cashfree_order_matches(order, provider_order)
+    if not matches:
+        current_app.logger.error("Cashfree status verification mismatch for %s: %s", order_id, reason)
+        return jsonify({"error": "Payment verification failed. Please contact support."}), 502
+    provider_status = str(provider_order.get("order_status") or "").strip().upper() or "UNKNOWN"
+
+    if provider_status == "PAID":
+        try:
+            paid, expires = activate_paid_order(
+                conn,
+                order,
+                source="status",
+                ip=request.remote_addr,
+            )
+            conn.commit()
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            current_app.logger.exception("Could not activate paid Fileora order %s", order_id)
+            return jsonify({"error": "Payment could not be confirmed right now. Please retry."}), 503
+        refreshed = query_one(
+            conn,
+            "SELECT order_id,user_id,plan,amount_paise,currency,duration_days,status,created_at,updated_at "
+            "FROM billing_orders WHERE order_id=?",
+            (order_id,),
+        )
+        payload = _billing_order_payload(refreshed or order, paid=True, provider_status="PAID")
+        if expires:
+            payload["proExpiresAt"] = expires
+        payload["updated"] = bool(paid)
+        return jsonify(payload)
+
+    if provider_status in {"EXPIRED", "TERMINATED"}:
+        mark_order_failed(conn, order_id)
+        refreshed = query_one(
+            conn,
+            "SELECT order_id,user_id,plan,amount_paise,currency,duration_days,status,created_at,updated_at "
+            "FROM billing_orders WHERE order_id=?",
+            (order_id,),
+        )
+        return jsonify(_billing_order_payload(refreshed or order, paid=False, provider_status=provider_status))
+
+    # ACTIVE or any unknown provider state stays pending; never grant Pro here.
+    return jsonify(_billing_order_payload(order, paid=False, provider_status=provider_status))
 
 
 def _verify_stripe_signature(body: bytes, header: str, secret: str) -> bool:
@@ -517,6 +653,164 @@ def _apply_plan(conn, user_id: str, plan: str, provider: str, remote_addr) -> No
     log_event(conn, "plan_updated", f"{provider} webhook set plan to {plan}", user_id, remote_addr)
 
 
+def _cashfree_order_row(conn, order_id: str):
+    return query_one(
+        conn,
+        "SELECT order_id,user_id,plan,amount_paise,currency,duration_days,status,created_at,updated_at "
+        "FROM billing_orders WHERE provider='cashfree' AND order_id=?",
+        (order_id,),
+    )
+
+
+def _cashfree_receipt_response(
+    conn,
+    body: bytes,
+    order,
+    *,
+    kind: str,
+    payment_id: str | None = None,
+    refund_id: str | None = None,
+):
+    """Record a verified Cashfree event and apply its plan change atomically."""
+    event_key = cashfree_event_key(body)
+    try:
+        receipt = conn.execute(
+            "INSERT INTO billing_events (event_key,provider,created_at) VALUES (?,?,?) ON CONFLICT(event_key) DO NOTHING",
+            (event_key, "cashfree", utcnow()),
+        )
+        if receipt.rowcount == 0:
+            conn.commit()
+            return jsonify({"received": True, "updated": False, "duplicate": True})
+        if kind == "paid":
+            updated, expires = activate_paid_order(
+                conn,
+                order,
+                provider_payment_id=payment_id,
+                source="webhook",
+                ip=request.remote_addr,
+            )
+            conn.commit()
+            payload = {"received": True, "updated": bool(updated)}
+            if expires:
+                payload["proExpiresAt"] = expires
+            return jsonify(payload)
+        updated, revoked = refund_paid_order(
+            conn,
+            order,
+            refund_id=refund_id,
+            source="webhook",
+            ip=request.remote_addr,
+        )
+        conn.commit()
+        return jsonify({"received": True, "updated": bool(updated), "revoked": bool(revoked)})
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        current_app.logger.exception("Cashfree billing webhook update failed")
+        return jsonify({"error": "Billing update failed. Please retry."}), 503
+
+
+def _handle_cashfree_webhook(body: bytes, signature: str, timestamp: str):
+    """Verify and process only Fileora Cashfree orders; ignore other products' orders."""
+    config = current_app.config
+    secret = cashfree_webhook_secret(config)
+    if not secret:
+        return jsonify({"error": "Cashfree billing is not configured."}), 503
+    if not timestamp:
+        return jsonify({"error": "Missing Cashfree webhook timestamp."}), 400
+    try:
+        max_age = int(config.get("CASHFREE_WEBHOOK_MAX_AGE_SECONDS", 3600))
+    except (TypeError, ValueError):
+        max_age = 3600
+    timestamp_error = cashfree_timestamp_error(timestamp, max(0, max_age))
+    if timestamp_error:
+        return jsonify({"error": timestamp_error}), 400
+    if not verify_cashfree_signature(secret, timestamp, body, signature):
+        return jsonify({"error": "Invalid Cashfree signature."}), 400
+    try:
+        event = json.loads(body or b"{}")
+    except (ValueError, UnicodeDecodeError):
+        return jsonify({"error": "Invalid Cashfree payload."}), 400
+    if not isinstance(event, dict):
+        return jsonify({"error": "Invalid Cashfree payload."}), 400
+
+    kind = str(event.get("type") or "").strip().upper()
+    if kind not in {"PAYMENT_SUCCESS_WEBHOOK", "REFUND_STATUS_WEBHOOK"}:
+        return jsonify({"received": True, "updated": False})
+
+    data = event.get("data")
+    if not isinstance(data, dict):
+        data = {}
+    conn = get_db()
+
+    if kind == "PAYMENT_SUCCESS_WEBHOOK":
+        order_payload = data.get("order")
+        payment = data.get("payment")
+        if not isinstance(order_payload, dict):
+            order_payload = {}
+        if not isinstance(payment, dict):
+            payment = {}
+        order_id = str(order_payload.get("order_id") or "").strip()
+        if not order_id:
+            return jsonify({"error": "Cashfree payload is missing an order ID."}), 400
+        order = _cashfree_order_row(conn, order_id)
+        if not order:
+            # A valid webhook for another product on the same merchant account.
+            # Never touch unrelated orders or users in Fileora.
+            return jsonify({"received": True, "updated": False})
+        if str(payment.get("payment_status") or "").strip().upper() != "SUCCESS":
+            return jsonify({"error": "Cashfree payment is not successful."}), 400
+        if not amount_matches(order_payload.get("order_amount"), order["amount_paise"]):
+            return jsonify({"error": "Cashfree order amount mismatch."}), 400
+        if not amount_matches(payment.get("payment_amount"), order["amount_paise"]):
+            return jsonify({"error": "Cashfree payment amount mismatch."}), 400
+        order_currency = str(order_payload.get("order_currency") or "").strip().upper()
+        payment_currency = str(payment.get("payment_currency") or "").strip().upper()
+        expected_currency = str(order["currency"]).strip().upper()
+        if order_currency != expected_currency or payment_currency != expected_currency:
+            return jsonify({"error": "Cashfree currency mismatch."}), 400
+
+        # Verify server-to-server with Cashfree's Get Order API before granting Pro.
+        try:
+            provider_order = fetch_cashfree_order(config, order_id)
+        except BillingConfigError as exc:
+            return jsonify({"error": exc.message}), exc.status
+        except CashfreeError as exc:
+            return jsonify({"error": exc.message}), exc.status
+        matches, reason = cashfree_order_matches(order, provider_order)
+        if not matches:
+            current_app.logger.error("Cashfree webhook order verification mismatch for %s: %s", order_id, reason)
+            return jsonify({"error": "Cashfree order verification failed."}), 400
+        provider_status = str(provider_order.get("order_status") or "").strip().upper()
+        if provider_status != "PAID":
+            return jsonify({"error": "Cashfree order is not marked paid yet."}), 409
+        payment_id = str(payment.get("cf_payment_id") or "").strip() or None
+        return _cashfree_receipt_response(conn, body, order, kind="paid", payment_id=payment_id)
+
+    # REFUND_STATUS_WEBHOOK
+    refund = data.get("refund")
+    if not isinstance(refund, dict):
+        refund = {}
+    order_id = str(refund.get("order_id") or "").strip()
+    if not order_id:
+        return jsonify({"error": "Cashfree payload is missing an order ID."}), 400
+    order = _cashfree_order_row(conn, order_id)
+    if not order:
+        return jsonify({"received": True, "updated": False})
+    if str(refund.get("refund_status") or "").strip().upper() != "SUCCESS":
+        return jsonify({"received": True, "updated": False})
+    refund_currency = str(refund.get("refund_currency") or "").strip().upper()
+    if refund_currency != str(order["currency"]).strip().upper():
+        return jsonify({"error": "Cashfree refund currency mismatch."}), 400
+    if not amount_matches(refund.get("refund_amount"), order["amount_paise"]):
+        # Partial refunds do not revoke the subscription for the full order.
+        return jsonify({"received": True, "updated": False, "ignored": "partial-refund"})
+    refund_id = str(refund.get("refund_id") or refund.get("cf_refund_id") or "").strip() or None
+    return _cashfree_receipt_response(conn, body, order, kind="refund", refund_id=refund_id)
+
+
 @api_bp.post("/webhooks/billing")
 def billing_webhook():
     """Verified Stripe / Razorpay / Cashfree webhook: the only path that changes a plan."""
@@ -531,38 +825,7 @@ def billing_webhook():
     event: dict = {}
 
     if cashfree_header:
-        provider = "cashfree"
-        secret = current_app.config.get("CASHFREE_WEBHOOK_SECRET", "")
-        if not secret:
-            return jsonify({"error": "Cashfree billing is not configured."}), 503
-        if not cashfree_timestamp:
-            return jsonify({"error": "Missing Cashfree webhook timestamp."}), 400
-        try:
-            stamp = int(cashfree_timestamp)
-            if stamp > 100_000_000_000:
-                stamp = stamp // 1000
-            if abs(time.time() - stamp) > 300:
-                return jsonify({"error": "Stale Cashfree webhook timestamp."}), 400
-        except ValueError:
-            return jsonify({"error": "Invalid Cashfree webhook timestamp."}), 400
-        expected = base64.b64encode(
-            hmac.new(secret.encode(), cashfree_timestamp.encode() + body, hashlib.sha256).digest()
-        ).decode()
-        if not hmac.compare_digest(expected, cashfree_header):
-            return jsonify({"error": "Invalid Cashfree signature."}), 400
-        try:
-            event = json.loads(body or b"{}")
-        except ValueError:
-            return jsonify({"error": "Invalid Cashfree payload."}), 400
-        data = event.get("data") or {}
-        order = data.get("order") or {}
-        customer = data.get("customer_details") or {}
-        email = (customer.get("customer_email") or order.get("customer_email") or "").strip().lower()
-        kind = event.get("type", "")
-        if kind == "PAYMENT_SUCCESS_WEBHOOK":
-            plan = "Pro"
-        elif kind == "REFUND_STATUS_WEBHOOK":
-            plan = "Free"
+        return _handle_cashfree_webhook(body, cashfree_header, cashfree_timestamp)
     elif stripe_header:
         provider = "stripe"
         secret = current_app.config.get("STRIPE_WEBHOOK_SECRET", "")

@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRight, Check, Lock, Sparkles, Zap } from "lucide-react";
 import { useStudio } from "@/components/providers/StudioProvider";
 import { mobileFetch } from "@/lib/client/mobileAuth";
-import { getServerSession } from "@/lib/client/serverJobs";
+import { clearServerSessionCache, getServerSession } from "@/lib/client/serverJobs";
 
 type CashfreeCheckout = {
   checkout: (options: { paymentSessionId: string; redirectTarget?: string }) => void;
@@ -58,9 +58,91 @@ const MATRIX: { label: string; free: string; pro: string }[] = [
 ];
 
 export default function PricingPlans() {
-  const { account, plan, toast, nativeApp, openAuth } = useStudio();
+  const { account, plan, toast, nativeApp, openAuth, refreshAccount } = useStudio();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [orderId, setOrderId] = useState<string | null>(null);
+  const [orderState, setOrderState] = useState<"idle" | "checking" | "pending" | "paid" | "failed">("idle");
+  const [paymentNotice, setPaymentNotice] = useState<{ tone: "info" | "success" | "error"; title: string; text: string } | null>(null);
+
+  const checkOrderStatus = async (id: string) => {
+    setBusy(true);
+    setOrderState("checking");
+    setPaymentNotice({
+      tone: "info",
+      title: "Confirming payment.",
+      text: "Checking the payment status directly with Cashfree. Please keep this page open.",
+    });
+    try {
+      const response = await mobileFetch(`/api/billing/orders/${encodeURIComponent(id)}`, { cache: "no-store" });
+      const data = (await response.json().catch(() => ({}))) as {
+        paid?: boolean;
+        status?: string;
+        error?: string;
+      };
+      if (response.status === 401) {
+        throw new Error("Sign in with the account used for payment to confirm this order.");
+      }
+      if (!response.ok) throw new Error(data.error || "We could not confirm this payment yet.");
+      if (data.paid && data.status === "PAID") {
+        setOrderState("paid");
+        setPaymentNotice({
+          tone: "success",
+          title: "Payment confirmed.",
+          text: "Your Pro plan is active. Your account limits have been updated.",
+        });
+        clearServerSessionCache();
+        refreshAccount();
+        toast("Payment confirmed. Pro is active.", "success");
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.delete("order_id");
+          window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+        } catch {
+          /* URL cleanup is optional */
+        }
+        return;
+      }
+      if (data.status === "FAILED" || data.status === "REFUNDED") {
+        setOrderState("failed");
+        setPaymentNotice({
+          tone: "error",
+          title: "Payment not completed.",
+          text: "Cashfree did not mark this order as paid, so Pro was not activated.",
+        });
+        return;
+      }
+      setOrderState("pending");
+      setPaymentNotice({
+        tone: "info",
+        title: "Payment pending.",
+        text: "Cashfree has not marked this order as paid yet. If you completed payment, check again in a moment.",
+      });
+    } catch (error) {
+      setOrderState("failed");
+      setPaymentNotice({
+        tone: "error",
+        title: "Could not confirm payment.",
+        text: error instanceof Error ? error.message : "Payment confirmation is temporarily unavailable. Please retry.",
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    let returnedOrderId: string | null = null;
+    try {
+      returnedOrderId = new URLSearchParams(window.location.search).get("order_id");
+    } catch {
+      returnedOrderId = null;
+    }
+    if (!returnedOrderId) return;
+    setOrderId(returnedOrderId);
+    void checkOrderStatus(returnedOrderId);
+    // Only check once on page load; the user can retry with the button below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const upgrade = async (provider: "cashfree" | "stripe" | "razorpay") => {
     setBusy(true);
@@ -121,7 +203,7 @@ export default function PricingPlans() {
           </div>
           <h2 className="price-card__name">Studio Free</h2>
           <div className="price-card__amount">
-            <strong>$0</strong>
+            <strong>₹0</strong>
             <span>forever</span>
           </div>
           <p className="price-card__desc">Create a free account to unlock all 32 tools. Guests can try three starter tools.</p>
@@ -147,7 +229,7 @@ export default function PricingPlans() {
           </div>
           <h2 className="price-card__name">Studio Pro</h2>
           <div className="price-card__amount">
-            <strong>$12</strong>
+            <strong>₹999</strong>
             <span>/ month</span>
           </div>
           <p className="price-card__desc">For heavy documents, big batches and the secure server.</p>
@@ -162,7 +244,7 @@ export default function PricingPlans() {
           <button
             type="button"
             className="btn btn--primary btn--block"
-            disabled={busy || !plan.paymentsEnabled}
+            disabled={busy || !plan.paymentsEnabled || plan.tier === "pro"}
             onClick={() => void upgrade("cashfree")}
           >
             {plan.paymentsEnabled ? <Sparkles size={15} aria-hidden="true" /> : <Lock size={15} aria-hidden="true" />}
@@ -171,12 +253,31 @@ export default function PricingPlans() {
                 ? "Pro active (admin)"
                 : "Pro is admin-only for now"
               : plan.tier === "pro"
-                ? "Manage subscription"
+                ? "Pro active"
                 : "Upgrade to Pro"}
           </button>
           <span className="field-hint" style={{ textAlign: "center" }}>
             {plan.paymentsEnabled ? "Secure checkout by Cashfree · UPI, cards and netbanking." : "Payments are not connected yet."}
           </span>
+          {paymentNotice ? (
+            <div className="notice notice--info" role="status" aria-live="polite">
+              <div>
+                <strong>{paymentNotice.title}</strong> {paymentNotice.text}
+                {orderState === "pending" && orderId ? (
+                  <div style={{ marginTop: 10 }}>
+                    <button
+                      type="button"
+                      className="btn btn--secondary btn--block"
+                      disabled={busy}
+                      onClick={() => void checkOrderStatus(orderId)}
+                    >
+                      Check payment status again
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
           {!plan.paymentsEnabled ? (
             <div className="notice notice--info">
               <div>

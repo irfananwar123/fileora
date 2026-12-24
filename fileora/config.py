@@ -80,12 +80,20 @@ class Config:
     # Legacy setting kept for deployment compatibility. It never grants admin
     # rights: only the database `role='admin'` column does.
     ADMIN_EMAILS = os.environ.get("ADMIN_EMAILS", "").strip()
+    # Public site origin used to build provider return URLs (for example
+    # https://fileora.example). Required for HTTPS return URLs in production.
+    PUBLIC_BASE_URL = os.environ.get("FILEORA_PUBLIC_URL", "").strip().rstrip("/")
     ENABLE_PAYMENTS = _flag("ENABLE_PAYMENTS")
     CASHFREE_APP_ID = os.environ.get("CASHFREE_APP_ID", "").strip()
     CASHFREE_SECRET_KEY = os.environ.get("CASHFREE_SECRET_KEY", "").strip()
     CASHFREE_ENV = os.environ.get("CASHFREE_ENV", "sandbox").strip().lower()
     CASHFREE_WEBHOOK_SECRET = os.environ.get("CASHFREE_WEBHOOK_SECRET", "").strip()
-    PRO_PRICE_INR = int(os.environ.get("PRO_PRICE_INR", "999"))
+    CASHFREE_API_VERSION = os.environ.get("CASHFREE_API_VERSION", "2026-01-01").strip()
+    CASHFREE_DEFAULT_CUSTOMER_PHONE = os.environ.get("CASHFREE_DEFAULT_CUSTOMER_PHONE", "9999999999").strip()
+    CASHFREE_WEBHOOK_MAX_AGE_SECONDS = max(
+        0, int(os.environ.get("CASHFREE_WEBHOOK_MAX_AGE_SECONDS", "3600"))
+    )
+    PRO_PRICE_INR = max(1, int(os.environ.get("PRO_PRICE_INR", "999")))
     STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "").strip()
     RAZORPAY_WEBHOOK_SECRET = os.environ.get("RAZORPAY_WEBHOOK_SECRET", "").strip()
     STRIPE_PAYMENT_LINK = os.environ.get("STRIPE_PAYMENT_LINK", "").strip()
