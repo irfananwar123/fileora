@@ -33,6 +33,8 @@ and which would add a larger compatibility surface without adding functionality.
 | `wrangler.jsonc` | Worker config: static assets binding, `run_worker_first` routes, `BACKEND_ORIGIN`, guest tool allowlist |
 | `src/worker.mjs` | Reverse proxy, CSRF-origin rewrite, cookie preservation, guest gate for locked tool pages |
 | `build.mjs` | Builds the Next static export with `CLOUDFLARE_BUILD=1`, copies backend static assets, writes `dist/_headers`, validates output |
+| `static-headers.mjs` | Shared static asset security-header definitions used by `build.mjs` |
+| `validate-config.mjs` | Validates `GUEST_TOOL_IDS` parity across Flask, web, Wrangler, and Worker |
 | `package.json` / `package-lock.json` | `wrangler` 4.177.0 tooling only (no runtime dependencies) |
 | `web/next.config.mjs` | Added `CLOUDFLARE_BUILD=1` check so only the Cloudflare build drops the Render `/static/studio_app` asset prefix. Default/Render and Android builds are unchanged. |
 
