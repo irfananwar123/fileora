@@ -26,6 +26,7 @@ import ProtectStudio from "./controls/ProtectStudio";
 import FormStudio from "./controls/FormStudio";
 import UpgradeModal from "@/components/ui/UpgradeModal";
 import AdSlot from "@/components/ads/AdSlot";
+import ToolVisualPreview, { TOOL_PREVIEW_META } from "@/components/tools/ToolVisualPreview";
 import {
   accentStyle,
   categoryName,
@@ -511,9 +512,13 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
             <div className="tool-hero__copy">
               <span className="eyebrow eyebrow--lime">{categoryName(tool.category)}</span>
               <h1 className="tool-hero__title">{tool.name}</h1>
+              {TOOL_PREVIEW_META[tool.id] ? (
+                <p className="tool-hero__eyebrow">{TOOL_PREVIEW_META[tool.id].eyebrow}</p>
+              ) : null}
               <p className="tool-hero__desc">{tool.description}</p>
               <div className="tool-hero__meta">
                 <span className="badge badge--accent">{tool.serverOnly ? "Secure server step" : "100% on-device"}</span>
+                {TOOL_PREVIEW_META[tool.id]?.badge ? <span className="badge badge--accent">{TOOL_PREVIEW_META[tool.id].badge}</span> : null}
                 <span className="badge">{tool.accept.join(" · ")}</span>
                 <span className="badge">→ {tool.output.replace(".", "").toUpperCase()}</span>
                 {tool.multiple ? <span className="badge">Multi-file</span> : null}
@@ -521,8 +526,8 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
               </div>
             </div>
             <div className="tool-hero__art" aria-hidden="true">
-              <div className="tool-hero__media">
-                <img className="tool-hero__cover" src={coverSrc(tool.id)} alt="" width={500} height={300} />
+              <div className="tool-hero__media tool-hero__media--preview">
+                <ToolVisualPreview tool={tool} />
               </div>
               <div className="tool-hero__mascot">
                 <Mascot id={tool.mascot} size={82} mood={mascotMood} showName />

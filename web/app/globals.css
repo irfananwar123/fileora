@@ -3693,3 +3693,13 @@ button.chip:hover { background: var(--paper); color: var(--ink); transform: tran
 .access-wall__title { margin: 4px 0 0; font-size: clamp(22px, 3vw, 30px); letter-spacing: -0.03em; }
 .access-wall__text { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
 .access-wall__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 6px; }
+
+/* Tool visual previews (UI-only enhancement) */
+.tool-card__media--preview { padding: 10px; background: linear-gradient(180deg, #F8F6F7 0%, #F1EDEE 100%); }
+.tool-card__media--preview .tvp { width: 100%; }
+.tool-card__media--preview .tvp__body { min-height: 160px; }
+.tool-card__eyebrow { margin: 4px 0 6px; font-size: 11px; line-height: 1.35; font-weight: 700; color: #5E5A6B; letter-spacing: 0.01em; }
+.tool-card__tag--accent { background: #EEF4F0; color: #2E664B; border-color: #D5E6DC; }
+.tool-hero__eyebrow { margin: -4px 0 10px; font-size: 14px; line-height: 1.45; font-weight: 700; color: #5E5A6B; max-width: 52ch; }
+.tool-hero__media--preview { padding: 12px; background: linear-gradient(180deg, #F8F6F7 0%, #F1EDEE 100%); border-radius: 18px; }
+.tool-hero__media--preview .tvp__body { min-height: 190px; }

@@ -14,6 +14,7 @@ import {
 } from "@/lib/tools";
 import { useStudio } from "@/components/providers/StudioProvider";
 import ToolGlyph from "@/components/ui/ToolGlyph";
+import ToolVisualPreview, { TOOL_PREVIEW_META } from "@/components/tools/ToolVisualPreview";
 
 function matches(tool: Tool, query: string): boolean {
   if (!query) return true;
@@ -90,15 +91,8 @@ export default function ToolDirectory() {
             data-locked={locked ? "true" : undefined}
             style={accentStyle(tool)}
           >
-            <div className="tool-card__media">
-              <img
-                className="tool-card__cover"
-                src={coverSrc(tool.id)}
-                alt=""
-                loading="lazy"
-                width={500}
-                height={300}
-              />
+            <div className="tool-card__media tool-card__media--preview">
+              <ToolVisualPreview tool={tool} />
               {locked ? (
                 <span className="tool-card__lock" aria-label="Sign in required">
                   <Lock size={13} aria-hidden="true" /> Sign in
@@ -118,11 +112,18 @@ export default function ToolDirectory() {
                 </span>
               </div>
               <h3 className="tool-card__name">{tool.name}</h3>
+              {TOOL_PREVIEW_META[tool.id] ? (
+                <p className="tool-card__eyebrow">{TOOL_PREVIEW_META[tool.id].eyebrow}</p>
+              ) : null}
               <p className="tool-card__desc">{tool.description}</p>
               <div className="tool-card__foot">
                 <div className="tool-card__tags">
                   <span className="tool-card__tag">{tool.output.replace(".", "").toUpperCase()}</span>
-                  <span className="tool-card__tag">{tool.serverOnly ? "Server" : "Local"}</span>
+                  {TOOL_PREVIEW_META[tool.id]?.badge ? (
+                    <span className="tool-card__tag tool-card__tag--accent">{TOOL_PREVIEW_META[tool.id].badge}</span>
+                  ) : (
+                    <span className="tool-card__tag">{tool.serverOnly ? "Server" : "Local"}</span>
+                  )}
                 </div>
                 <span className="tool-card__arrow" aria-hidden="true">
                   <ArrowUpRight size={15} />
