@@ -651,57 +651,62 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
                   </div>
                 </div>
                 <div className="panel__body">
-                  <Dropzone
-                    accept={tool.accept}
-                    multiple={tool.multiple}
-                    onFiles={addFiles}
-                    onSample={() => void loadSample(false)}
-                    sampleLoading={sampleLoading}
-                  />
-
-                  {files.length && tool.special !== "merge" ? (
-                    <div className="staged-fan">
-                      {files.map((item) => (
-                        <div key={item.id} className="staged-card">
-                          <div className="staged-card__frame">
-                            {item.thumb ? (
-                              <img src={item.thumb} alt="" />
-                            ) : (
-                              <span className="staged-card__placeholder">
-                                {item.file.name.split(".").pop()?.toUpperCase() ?? "FILE"}
-                              </span>
-                            )}
-                          </div>
-                          <span className="staged-card__name" title={item.file.name}>{item.file.name}</span>
-                          <span className="staged-card__meta">
-                            {formatBytes(item.file.size)}
-                            {item.pages ? ` · ${item.pages} pages` : ""}
-                          </span>
-                          <button type="button" className="btn btn--small btn--ghost" onClick={() => removeFile(item.id)}>
-                            Remove
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  ) : null}
-
-                  {tool.special === "merge" ? <MergeDeck {...controlProps} /> : null}
-                  {tool.special === "compress" ? <CompressLab {...controlProps} /> : null}
-                  {tool.special === "split" && files.length ? <SplitStudio {...controlProps} /> : null}
-                  {tool.special === "ai" ? <AiStudio {...controlProps} /> : null}
-                  {tool.special === "ocr" ? <OcrStudio {...controlProps} /> : null}
-                  {tool.special === "convert" ? <ConvertStudio {...controlProps} /> : null}
-                  {tool.special === "protect" ? <ProtectStudio {...controlProps} /> : null}
-                  {tool.special === "form" && files.length ? <FormStudio {...controlProps} /> : null}
-
                   {tierLocked ? (
                     <div className="notice notice--info">
                       <Lock size={16} aria-hidden="true" />
                       <div>
                         <strong>{tierLabel(requiredTier)} feature.</strong> {tool.name} is locked on your current plan. You can preview it, but running it requires an upgrade.
+                        <div style={{ marginTop: 10 }}><a className="btn btn--primary btn--small" href="/billing">View plans</a></div>
                       </div>
                     </div>
-                  ) : null}
+                  ) : (
+                    <>
+                      <Dropzone
+                        accept={tool.accept}
+                        multiple={tool.multiple}
+                        onFiles={addFiles}
+                        onSample={() => void loadSample(false)}
+                        sampleLoading={sampleLoading}
+                      />
+
+                      {files.length && tool.special !== "merge" ? (
+                        <div className="staged-fan">
+                          {files.map((item) => (
+                            <div key={item.id} className="staged-card">
+                              <div className="staged-card__frame">
+                                {item.thumb ? (
+                                  <img src={item.thumb} alt="" />
+                                ) : (
+                                  <span className="staged-card__placeholder">
+                                    {item.file.name.split(".").pop()?.toUpperCase() ?? "FILE"}
+                                  </span>
+                                )}
+                              </div>
+                              <span className="staged-card__name" title={item.file.name}>{item.file.name}</span>
+                              <span className="staged-card__meta">
+                                {formatBytes(item.file.size)}
+                                {item.pages ? ` · ${item.pages} pages` : ""}
+                              </span>
+                              <button type="button" className="btn btn--small btn--ghost" onClick={() => removeFile(item.id)}>
+                                Remove
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
+
+                      {tool.special === "merge" ? <MergeDeck {...controlProps} /> : null}
+                      {tool.special === "compress" ? <CompressLab {...controlProps} /> : null}
+                      {tool.special === "split" && files.length ? <SplitStudio {...controlProps} /> : null}
+                      {tool.special === "ai" ? <AiStudio {...controlProps} /> : null}
+                      {tool.special === "ocr" ? <OcrStudio {...controlProps} /> : null}
+                      {tool.special === "convert" ? <ConvertStudio {...controlProps} /> : null}
+                      {tool.special === "protect" ? <ProtectStudio {...controlProps} /> : null}
+                      {tool.special === "form" && files.length ? <FormStudio {...controlProps} /> : null}
+                    </>
+                  )}
+
+
                   {tool.serverOnly ? (
                     <div className="notice notice--info">
                       <Lock size={16} aria-hidden="true" />

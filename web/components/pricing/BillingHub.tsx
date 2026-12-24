@@ -100,9 +100,9 @@ export default function BillingHub() {
           <div className="panel__body">
             <div className="billing-planline">
               <div>
-                <div className="billing-planline__name">{plan.effective === "PRO" ? "Pro access" : "Free plan"}</div>
+                <div className="billing-planline__name">{plan.planName || (plan.effective === "PRO" ? "Pro" : "Free")} plan</div>
                 <div className="billing-planline__sub">
-                  {account ? account.email : "Sign in to see your account"} · {plan.paymentsEnabled ? "Payments enabled" : "Payments launching soon (Cashfree)"}
+                  {account ? account.email : "Sign in to see your account"} · {plan.planTier || (plan.effective === "PRO" ? "PRO_10" : "FREE")} · {plan.paymentsEnabled ? "Payments enabled" : "Payments launching soon (Cashfree)"}
                 </div>
               </div>
               <div className="billing-countdown">
@@ -196,10 +196,10 @@ export default function BillingHub() {
             <button
               type="button"
               className="btn btn--primary billing-tier__cta"
-              disabled={tier.id === "FREE" || !plan.paymentsEnabled}
+              disabled={tier.id === "FREE" || !plan.paymentsEnabled || tier.id === activeTier}
               onClick={() => { void startCheckout(tier.id).catch(() => {}); }}
             >
-              {tier.id === "FREE" ? "Current free access" : (plan.paymentsEnabled ? `Choose ${tier.name}` : "Launching soon (Cashfree)")}
+              {tier.id === activeTier ? "Current plan" : tier.id === "FREE" ? "Free plan" : (plan.paymentsEnabled ? `Choose ${tier.name}` : "Launching soon (Cashfree)")}
             </button>
           </article>
         ))}
