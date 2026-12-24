@@ -21,7 +21,7 @@ import pymupdf as fitz
 from .converters import ConversionCancelled, MAX_IMAGE_PIXELS, convert
 from .db import close_db, connect_db, get_db, is_postgres, log_event, query_all, query_one, setting, utcnow
 from .entitlements import entitled_user, resolve_effective_tier
-from .plans import PlanLimitError, check_job_allowed, limits_for
+from .plans import PlanLimitError, check_job_allowed, has_feature_access, limits_for, required_tier_for_tool
 from .rate_limit import retry_after_for
 from .security import current_user, login_required, new_id
 from .tools import TOOL_MAP
@@ -252,6 +252,9 @@ def create_job():
     tool = TOOL_MAP.get(request.form.get("tool_id", ""))
     if tool is None:
         return jsonify({"error": "Unknown tool."}), 400
+    required = required_tier_for_tool(tool["id"])
+    if current_app.config.get("PLAN_ENFORCEMENT") and not has_feature_access(tier, required):
+        return jsonify({"error": f"This tool requires the {required.replace('_', ' ').title()} plan.", "requiredTier": required, "planTier": tier}), 403
     uploads = [item for item in request.files.getlist("files") if item and item.filename]
     if not uploads:
         return jsonify({"error": "Select at least one file."}), 400

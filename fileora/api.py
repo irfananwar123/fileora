@@ -62,8 +62,12 @@ def session_info():
         except Exception:
             conn = None
     entitlements_payload = entitlements(user, current_app)
-    plan = plan_payload(user, conn, effective=entitlements_payload["plan"])
+    plan = plan_payload(user, conn, effective=entitlements_payload["planTier"])
     plan["effective"] = entitlements_payload["plan"]
+    plan["planTier"] = entitlements_payload["planTier"]
+    plan["planName"] = entitlements_payload["planName"]
+    plan["subscriptionStatus"] = entitlements_payload["subscriptionStatus"]
+    plan["currentPeriodEnd"] = entitlements_payload["currentPeriodEnd"]
     plan["adFree"] = entitlements_payload["adFree"]
     plan["admin"] = entitlements_payload["admin"]
     plan["paymentsEnabled"] = entitlements_payload["paymentsEnabled"]
@@ -466,7 +470,16 @@ def billing_checkout():
         except BillingConfigError as exc:
             return jsonify({"error": exc.message}), exc.status
 
-        amount_paise = max(1, int(config.get("PRO_PRICE_INR", 999))) * 100
+        requested_tier = str(data.get("planTier") or data.get("tier") or "PRO_10").strip().upper()
+        tier_map = {
+            "STARTER_3": ("Starter", max(1, int(config.get("STARTER_PRICE_INR", 249)))),
+            "PLUS_5": ("Plus", max(1, int(config.get("PLUS_PRICE_INR", 449)))),
+            "PRO_10": ("Pro", max(1, int(config.get("PRO10_PRICE_INR", config.get("PRO_PRICE_INR", 999))))),
+        }
+        if requested_tier not in tier_map:
+            return jsonify({"error": "Unsupported plan tier."}), 400
+        plan_name, price_inr = tier_map[requested_tier]
+        amount_paise = price_inr * 100
         order_id = new_cashfree_order_id()
         try:
             insert_order(
@@ -475,6 +488,8 @@ def billing_checkout():
                 user_id=user["id"],
                 amount_paise=amount_paise,
                 duration_days=PRO_DURATION_DAYS,
+                plan=plan_name,
+                plan_tier=requested_tier,
             )
         except Exception:
             try:
@@ -529,6 +544,9 @@ def billing_checkout():
                 "orderId": order_id,
                 "paymentSessionId": session_id,
                 "mode": cashfree_mode(config),
+                "planTier": requested_tier,
+                "plan": plan_name,
+                "amountInr": price_inr,
             }
         )
 

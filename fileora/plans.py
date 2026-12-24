@@ -220,3 +220,23 @@ def check_job_allowed(user, conn, sizes: list[tuple[str, int]], file_count: int,
                 429,
                 {"limit": "dailyTasks", "allowed": daily, "used": used, "plan": limits["name"], "planTier": limits["planTier"]},
             )
+TOOL_TIER_REQUIREMENTS = {
+    # FREE
+    "merge-pdf": "FREE", "split-pdf": "FREE", "compress-pdf": "FREE", "rotate-pdf": "FREE", "extract-pdf-pages": "FREE", "inspect-pdf": "FREE",
+    # STARTER_3
+    "print-studio": "STARTER_3", "scan-enhance": "STARTER_3", "crop-repair": "STARTER_3", "form-filler": "STARTER_3", "bates-number": "STARTER_3", "add-page-numbers": "STARTER_3",
+    # PLUS_5
+    "pdf-to-docx": "PLUS_5", "docx-to-pdf": "PLUS_5", "pptx-to-pdf": "PLUS_5", "office-convert": "PLUS_5", "convert-pdf": "PLUS_5", "ocr-pdf": "PLUS_5", "edit-pdf": "PLUS_5", "summarize-pdf": "PLUS_5", "ai-pdf": "PLUS_5",
+    # PRO_10
+    "bank-to-excel": "PRO_10", "redact-audit": "PRO_10", "esign-studio": "PRO_10", "protect-sign": "PRO_10", "protect-pdf": "PRO_10", "unlock-pdf": "PRO_10", "mail-merge": "PRO_10", "study-ai": "PRO_10", "translate-pdf": "PRO_10",
+}
+
+TIER_RANK = {"FREE": 0, "STARTER_3": 1, "PLUS_5": 2, "PRO_10": 3}
+
+
+def required_tier_for_tool(tool_id: str) -> str:
+    return normalize_plan_tier(TOOL_TIER_REQUIREMENTS.get(str(tool_id or ""), "FREE"))
+
+
+def has_feature_access(tier: str, required_tier: str) -> bool:
+    return TIER_RANK.get(normalize_plan_tier(tier), 0) >= TIER_RANK.get(normalize_plan_tier(required_tier), 0)
