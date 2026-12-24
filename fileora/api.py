@@ -938,3 +938,66 @@ def admin_simulate_tier():
     else:
         resp.delete_cookie("fileora_sim_tier", path="/")
     return resp
+from io import BytesIO
+from flask import send_file
+from reportlab.lib.pagesizes import A4
+from reportlab.pdfgen import canvas
+
+@api_bp.get("/billing/orders/<order_id>/receipt")
+@login_required
+def billing_order_receipt(order_id: str):
+    user = current_user()
+    conn = get_db()
+    order = query_one(
+        conn,
+        "SELECT order_id,user_id,plan,amount_paise,currency,duration_days,status,provider,created_at,paid_at,updated_at FROM billing_orders WHERE provider='cashfree' AND order_id=? AND user_id=?",
+        (order_id, user["id"]),
+    )
+    if not order:
+        return jsonify({"error": "Order not found."}), 404
+    if order["status"] != "PAID":
+        return jsonify({"error": "Receipt is available only for paid orders."}), 400
+    buf = BytesIO()
+    p = canvas.Canvas(buf, pagesize=A4)
+    w, h = A4
+    y = h - 72
+    p.setFont("Helvetica-Bold", 20)
+    p.drawString(48, y, "Fileora - Payment Receipt")
+    y -= 28
+    p.setFont("Helvetica", 10)
+    p.drawString(48, y, "GST/Payment receipt (generated)")
+    y -= 28
+    p.setFont("Helvetica-Bold", 11)
+    for label, value in [
+        ("Receipt for", f"{user.get('name','')} <{user.get('email','')}>"),
+        ("Order ID", str(order["order_id"])),
+        ("Plan", str(order["plan"])),
+        ("Amount", f"{order['currency']} {int(order['amount_paise'])/100:.2f}"),
+        ("Status", str(order["status"])),
+        ("Provider", str(order["provider"])),
+        ("Paid at", str(order["paid_at"] or order["updated_at"] or "")),
+        ("Duration", f"{order['duration_days']} days"),
+    ]:
+        p.drawString(48, y, f"{label}:")
+        p.setFont("Helvetica", 11)
+        p.drawString(170, y, str(value))
+        p.setFont("Helvetica-Bold", 11)
+        y -= 20
+    y -= 10
+    p.setFont("Helvetica", 9)
+    p.drawString(48, y, "This receipt confirms a verified payment recorded by Fileora. For support, contact Fileora support.")
+    p.showPage()
+    p.save()
+    buf.seek(0)
+    return send_file(buf, mimetype="application/pdf", as_attachment=True, download_name=f"fileora-receipt-{order_id}.pdf")
+
+@api_bp.get("/billing/orders")
+@login_required
+def billing_orders():
+    user = current_user()
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT order_id,plan,amount_paise,currency,duration_days,status,provider,created_at,paid_at,updated_at FROM billing_orders WHERE user_id=? ORDER BY created_at DESC LIMIT 50",
+        (user["id"],),
+    ).fetchall()
+    return jsonify({"orders": [dict(r) for r in rows]})

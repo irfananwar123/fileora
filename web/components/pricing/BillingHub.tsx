@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Check, Clock3, Crown, Lock, ShieldCheck, Sparkles } from "lucide-react";
 import { useStudio } from "@/components/providers/StudioProvider";
 import { COMPARISON_ROWS, PLAN_TIERS, type PlanTier } from "@/lib/plans/ui";
@@ -10,13 +10,24 @@ function formatLimit(value: number | null, suffix: string) {
   return value === null ? `Unlimited ${suffix}` : `${value} ${suffix}`;
 }
 
+type BillingOrder = { order_id: string; plan: string; amount_paise: number; currency: string; status: string; created_at: string; paid_at?: string | null };
+
 export default function BillingHub() {
   const { account, plan, refreshAccount } = useStudio() as any;
   const [currency, setCurrency] = useState<"USD" | "INR">("USD");
   const [compareOpen, setCompareOpen] = useState(true);
   const [simTier, setSimTier] = useState<PlanTier>((plan.planTier as PlanTier) || "FREE");
+  const [orders, setOrders] = useState<BillingOrder[]>([]);
   const isAdmin = Boolean(account?.role === "admin");
   const adsEnabled = !(plan.effective === "PRO" || isAdmin);
+
+  useEffect(() => {
+    if (!account) { setOrders([]); return; }
+    fetch("/api/billing/orders", { credentials: "same-origin" })
+      .then((r) => r.json())
+      .then((d) => setOrders(Array.isArray(d?.orders) ? d.orders : []))
+      .catch(() => setOrders([]));
+  }, [account?.id]);
 
   async function applySim(next: PlanTier | "") {
     setSimTier((next || "FREE") as PlanTier);
@@ -210,6 +221,37 @@ export default function BillingHub() {
             </table>
           </div>
         ) : null}
+      </section>
+
+      <section className="panel">
+        <div className="panel__head">
+          <span className="panel__title">Invoices / receipts</span>
+          <span className="panel__sub">{account ? "Your payment history" : "Sign in to view"}</span>
+        </div>
+        <div className="panel__body">
+          {!account ? (
+            <p style={{ color: "#666" }}>Sign in to see invoices and download receipts.</p>
+          ) : orders.length === 0 ? (
+            <p style={{ color: "#666" }}>No invoices yet. When a paid order is verified, its receipt will appear here.</p>
+          ) : (
+            <div className="billing-compare__tablewrap">
+              <table className="billing-compare__table">
+                <thead><tr><th>Date</th><th>Plan</th><th>Amount</th><th>Status</th><th>Receipt</th></tr></thead>
+                <tbody>
+                  {orders.map((o) => (
+                    <tr key={o.order_id}>
+                      <td>{new Date(o.paid_at || o.created_at).toLocaleString()}</td>
+                      <td>{o.plan}</td>
+                      <td>{o.currency} {(o.amount_paise / 100).toFixed(2)}</td>
+                      <td>{o.status}</td>
+                      <td>{o.status === "PAID" ? <a className="text-link" href={`/api/billing/orders/${encodeURIComponent(o.order_id)}/receipt`}>Download PDF</a> : "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
       </section>
     </div>
   );
