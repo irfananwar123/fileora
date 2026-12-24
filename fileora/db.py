@@ -109,6 +109,10 @@ CREATE TABLE IF NOT EXISTS users (
     subscription_status TEXT NOT NULL DEFAULT 'INACTIVE',
     current_period_start TEXT,
     current_period_end TEXT,
+    auto_renew INTEGER NOT NULL DEFAULT 0,
+    cancel_at_period_end INTEGER NOT NULL DEFAULT 0,
+    provider_subscription_id TEXT,
+    next_billing_at TEXT,
     created_at TEXT NOT NULL,
     last_login_at TEXT
 );
@@ -165,6 +169,10 @@ CREATE TABLE IF NOT EXISTS users (
     subscription_status TEXT NOT NULL DEFAULT 'INACTIVE',
     current_period_start TEXT,
     current_period_end TEXT,
+    auto_renew INTEGER NOT NULL DEFAULT 0,
+    cancel_at_period_end INTEGER NOT NULL DEFAULT 0,
+    provider_subscription_id TEXT,
+    next_billing_at TEXT,
     created_at TEXT NOT NULL,
     last_login_at TEXT
 );
@@ -701,6 +709,10 @@ def ensure_schema_upgrades() -> None:
             conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS subscription_status TEXT NOT NULL DEFAULT 'INACTIVE'")
             conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS current_period_start TEXT")
             conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS current_period_end TEXT")
+            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS auto_renew INTEGER NOT NULL DEFAULT 0")
+            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS cancel_at_period_end INTEGER NOT NULL DEFAULT 0")
+            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS provider_subscription_id TEXT")
+            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS next_billing_at TEXT")
             conn.commit()
             return
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(jobs)").fetchall()}
@@ -719,6 +731,14 @@ def ensure_schema_upgrades() -> None:
             conn.execute("ALTER TABLE users ADD COLUMN current_period_start TEXT")
         if "current_period_end" not in user_columns:
             conn.execute("ALTER TABLE users ADD COLUMN current_period_end TEXT")
+        if "auto_renew" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN auto_renew INTEGER NOT NULL DEFAULT 0")
+        if "cancel_at_period_end" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN cancel_at_period_end INTEGER NOT NULL DEFAULT 0")
+        if "provider_subscription_id" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN provider_subscription_id TEXT")
+        if "next_billing_at" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN next_billing_at TEXT")
         conn.commit()
 
 

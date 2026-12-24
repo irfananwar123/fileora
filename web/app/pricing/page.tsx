@@ -17,7 +17,7 @@ export default function PricingPage() {
             Plans that scale with your <span className="hl hl--violet">real workflow</span>.
           </h1>
           <p className="page-hero__sub">
-            Start free. Upgrade when you need more power. Payments are shown as “Launching soon” until checkout is enabled.
+            Start free. Upgrade when you need more power. Paid plans are one-time 30-day purchases (no auto-renew) and revert to Free after expiry unless you buy again.
           </p>
         </div>
       </section>

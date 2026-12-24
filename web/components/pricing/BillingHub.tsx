@@ -235,7 +235,8 @@ export default function BillingHub() {
           <span className="panel__sub">Upgrade / downgrade / renewal</span>
         </div>
         <div className="panel__body" style={{ display: "grid", gap: 12 }}>
-          <p style={{ color: "#666", margin: 0 }}>Upgrades: purchase a higher tier anytime (server verifies payment before activation). Downgrades: one-time purchases don’t auto-renew; your plan reverts to Free at period end unless you buy again.</p>
+          <p style={{ color: "#666", margin: 0 }}>One-time plans (30 days): buy any tier anytime (server verifies payment before activation). No auto-renew is charged. To renew or upgrade, purchase again. If you don’t renew, your plan automatically reverts to Free at period end.</p>
+          <p style={{ color: "#666", margin: 0 }}><strong>Auto-renew:</strong> {plan.autoRenew ? "On (subscription mode)" : "Off (one-time purchase)"} {plan.cancelAtPeriodEnd ? "· Cancellation requested" : ""}</p>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             <button type="button" className="btn btn--secondary" onClick={() => void cancelRenewal()} disabled={!account}>Cancel auto-renew</button>
             <a className="btn btn--secondary" href="/pricing">View plans</a>

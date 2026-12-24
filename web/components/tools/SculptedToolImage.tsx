@@ -111,29 +111,44 @@ export default function SculptedToolImage({ tool, className = "" }: { tool: Pick
     <div className={`sculpt-tool ${className}`.trim()} style={style} aria-hidden="true">
       <div className="sculpt-tool__frame">
         <div className="sculpt-tool__pill">{art.pill}</div>
-        <svg className="sculpt-tool__svg" viewBox="0 0 100 96" role="img" focusable="false">
-          <defs>
-            <linearGradient id={id} x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor={art.stops[0]} />
-              <stop offset="52%" stopColor={art.stops[1]} />
-              <stop offset="100%" stopColor={art.stops[2]} />
-            </linearGradient>
-            <linearGradient id={`${id}_shine`} x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="rgba(255,255,255,0)" />
-              <stop offset="50%" stopColor="rgba(255,255,255,0.28)" />
-              <stop offset="100%" stopColor="rgba(255,255,255,0)" />
-            </linearGradient>
-          </defs>
-          <rect x="2" y="2" width="96" height="92" rx="22" fill={`url(#${id})`} />
-          <rect x="2.5" y="2.5" width="95" height="91" rx="21.5" fill="none" stroke="rgba(255,255,255,0.28)" />
-          <Shape slice={art.slice} />
-          <g className="sculpt-tool__sheen">
-            <rect x="-30" y="0" width="40" height="96" fill={`url(#${id}_shine)`} transform="skewX(-18)" />
-          </g>
-        </svg>
-        <div className="sculpt-tool__meta">
-          <span className="sculpt-tool__title">{art.title}</span>
-          <span className="sculpt-tool__sub">{art.subtitle}</span>
+        <div className="sculpt-tool__art">
+          <svg className="sculpt-tool__svg" viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice" role="img" focusable="false">
+            <defs>
+              <linearGradient id={id} x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor={art.stops[0]} />
+                <stop offset="52%" stopColor={art.stops[1]} />
+                <stop offset="100%" stopColor={art.stops[2]} />
+              </linearGradient>
+              <linearGradient id={`${id}_shine`} x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="rgba(255,255,255,0)" />
+                <stop offset="50%" stopColor="rgba(255,255,255,0.30)" />
+                <stop offset="100%" stopColor="rgba(255,255,255,0)" />
+              </linearGradient>
+              <pattern id={`${id}_grid`} width="14" height="14" patternUnits="userSpaceOnUse">
+                <circle cx="1" cy="1" r="1" fill="rgba(255,255,255,0.18)" />
+              </pattern>
+            </defs>
+            <rect x="0" y="0" width="320" height="200" rx="0" fill={`url(#${id})`} />
+            <rect x="0" y="0" width="320" height="200" fill={`url(#${id}_grid)`} opacity="0.25" />
+            <ellipse cx="250" cy="40" rx="90" ry="70" fill="rgba(255,255,255,0.10)" />
+            <ellipse cx="70" cy="170" rx="90" ry="70" fill="rgba(0,0,0,0.10)" />
+            <g transform="translate(36,44)">
+              <rect x="0" y="0" width="112" height="112" rx="28" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.28)" />
+              <g transform="translate(6,8) scale(1.0)">
+                <Shape slice={art.slice} />
+              </g>
+            </g>
+            <g transform="translate(190,58)">
+              <rect x="0" y="0" width="98" height="84" rx="14" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.24)" />
+              <rect x="12" y="18" width="74" height="8" rx="4" fill="rgba(255,255,255,0.28)" />
+              <rect x="12" y="34" width="52" height="8" rx="4" fill="rgba(255,255,255,0.20)" />
+              <rect x="12" y="50" width="62" height="8" rx="4" fill="rgba(255,255,255,0.16)" />
+              <rect x="12" y="66" width="34" height="6" rx="3" fill="rgba(255,255,255,0.22)" />
+            </g>
+            <g className="sculpt-tool__sheen">
+              <rect x="-80" y="0" width="90" height="200" fill={`url(#${id}_shine)`} transform="skewX(-18)" />
+            </g>
+          </svg>
         </div>
       </div>
     </div>

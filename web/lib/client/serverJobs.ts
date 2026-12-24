@@ -41,6 +41,9 @@ export type PlanInfo = {
   planName?: string;
   subscriptionStatus?: "INACTIVE" | "ACTIVE" | "EXPIRED" | "REVOKED";
   currentPeriodEnd?: string | null;
+  autoRenew?: boolean;
+  cancelAtPeriodEnd?: boolean;
+  nextBillingAt?: string | null;
   adFree?: boolean;
   admin?: boolean;
   paymentsEnabled?: boolean;
@@ -64,6 +67,9 @@ export const FREE_PLAN: PlanInfo = {
   planName: "Free",
   subscriptionStatus: "INACTIVE",
   currentPeriodEnd: null,
+  autoRenew: false,
+  cancelAtPeriodEnd: false,
+  nextBillingAt: null,
   adFree: false,
   admin: false,
   paymentsEnabled: false,

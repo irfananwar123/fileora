@@ -74,6 +74,9 @@ def session_info():
     plan["planName"] = entitlements_payload["planName"]
     plan["subscriptionStatus"] = entitlements_payload["subscriptionStatus"]
     plan["currentPeriodEnd"] = entitlements_payload["currentPeriodEnd"]
+    plan["autoRenew"] = entitlements_payload.get("autoRenew", False)
+    plan["cancelAtPeriodEnd"] = entitlements_payload.get("cancelAtPeriodEnd", False)
+    plan["nextBillingAt"] = entitlements_payload.get("nextBillingAt")
     plan["adFree"] = entitlements_payload["adFree"]
     plan["admin"] = entitlements_payload["admin"]
     plan["paymentsEnabled"] = entitlements_payload["paymentsEnabled"]
@@ -1009,6 +1012,10 @@ def billing_cancel_renewal():
     conn = get_db()
     now = utcnow()
     conn.execute(
+        "UPDATE users SET cancel_at_period_end=1, auto_renew=0 WHERE id=?",
+        (user["id"],),
+    )
+    conn.execute(
         "INSERT INTO subscription_audit_log (user_id, action, plan_tier, details, created_at) VALUES (?,?,?,?,?)",
         (user["id"], "cancel_renewal_requested", user.get("plan_tier"), "User requested auto-renew cancellation (one-time Cashfree orders do not auto-renew).", now),
     )
@@ -1017,4 +1024,4 @@ def billing_cancel_renewal():
         (user["id"], "billing_cancel_renewal_requested", "Auto-renew cancellation requested (no active auto-renew for one-time orders).", request.remote_addr, now),
     )
     conn.commit()
-    return jsonify({"ok": True, "message": "Auto-renew is not active for one-time purchases. Your plan will expire at the end of the current period unless you purchase again."})
+    return jsonify({"ok": True, "cancelAtPeriodEnd": True, "autoRenew": False, "message": "No auto-renew is active for one-time purchases. Your plan will remain active until the current period ends, then revert to Free unless you purchase again."})
