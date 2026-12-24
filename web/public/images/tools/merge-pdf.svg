@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="750" viewBox="0 0 1200 750" role="img" aria-label="MERGE PDF - Combine multiple PDFs">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E1B4B"/>
+      <stop offset="52%" stop-color="#3741E1"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="30%" cy="25%" r="60%">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.32)"/>
+      <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
+    </radialGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M24 0H0V24" fill="none" stroke="rgba(255,255,255,0.08)"/>
+    </pattern>
+    <filter id="shadow" x="-10%" y="-10%" width="140%" height="160%">
+      <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#000" flood-opacity="0.25"/>
+    </filter>
+  </defs>
+  <rect width="1200" height="750" fill="url(#bg)"/>
+  <rect width="1200" height="750" fill="url(#glow)"/>
+  <rect width="1200" height="750" fill="url(#grid)"/>
+  <ellipse cx="980" cy="120" rx="260" ry="180" fill="rgba(255,255,255,0.10)"/>
+  <ellipse cx="180" cy="640" rx="260" ry="180" fill="rgba(0,0,0,0.12)"/>
+
+  <g transform="translate(64,150)"><rect x="0" y="0" width="96" height="96" rx="28" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.28)"/><rect x="1" y="1" width="94" height="94" rx="27" fill="none" stroke="rgba(255,255,255,0.18)"/><g transform="translate(16,16)"><path d="M18 14 L30 14 L30 50 L18 50 Z" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.45)" stroke-width="1.5"/><path d="M34 14 L46 14 L46 50 L34 50 Z" fill="rgba(255,255,255,0.26)" stroke="rgba(255,255,255,0.45)" stroke-width="1.5"/><path d="M10 20 C18 28 18 36 10 44" fill="none" stroke="rgba(255,255,255,0.75)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M54 20 C46 28 46 36 54 44" fill="none" stroke="rgba(255,255,255,0.75)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+
+  <text x="64" y="320" font-family="Inter, Arial, Helvetica, sans-serif" font-size="72" font-weight="800" fill="#FFFFFF" letter-spacing="1">MERGE PDF</text>
+  <text x="64" y="372" font-family="Inter, Arial, Helvetica, sans-serif" font-size="30" font-weight="500" fill="rgba(255,255,255,0.88)">Combine multiple PDFs</text>
+
+  <g transform="translate(64,430)">
+    <rect x="0" y="0" rx="22" ry="22" width="226" height="52" fill="rgba(0,0,0,0.42)" stroke="rgba(255,255,255,0.20)"/>
+    <text x="22" y="33" font-family="Inter, Arial, Helvetica, sans-serif" font-size="22" font-weight="700" fill="#FFFFFF">PDF + PDF → 1</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <g transform="translate(700,130) rotate(-6 180 180)"><ellipse cx="190" cy="420" rx="190" ry="28" fill="rgba(0,0,0,0.22)"/><g><rect x="40" y="40" width="220" height="300" rx="18" fill="#ffffff" fill-opacity="0.82" stroke="rgba(0,0,0,0.08)"/><rect x="90" y="20" width="220" height="300" rx="18" fill="#ffffff" fill-opacity="0.9" stroke="rgba(0,0,0,0.08)"/><rect x="140" y="0" width="220" height="320" rx="18" fill="#ffffff" fill-opacity="0.98" stroke="rgba(0,0,0,0.08)"/>
+  <text x="170" y="90" font-size="22" font-weight="700" fill="#1E1B4B">PDF 1</text><text x="220" y="70" font-size="22" font-weight="700" fill="#3741E1">PDF 2</text><text x="270" y="50" font-size="22" font-weight="700" fill="#0F172A">PDF 3</text>
+  <rect x="180" y="130" width="140" height="10" rx="5" fill="#DDE3F7"/><rect x="180" y="155" width="120" height="10" rx="5" fill="#DDE3F7"/><rect x="180" y="180" width="130" height="10" rx="5" fill="#DDE3F7"/>
+  <circle cx="250" cy="250" r="34" fill="#3741E1"/><text x="250" y="258" text-anchor="middle" font-size="28" font-weight="800" fill="#fff">1</text></g></g>
+  </g>
+
+  <text x="64" y="700" font-family="Inter, Arial, Helvetica, sans-serif" font-size="18" font-weight="600" fill="rgba(255,255,255,0.60)">FILEORA</text>
+</svg>
