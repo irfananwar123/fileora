@@ -9,6 +9,10 @@ export type ServerUser = {
   role: string;
   plan: string;
   effectivePlan?: string;
+  planTier?: "FREE" | "STARTER_3" | "PLUS_5" | "PRO_10";
+  planName?: string;
+  subscriptionStatus?: "INACTIVE" | "ACTIVE" | "EXPIRED" | "REVOKED";
+  currentPeriodEnd?: string | null;
   adFree?: boolean;
   admin?: boolean;
   paymentsEnabled?: boolean;
@@ -83,9 +87,9 @@ export function planForUser(user: ServerUser): PlanInfo {
   const admin = Boolean(user.admin ?? user.role === "admin");
   const effective = String(user.effectivePlan || (admin ? "PRO" : "FREE")).toUpperCase();
   const limits = user.limits;
-  const planTier = ((user as any).planTier as PlanInfo["planTier"]) || (effective === "PRO" ? "PRO_10" : "FREE");
+  const planTier = user.planTier || (effective === "PRO" ? "PRO_10" : "FREE");
   const tier = planTier === "STARTER_3" ? "starter" : planTier === "PLUS_5" ? "plus" : planTier === "PRO_10" ? "pro" : "free";
-  const name = (user as any).planName || (user.plan && user.plan.toLowerCase() !== "free" ? user.plan : (effective === "PRO" ? "Pro" : "Free"));
+  const name = user.planName || (user.plan && user.plan.toLowerCase() !== "free" ? user.plan : (effective === "PRO" ? "Pro" : "Free"));
   const base: PlanInfo = {
     ...FREE_PLAN,
     tier,
@@ -103,8 +107,8 @@ export function planForUser(user: ServerUser): PlanInfo {
     effective: effective === "PRO" ? "PRO" : "FREE",
     planTier,
     planName: name,
-    subscriptionStatus: ((user as any).subscriptionStatus as PlanInfo["subscriptionStatus"]) || (effective === "PRO" ? "ACTIVE" : "INACTIVE"),
-    currentPeriodEnd: (user as any).currentPeriodEnd ?? null,
+    subscriptionStatus: user.subscriptionStatus || (effective === "PRO" ? "ACTIVE" : "INACTIVE"),
+    currentPeriodEnd: user.currentPeriodEnd ?? null,
   };
   return base;
 }

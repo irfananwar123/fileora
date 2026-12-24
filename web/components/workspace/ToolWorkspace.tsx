@@ -746,25 +746,33 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
                     </span>
                   </div>
                   <div className="run-bar__actions">
-                    <button
-                      type="button"
-                      className="btn btn--small"
-                      onClick={() => void loadSample(false)}
-                      disabled={sampleLoading}
-                    >
-                      <Sparkles size={14} aria-hidden="true" />
-                      {sampleLoading ? "Loading sample…" : "Try with Sample PDF"}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn--primary btn--large"
-                      onClick={() => void run()}
-                      disabled={!files.length || tierLocked}
-                      title={tierLocked ? `Requires ${tierLabel(requiredTier)}` : undefined}
-                    >
-                      <Play size={16} aria-hidden="true" />
-                      {tierLocked ? `Locked · ${tierLabel(requiredTier)}` : runLabel(tool)}
-                    </button>
+                    {tierLocked ? (
+                      <a className="btn btn--primary btn--large" href="/billing">
+                        <Lock size={16} aria-hidden="true" />
+                        Upgrade to {tierLabel(requiredTier)}
+                      </a>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn--small"
+                          onClick={() => void loadSample(false)}
+                          disabled={sampleLoading}
+                        >
+                          <Sparkles size={14} aria-hidden="true" />
+                          {sampleLoading ? "Loading sample..." : "Try with Sample PDF"}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn--primary btn--large"
+                          onClick={() => void run()}
+                          disabled={!files.length}
+                        >
+                          <Play size={16} aria-hidden="true" />
+                          {runLabel(tool)}
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               </section>
