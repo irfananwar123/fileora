@@ -31,8 +31,8 @@ export default function ProMembership() {
               More power for the documents that matter.
             </h2>
             <p className="section-sub">
-              Everything in Free, plus the secure server, bigger files, priority processing and an ad-free
-              workspace. Administrators get Pro automatically while payments are offline.
+              Free accounts unlock all tools and 3 secure-server tasks a day. Pro adds 250 MB files, unlimited
+              tasks, priority processing and an ad-free workspace. Administrators get Pro while payments are offline.
             </p>
             <div className="pro-feature-grid">
               {PRO_FEATURES.map((feature) => (

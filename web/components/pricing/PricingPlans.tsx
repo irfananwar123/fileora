@@ -27,7 +27,8 @@ type CheckoutResponse = {
 };
 
 const FREE_FEATURES = [
-  "All 28 core PDF tools + studio extras",
+  "Free account unlocks all 32 tools",
+  "Guests can try Merge, Split & Compress",
   "3 secure-server tasks per day",
   "15 MB per file · 25 pages per PDF",
   "Batches of 2 · 24 h history",
@@ -123,7 +124,7 @@ export default function PricingPlans() {
             <strong>$0</strong>
             <span>forever</span>
           </div>
-          <p className="price-card__desc">Every local PDF chore, in your browser, with no sign-up.</p>
+          <p className="price-card__desc">Create a free account to unlock all 32 tools. Guests can try three starter tools.</p>
           <ul className="summary-list">
             {FREE_FEATURES.map((feature) => (
               <li key={feature}>
@@ -132,8 +133,8 @@ export default function PricingPlans() {
               </li>
             ))}
           </ul>
-          <a className="btn btn--block" href="/tools">
-            Start using tools
+          <a className="btn btn--block" href={account ? "/tools" : "/register"}>
+            {account ? "Browse all tools" : "Create free account"}
           </a>
         </article>
 

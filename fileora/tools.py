@@ -248,6 +248,14 @@ TOOL_MAP = {tool["id"]: tool for tool in TOOLS}
 POPULAR_TOOLS = [tool for tool in TOOLS if tool.get("popular")]
 CATEGORY_LABELS = {category["id"]: category["name"] for category in CATEGORIES}
 
+# Guests may use only this small set of starter tools. Everything else requires
+# a signed-in account. Keep this in sync with web/lib/tools.ts.
+GUEST_TOOL_IDS = frozenset({"merge-pdf", "split-pdf", "compress-pdf"})
+
+
+def is_guest_tool(tool_id: str) -> bool:
+    return str(tool_id or "").strip() in GUEST_TOOL_IDS
+
 
 def public_tools() -> list[dict]:
     return [
@@ -256,6 +264,7 @@ def public_tools() -> list[dict]:
             "description": tool["description"], "accept": tool["accept"],
             "multiple": tool["multiple"], "output": tool["output"],
             "icon": tool["icon"], "popular": bool(tool.get("popular")),
+            "guest": is_guest_tool(tool["id"]),
         }
         for tool in TOOLS
     ]

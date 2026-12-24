@@ -13,7 +13,7 @@ import {
   type Tool,
 } from "@/lib/tools";
 
-const QUICK_IDS = ["merge-pdf", "compress-pdf", "ai-pdf"];
+const QUICK_IDS = ["merge-pdf", "compress-pdf", "split-pdf"];
 
 function quickTools(): Tool[] {
   return QUICK_IDS.flatMap((id) => {

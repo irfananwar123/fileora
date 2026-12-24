@@ -42,7 +42,25 @@ class Config:
     JOB_TIMEOUT_SECONDS = max(30, int(os.environ.get("FILEORA_JOB_TIMEOUT", "480")))
     JOB_POLL_SECONDS = max(0.2, float(os.environ.get("FILEORA_JOB_POLL", "1")))
     MAX_PENDING_JOBS = max(1, int(os.environ.get("FILEORA_MAX_PENDING_JOBS", "25")))
+    MAX_PENDING_JOBS_PER_USER = max(1, int(os.environ.get("FILEORA_MAX_PENDING_JOBS_PER_USER", "5")))
     STALE_JOB_MINUTES = max(5, int(os.environ.get("FILEORA_STALE_JOB_MINUTES", "15")))
+
+    # Abuse protection: bounded in-process limiters plus a small delay after
+    # failed credentials. Tune via environment variables if needed.
+    AUTH_RATE_LIMIT = max(1, int(os.environ.get("FILEORA_AUTH_RATE_LIMIT", "10")))
+    AUTH_RATE_WINDOW = max(1, int(os.environ.get("FILEORA_AUTH_RATE_WINDOW", "300")))
+    REGISTER_RATE_LIMIT = max(1, int(os.environ.get("FILEORA_REGISTER_RATE_LIMIT", "5")))
+    REGISTER_RATE_WINDOW = max(1, int(os.environ.get("FILEORA_REGISTER_RATE_WINDOW", "3600")))
+    AUTH_FAILURE_DELAY_MS = max(0, min(3000, int(os.environ.get("FILEORA_AUTH_FAILURE_DELAY_MS", "200"))))
+    API_RATE_LIMIT = max(1, int(os.environ.get("FILEORA_API_RATE_LIMIT", "300")))
+    API_RATE_WINDOW = max(1, int(os.environ.get("FILEORA_API_RATE_WINDOW", "60")))
+    PAGE_RATE_LIMIT = max(1, int(os.environ.get("FILEORA_PAGE_RATE_LIMIT", "600")))
+    PAGE_RATE_WINDOW = max(1, int(os.environ.get("FILEORA_PAGE_RATE_WINDOW", "60")))
+    STATIC_RATE_LIMIT = max(1, int(os.environ.get("FILEORA_STATIC_RATE_LIMIT", "3000")))
+    STATIC_RATE_WINDOW = max(1, int(os.environ.get("FILEORA_STATIC_RATE_WINDOW", "60")))
+    JOB_CREATE_RATE_LIMIT = max(1, int(os.environ.get("FILEORA_JOB_CREATE_RATE_LIMIT", "30")))
+    JOB_CREATE_RATE_WINDOW = max(1, int(os.environ.get("FILEORA_JOB_CREATE_RATE_WINDOW", "60")))
+    FORCE_RATE_LIMITS = _flag("FILEORA_FORCE_RATE_LIMITS")
 
     # Mobile app authentication (Stage 1). Additive: the website keeps using
     # its Flask cookie session and CSRF token unchanged.
@@ -59,6 +77,8 @@ class Config:
     # Plan enforcement is always on in production; development and tests stay
     # unrestricted unless explicitly enabled for quota testing.
     PLAN_ENFORCEMENT = _flag("FILEORA_PLAN_ENFORCEMENT") or _environment() in {"production", "staging", "prod"}
+    # Legacy setting kept for deployment compatibility. It never grants admin
+    # rights: only the database `role='admin'` column does.
     ADMIN_EMAILS = os.environ.get("ADMIN_EMAILS", "").strip()
     ENABLE_PAYMENTS = _flag("ENABLE_PAYMENTS")
     CASHFREE_APP_ID = os.environ.get("CASHFREE_APP_ID", "").strip()
@@ -76,6 +96,8 @@ class Config:
     SESSION_COOKIE_SECURE = False
     PERMANENT_SESSION_LIFETIME = timedelta(days=14)
     MAX_CONTENT_LENGTH = 60 * 1024 * 1024
+    MAX_FORM_MEMORY_SIZE = 512 * 1024
+    MAX_FORM_PARTS = 100
     UPLOAD_EXTENSIONS_MAX = 10
     MAX_FILE_BYTES = 50 * 1024 * 1024
     TEMPLATES_AUTO_RELOAD = True

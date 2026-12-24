@@ -1,0 +1,1 @@
+(globalThis.TURBOPACK||(globalThis.TURBOPACK=[])).push(["object"==typeof document?document.currentScript:void 0,91462,a=>{"use strict";var b=a.i(82568);class c extends b.WebPlugin{async show(a){}async hide(a){}}a.s(["SplashScreenWeb",0,c])}]);

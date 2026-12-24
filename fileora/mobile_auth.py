@@ -10,15 +10,14 @@ from __future__ import annotations
 
 import hashlib
 import secrets
-import threading
-import time
 from datetime import datetime, timedelta, timezone
 
 from flask import Blueprint, current_app, jsonify, request
-from werkzeug.security import check_password_hash, generate_password_hash
 
 from .db import connect_db, log_event, query_one, utcnow
 from .demo import is_legacy_demo_account
+from .entitlements import entitlements
+from .rate_limit import clear_scope_key, limiter, retry_after_for, sleep_auth_delay
 from .security import (
     bearer_token,
     iso_expired,
@@ -27,6 +26,7 @@ from .security import (
     mobile_user,
     new_id,
     read_mobile_access_token,
+    verify_password,
 )
 
 mobile_bp = Blueprint("mobile_auth", __name__)
@@ -39,58 +39,15 @@ MAX_TOKEN_LENGTH = 512
 USER_FIELDS = ("id", "name", "email", "role", "plan")
 
 
-class SlidingWindowLimiter:
-    """Small thread-safe in-process limiter for login/refresh attempts.
-
-    Per-process only (Gunicorn workers do not share it); it is a brute-force
-    speed bump in front of the database, not an authorization decision.
-    """
-
-    def __init__(self) -> None:
-        self._lock = threading.Lock()
-        self._hits: dict[str, list[float]] = {}
-        self._last_cleanup = 0.0
-
-    def hit(self, key: str, limit: int, window: int) -> int | None:
-        """Record one attempt; return Retry-After seconds when over the limit."""
-        now = time.monotonic()
-        with self._lock:
-            hits = [stamp for stamp in self._hits.get(key, []) if now - stamp < window]
-            if len(hits) >= limit:
-                self._hits[key] = hits
-                return max(1, int(window - (now - hits[0])) + 1)
-            hits.append(now)
-            self._hits[key] = hits
-            if now - self._last_cleanup > 60:
-                self._last_cleanup = now
-                for stale in [
-                    item for item, stamps in self._hits.items()
-                    if not stamps or now - stamps[-1] > window * 2
-                ]:
-                    self._hits.pop(stale, None)
-        return None
-
-    def clear(self, key: str) -> None:
-        with self._lock:
-            self._hits.pop(key, None)
-
-    def reset(self) -> None:
-        with self._lock:
-            self._hits.clear()
-
-
-_limiter = SlidingWindowLimiter()
-
-
 def reset_rate_limits() -> None:
     """Test/support helper: forget all current rate-limit windows."""
-    _limiter.reset()
+    limiter.reset()
 
 
 def _rate_limit(scope: str, key: str):
     limit = int(current_app.config.get("MOBILE_AUTH_RATE_LIMIT", 10))
     window = int(current_app.config.get("MOBILE_AUTH_RATE_WINDOW", 300))
-    retry_after = _limiter.hit(f"{scope}|{key}", limit, window)
+    retry_after = retry_after_for(scope, key, limit, window)
     if retry_after is None:
         return None
     response = jsonify({"error": RATE_LIMITED})
@@ -100,7 +57,7 @@ def _rate_limit(scope: str, key: str):
 
 
 def _clear_rate_limit(scope: str, key: str) -> None:
-    _limiter.clear(f"{scope}|{key}")
+    clear_scope_key(scope, key)
 
 
 def _hash_token(token: str) -> str:
@@ -128,7 +85,15 @@ def _seconds_until(value: str | None) -> int:
 
 
 def _user_payload(user) -> dict:
-    return {field: user[field] for field in USER_FIELDS if field in user.keys()}
+    raw = {key: user[key] for key in user.keys()}
+    payload = {field: raw[field] for field in USER_FIELDS if field in raw}
+    ent = entitlements(raw, current_app)
+    payload["effectivePlan"] = ent["plan"]
+    payload["adFree"] = ent["adFree"]
+    payload["admin"] = ent["admin"]
+    payload["paymentsEnabled"] = ent["paymentsEnabled"]
+    payload["limits"] = ent["limits"]
+    return payload
 
 
 def _token_payload(user, access: str, refresh: str, refresh_seconds: int) -> dict:
@@ -142,20 +107,6 @@ def _token_payload(user, access: str, refresh: str, refresh_seconds: int) -> dic
     }
 
 
-_dummy_hash_lock = threading.Lock()
-_dummy_hash: str | None = None
-
-
-def _dummy_password_hash() -> str:
-    """One scrypt hash per process so unknown emails cost the same as real ones."""
-    global _dummy_hash
-    if _dummy_hash is None:
-        with _dummy_hash_lock:
-            if _dummy_hash is None:
-                _dummy_hash = generate_password_hash(secrets.token_urlsafe(32))
-    return _dummy_hash
-
-
 @mobile_bp.after_request
 def _no_store(response):
     response.headers["Cache-Control"] = "no-store"
@@ -166,12 +117,15 @@ def _no_store(response):
 @mobile_bp.post("/auth/login")
 def login():
     data = request.get_json(silent=True) or {}
-    email = str(data.get("email", "")).strip().lower()[:255]
+    email = str(data.get("email", "")).strip().lower()[:254]
     password = str(data.get("password", ""))
     if not email or not password:
         return jsonify({"error": "Email and password are required."}), 400
 
-    limited = _rate_limit("login", f"{request.remote_addr}|{email}")
+    ip = request.remote_addr or "unknown"
+    limited = _rate_limit("login-ip", ip)
+    if limited is None:
+        limited = _rate_limit("login", f"{ip}|{email}")
     if limited is not None:
         return limited
 
@@ -179,16 +133,16 @@ def login():
     try:
         row = query_one(conn, "SELECT * FROM users WHERE LOWER(email)=LOWER(?)", (email,))
         # Always verify a hash, even for an unknown email, to avoid a timing oracle.
-        stored_hash = row["password_hash"] if row else _dummy_password_hash()
-        valid = bool(row) and check_password_hash(stored_hash, password)
+        valid = verify_password(row, password)
         if valid and current_app.config["FILEORA_ENV"] in PRODUCTION_ENVIRONMENTS and is_legacy_demo_account(row):
             valid = False
             current_app.logger.warning("Blocked mobile sign-in for an unchanged legacy demo account in production.")
         if not valid:
             log_event(conn, "mobile_login_failed", f"Failed mobile sign-in for {email or 'unknown'}", None, request.remote_addr)
+            sleep_auth_delay(current_app, 1)
             return jsonify({"error": INVALID_CREDENTIALS}), 401
 
-        _clear_rate_limit("login", f"{request.remote_addr}|{email}")
+        _clear_rate_limit("login", f"{ip}|{email}")
         refresh = _new_refresh_token()
         session_id = new_id()
         now = utcnow()
@@ -224,6 +178,10 @@ def refresh():
     if len(token) > MAX_TOKEN_LENGTH:
         return jsonify({"error": INVALID_SESSION}), 401
 
+    ip = request.remote_addr or "unknown"
+    limited = _rate_limit("refresh-ip", ip)
+    if limited is not None:
+        return limited
     digest = _hash_token(token)
     conn = connect_db()
     try:
@@ -235,7 +193,7 @@ def refresh():
         if row is None:
             return jsonify({"error": INVALID_SESSION}), 401
 
-        limited = _rate_limit("refresh", f"{request.remote_addr}|{row['id']}")
+        limited = _rate_limit("refresh", f"{ip}|{row['id']}")
         if limited is not None:
             return limited
 
@@ -279,7 +237,9 @@ def refresh():
             return jsonify({"error": INVALID_SESSION}), 401
 
         user = query_one(
-            conn, "SELECT id,name,email,role,plan FROM users WHERE id=?", (row["user_id"],)
+            conn,
+            "SELECT id,name,email,role,plan,pro_expires_at FROM users WHERE id=?",
+            (row["user_id"],),
         )
         if user is None:
             conn.execute(

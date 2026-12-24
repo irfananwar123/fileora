@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowUpRight, Search } from "lucide-react";
+import { ArrowUpRight, Lock, Search } from "lucide-react";
 import {
   CATEGORIES,
   MASCOTS,
@@ -9,8 +9,10 @@ import {
   accentStyle,
   categoryName,
   coverSrc,
+  isGuestTool,
   type Tool,
 } from "@/lib/tools";
+import { useStudio } from "@/components/providers/StudioProvider";
 import ToolGlyph from "@/components/ui/ToolGlyph";
 
 function matches(tool: Tool, query: string): boolean {
@@ -24,8 +26,10 @@ function matches(tool: Tool, query: string): boolean {
 }
 
 export default function ToolDirectory() {
+  const { account, accountReady } = useStudio();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
+  const guestLocked = accountReady && !account;
 
   const filtered = useMemo(
     () => TOOLS.filter((tool) => (category === "all" || tool.category === category) && matches(tool, query)),
@@ -63,14 +67,27 @@ export default function ToolDirectory() {
         </span>
       </div>
 
+      {guestLocked ? (
+        <div className="notice notice--info guest-notice" role="status">
+          <Lock size={16} aria-hidden="true" />
+          <div>
+            <strong>Guest access:</strong> Merge PDF, Split PDF and Compress PDF are ready to use.{" "}
+            <a href="/register">Create a free account</a> or <a href="/login">sign in</a> to unlock all tools.
+          </div>
+        </div>
+      ) : null}
+
       <div className="tool-grid" data-tool-grid="true">
-        {filtered.map((tool) => (
+        {filtered.map((tool) => {
+          const locked = guestLocked && !isGuestTool(tool.id);
+          return (
           <a
             key={tool.id}
-            className="tool-card"
+            className={`tool-card${locked ? " tool-card--locked" : ""}`}
             href={`/tools/${tool.id}`}
             data-tool-card="true"
             data-select-tool={tool.id}
+            data-locked={locked ? "true" : undefined}
             style={accentStyle(tool)}
           >
             <div className="tool-card__media">
@@ -82,6 +99,11 @@ export default function ToolDirectory() {
                 width={500}
                 height={300}
               />
+              {locked ? (
+                <span className="tool-card__lock" aria-label="Sign in required">
+                  <Lock size={13} aria-hidden="true" /> Sign in
+                </span>
+              ) : null}
             </div>
             <div className="tool-card__content">
               <div className="tool-card__top">
@@ -108,7 +130,8 @@ export default function ToolDirectory() {
               </div>
             </div>
           </a>
-        ))}
+          );
+        })}
       </div>
 
       {!filtered.length ? (

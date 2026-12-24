@@ -5,11 +5,12 @@ from __future__ import annotations
 import atexit
 import gzip
 import logging
+import secrets
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from flask import Flask, jsonify, render_template, request, session
+from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -17,6 +18,7 @@ from .config import Config, DevelopmentConfig, ProductionConfig
 from .db import close_db, connect_db, init_db, init_pool, is_postgres, query_one
 from .demo import DEMO_ACCOUNTS
 from .jobs import JobManager
+from .rate_limit import retry_after_for
 from .security import csrf_token
 
 logger = logging.getLogger(__name__)
@@ -57,20 +59,87 @@ def create_app(config_object=None) -> Flask:
     app.teardown_appcontext(close_db)
 
     @app.before_request
+    def apply_abuse_limits():
+        """Per-IP request ceilings with bounded memory; static files are exempt."""
+        path = request.path or "/"
+        if path == "/health":
+            return None
+        # Existing regression tests stay fast unless they opt in explicitly.
+        if app.config.get("TESTING") and not app.config.get("FORCE_RATE_LIMITS"):
+            return None
+        ip = request.remote_addr or "unknown"
+        if request.endpoint == "static" or path.startswith("/static/"):
+            limit = int(app.config.get("STATIC_RATE_LIMIT", 3000))
+            window = int(app.config.get("STATIC_RATE_WINDOW", 60))
+            scope = "static"
+        elif path.startswith("/api/"):
+            limit = int(app.config.get("API_RATE_LIMIT", 300))
+            window = int(app.config.get("API_RATE_WINDOW", 60))
+            scope = "api"
+        else:
+            limit = int(app.config.get("PAGE_RATE_LIMIT", 600))
+            window = int(app.config.get("PAGE_RATE_WINDOW", 60))
+            scope = "page"
+        retry = retry_after_for(scope, ip, limit, window)
+        if retry is None:
+            return None
+        if path.startswith("/api/"):
+            response = jsonify({"error": "Too many requests. Please slow down and try again shortly."})
+        else:
+            template = app.jinja_env.get_template("errors_min.html")
+            body = template.render(code=429, message="Too many requests. Please slow down and try again shortly.")
+            response = app.response_class(body, status=429, mimetype="text/html")
+        response.status_code = 429
+        response.headers["Retry-After"] = str(retry)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.before_request
+    def guard_studio_static_pages():
+        """Apply the guest tool allowlist even to direct links to exported HTML."""
+        prefix = "/static/studio_app/tools/"
+        path = request.path or ""
+        if not (path.startswith(prefix) and path.endswith(".html")):
+            return None
+        tool_id = path[len(prefix):-5]
+        if not tool_id or any(not (char.isalnum() or char == "-") for char in tool_id):
+            return None
+        from .security import current_user
+        from .tools import GUEST_TOOL_IDS
+
+        if tool_id in GUEST_TOOL_IDS:
+            return None
+        # Missing/invalid session cookies cannot be signed in; skip the DB lookup.
+        if not session.get("uid") or current_user() is None:
+            return redirect(url_for("routes.login", next=f"/tools/{tool_id}", locked="1"))
+        return None
+
+    @app.before_request
     def enforce_csrf() -> None:
         if request.path.startswith("/api/mobile/"):
             # Mobile requests authenticate with Bearer/refresh tokens, never a
             # cookie, so there is no CSRF surface. The website's CSRF check is
             # unchanged for every other path.
             return None
+        if request.endpoint == "static" or request.path.startswith("/static/"):
+            return None
         csrf_token()  # Ensure every session has a token for meta tags/forms.
         if request.path.startswith("/api/webhooks/"):
             return None  # Billing providers authenticate with their own signatures.
         if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
-            supplied = request.headers.get("X-CSRF-Token") or request.form.get("csrf_token")
-            expected = session.get("csrf_token")
-            if not expected or supplied != expected:
-                return render_template("errors.html", code=403, message="Your security token expired. Reload the page and try again."), 403
+            origin = request.headers.get("Origin")
+            if origin:
+                expected_origin = request.host_url.rstrip("/")
+                if origin.rstrip("/") != expected_origin:
+                    return render_template(
+                        "errors_min.html", code=403, message="That request came from an unexpected origin."
+                    ), 403
+            supplied = request.headers.get("X-CSRF-Token") or request.form.get("csrf_token") or ""
+            expected = session.get("csrf_token") or ""
+            if not expected or not supplied or not secrets.compare_digest(str(supplied), str(expected)):
+                return render_template(
+                    "errors_min.html", code=403, message="Your security token expired. Reload the page and try again."
+                ), 403
         return None
 
     allowed_origins = {
@@ -119,6 +188,8 @@ def create_app(config_object=None) -> Flask:
         response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        if request.path.startswith("/api/") or request.path in {"/login", "/register", "/dashboard", "/admin"}:
+            response.headers.setdefault("Cache-Control", "no-store")
         if production:
             response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         return response
@@ -173,6 +244,24 @@ def create_app(config_object=None) -> Flask:
     app.register_blueprint(api_bp, url_prefix="/api")
     app.register_blueprint(jobs_bp)
     app.register_blueprint(mobile_bp, url_prefix="/api/mobile")
+
+    @app.errorhandler(413)
+    def request_too_large(_error):
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "The upload is too large for this server."}), 413
+        body = app.jinja_env.get_template("errors_min.html").render(
+            code=413, message="That upload is too large."
+        )
+        return app.response_class(body, status=413, mimetype="text/html")
+
+    @app.errorhandler(429)
+    def too_many_requests(_error):
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "Too many requests. Please slow down and try again shortly."}), 429
+        body = app.jinja_env.get_template("errors_min.html").render(
+            code=429, message="Too many requests. Please slow down and try again shortly."
+        )
+        return app.response_class(body, status=429, mimetype="text/html")
 
     if is_postgres(app):
         init_pool(app)

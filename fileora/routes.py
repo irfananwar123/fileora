@@ -5,12 +5,32 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from flask import Blueprint, Response, abort, current_app, flash, jsonify, redirect, render_template, request, session, url_for
-from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.security import generate_password_hash
 
 from .db import get_db, is_postgres, log_event, query_one, utcnow
 from .demo import is_legacy_demo_account
-from .security import admin_required, csrf_token, current_user, login_required, login_user, logout_user, new_id
-from .tools import CATEGORIES, POPULAR_TOOLS, TOOL_MAP, TOOLS
+from .rate_limit import clear_scope_key, retry_after_for, sleep_auth_delay
+from .security import (
+    admin_required,
+    csrf_token,
+    current_user,
+    login_required,
+    login_user,
+    logout_user,
+    new_id,
+    normalize_email,
+    valid_email,
+    validate_password,
+    verify_password,
+)
+from .tools import (
+    CATEGORIES,
+    GUEST_TOOL_IDS,
+    POPULAR_TOOLS,
+    TOOL_MAP,
+    TOOLS,
+    is_guest_tool,
+)
 
 routes_bp = Blueprint("routes", __name__)
 
@@ -44,12 +64,14 @@ def render_studio(*parts: str) -> Response | None:
 
 
 def _safe_next(value: str, default: str) -> str:
-    if not value:
+    if not value or "\\" in value or any(ord(char) < 32 for char in value):
         return default
     parsed = urlparse(value)
-    if parsed.netloc or not parsed.path.startswith("/") or parsed.path.startswith("//"):
+    if parsed.scheme or parsed.netloc or not parsed.path.startswith("/") or parsed.path.startswith("//"):
         return default
-    return value + (f"?{parsed.query}" if parsed.query else "")
+    if not SAFE_TOOL_ID.fullmatch(parsed.path.lstrip("/").split("/", 1)[0] or "invalid"):
+        return default
+    return parsed.path + (f"?{parsed.query}" if parsed.query else "")
 
 
 @routes_bp.get("/")
@@ -81,10 +103,21 @@ def tools_index():
 
 @routes_bp.get("/tools/<tool_id>")
 def tool_detail(tool_id: str):
-    if SAFE_TOOL_ID.fullmatch(tool_id):
-        studio = render_studio("tools", f"{tool_id}.html")
-        if studio is not None:
-            return studio
+    if not SAFE_TOOL_ID.fullmatch(tool_id):
+        abort(404)
+    studio_candidate = STUDIO_EXPORT / "tools" / f"{tool_id}.html"
+    known = studio_candidate.is_file() or tool_id in TOOL_MAP
+    if not known:
+        abort(404)
+    if current_user() is None and tool_id not in GUEST_TOOL_IDS:
+        # Guests only get the starter allowlist. Everything else opens the
+        # sign-in page and returns here after authentication.
+        return redirect(
+            url_for("routes.login", next=f"/tools/{tool_id}", locked="1")
+        )
+    studio = render_studio("tools", f"{tool_id}.html")
+    if studio is not None:
+        return studio
     tool = TOOL_MAP.get(tool_id)
     if tool is None:
         abort(404)
@@ -118,12 +151,38 @@ def api_docs():
 
 @routes_bp.route("/login", methods=["GET", "POST"])
 def login():
+    next_value = request.values.get("next", "")
     if current_user():
-        return redirect(url_for("routes.dashboard"))
+        return redirect(_safe_next(next_value, url_for("routes.dashboard")))
     error = None
+    locked = request.args.get("locked") == "1" or request.form.get("locked") == "1"
+
+    def render_login(status: int = 200, headers: dict | None = None):
+        response = current_app.make_response(
+            render_template(
+                "login.html",
+                error=error,
+                next=next_value,
+                locked=locked,
+            )
+        )
+        response.status_code = status
+        for key, value in (headers or {}).items():
+            response.headers[key] = value
+        return response
+
     if request.method == "POST":
-        email = request.form.get("email", "").strip().lower()
+        email = normalize_email(request.form.get("email", ""))
         password = request.form.get("password", "")
+        ip = request.remote_addr or "unknown"
+        limit = int(current_app.config.get("AUTH_RATE_LIMIT", 10))
+        window = int(current_app.config.get("AUTH_RATE_WINDOW", 300))
+        retry = retry_after_for("web-login-ip", ip, limit, window)
+        if retry is None:
+            retry = retry_after_for("web-login", f"{ip}|{email}", limit, window)
+        if retry is not None:
+            error = "Too many sign-in attempts. Please wait a few minutes and try again."
+            return render_login(429, {"Retry-After": str(retry)})
         try:
             conn = get_db()
             row = query_one(conn, "SELECT * FROM users WHERE LOWER(email)=LOWER(?)", (email,))
@@ -131,65 +190,97 @@ def login():
             current_app.logger.exception("Sign-in database lookup failed")
             return render_template(
                 "login.html", error="Sign-in is temporarily unavailable. Please try again in a moment.",
-                next=request.args.get("next", ""),
+                next=next_value, locked=locked,
             ), 503
-        valid = row is not None and check_password_hash(row["password_hash"], password)
+        # Always run one password hash check: unknown emails take the same path.
+        valid = verify_password(row, password)
         if valid and current_app.config["FILEORA_ENV"] in PRODUCTION_ENVIRONMENTS and is_legacy_demo_account(row):
             valid = False
             current_app.logger.warning("Blocked sign-in for an unchanged legacy demo account in production.")
         if not valid:
             error = "Incorrect email or password."
-            log_event(conn, "login_failed", f"Failed sign-in for {email or 'unknown'}", None, request.remote_addr)
-        else:
-            conn.execute("UPDATE users SET last_login_at=? WHERE id=?", (utcnow(), row["id"]))
-            log_event(conn, "login", "Signed in", row["id"], request.remote_addr)
-            login_user(row["id"], row["role"])
-            return redirect(_safe_next(request.form.get("next", ""), url_for("routes.dashboard")))
-    return render_template("login.html", error=error, next=request.args.get("next", ""))
+            try:
+                log_event(conn, "login_failed", f"Failed sign-in for {email or 'unknown'}", None, request.remote_addr)
+            except Exception:
+                current_app.logger.exception("Could not log failed sign-in")
+            sleep_auth_delay(current_app, 1)
+            return render_login(401)
+        clear_scope_key("web-login", f"{ip}|{email}")
+        conn.execute("UPDATE users SET last_login_at=? WHERE id=?", (utcnow(), row["id"]))
+        log_event(conn, "login", "Signed in", row["id"], request.remote_addr)
+        login_user(row["id"], row["role"])
+        return redirect(_safe_next(request.form.get("next", ""), url_for("routes.dashboard")))
+    return render_login()
 
 
 @routes_bp.route("/register", methods=["GET", "POST"])
 def register():
+    next_value = request.values.get("next", "")
     if current_user():
-        return redirect(url_for("routes.dashboard"))
+        return redirect(_safe_next(next_value, url_for("routes.dashboard")))
     error = None
     if request.method == "POST":
+        ip = request.remote_addr or "unknown"
+        retry = retry_after_for(
+            "web-register",
+            ip,
+            int(current_app.config.get("REGISTER_RATE_LIMIT", 5)),
+            int(current_app.config.get("REGISTER_RATE_WINDOW", 3600)),
+        )
+        if retry is not None:
+            response = current_app.make_response(
+                render_template(
+                    "register.html",
+                    error="Too many accounts were created from this connection. Please try again later.",
+                    next=next_value,
+                )
+            )
+            response.status_code = 429
+            response.headers["Retry-After"] = str(retry)
+            return response
         name = request.form.get("name", "").strip()[:100]
-        email = request.form.get("email", "").strip().lower()[:255]
+        email = normalize_email(request.form.get("email", ""))
         password = request.form.get("password", "")
         if len(name) < 2:
             error = "Please enter your name."
-        elif "@" not in email or "." not in email:
+        elif not valid_email(email):
             error = "Please enter a valid email address."
-        elif len(password) < 8:
-            error = "Your password must be at least 8 characters."
         else:
-            try:
-                conn = get_db()
-                if query_one(conn, "SELECT id FROM users WHERE LOWER(email)=LOWER(?)", (email,)):
-                    error = "An account with that email already exists."
-                else:
-                    user_id = new_id()
-                    conn.execute(
-                        "INSERT INTO users (id,name,email,password_hash,role,plan,created_at,last_login_at) VALUES (?,?,?,?,?,?,?,?)",
-                        (user_id, name, email, generate_password_hash(password), "user", "Free", utcnow(), utcnow()),
-                    )
-                    log_event(conn, "registered", "New account created", user_id, request.remote_addr)
-                    login_user(user_id, "user")
-                    return redirect(url_for("routes.dashboard"))
-            except Exception:
-                current_app.logger.exception("Registration database operation failed")
-                return render_template(
-                    "register.html",
-                    error="Registration is temporarily unavailable. Please try again in a moment.",
-                ), 503
-    return render_template("register.html", error=error)
+            password_error = validate_password(password, email)
+            if password_error:
+                error = password_error
+            else:
+                try:
+                    conn = get_db()
+                    if query_one(conn, "SELECT id FROM users WHERE LOWER(email)=LOWER(?)", (email,)):
+                        error = "An account with that email already exists."
+                    else:
+                        user_id = new_id()
+                        conn.execute(
+                            "INSERT INTO users (id,name,email,password_hash,role,plan,created_at,last_login_at) VALUES (?,?,?,?,?,?,?,?)",
+                            (user_id, name, email, generate_password_hash(password), "user", "Free", utcnow(), utcnow()),
+                        )
+                        log_event(conn, "registered", "New account created", user_id, request.remote_addr)
+                        login_user(user_id, "user")
+                        return redirect(_safe_next(next_value, url_for("routes.dashboard")))
+                except Exception:
+                    current_app.logger.exception("Registration database operation failed")
+                    return render_template(
+                        "register.html",
+                        error="Registration is temporarily unavailable. Please try again in a moment.",
+                        next=next_value,
+                    ), 503
+    return render_template("register.html", error=error, next=next_value)
 
 
 @routes_bp.post("/logout")
 def logout():
-    if current_user():
-        log_event(get_db(), "logout", "Signed out", current_user()["id"], request.remote_addr)
+    try:
+        user = current_user()
+        if user:
+            log_event(get_db(), "logout", "Signed out", user["id"], request.remote_addr)
+    except Exception:
+        current_app.logger.exception("Could not record sign-out")
     logout_user()
     return redirect(url_for("routes.home"))
 

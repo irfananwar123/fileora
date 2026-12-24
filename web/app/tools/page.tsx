@@ -5,7 +5,7 @@ import { STUDIO_EXTRAS } from "@/lib/tools";
 
 export const metadata: Metadata = {
   title: "All PDF tools",
-  description: "Browse all 28 Fileora PDF tools plus the Studio extras: convert, AI chat, OCR and protect & sign.",
+  description: "Browse all 32 Fileora PDF tools, including AI chat, OCR and protect & sign.",
 };
 
 export default function ToolsPage() {

@@ -209,7 +209,7 @@ export default function StudioShell({ children }: { children: ReactNode }) {
                     <div className="account__head">
                       <strong>{account.name || "Fileora account"}</strong>
                       <span>{account.email}</span>
-                      <span className="badge badge--green">{account.plan}</span>
+                      <span className="badge badge--green">{plan.name}</span>
                     </div>
                     {nativeApp ? (
                       <button
@@ -390,7 +390,7 @@ export default function StudioShell({ children }: { children: ReactNode }) {
             <div className="footer-col">
               <h4>Studio</h4>
               <ul>
-                <li><a href="/tools">All 28 tools</a></li>
+                <li><a href="/tools">All {ALL_TOOLS.length} tools</a></li>
                 <li><a href="/workflows">Workflows</a></li>
                 <li><a href="/api-docs">API docs</a></li>
                 <li><a href="/pricing">Pricing</a></li>

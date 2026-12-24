@@ -7,6 +7,17 @@ export type MobileUser = {
   email: string;
   role: string;
   plan: string;
+  effectivePlan?: string;
+  adFree?: boolean;
+  admin?: boolean;
+  paymentsEnabled?: boolean;
+  limits?: {
+    dailyTasks: number | null;
+    maxFileMb: number;
+    maxPages: number | null;
+    batch: number;
+    historyDays: number;
+  };
 };
 
 type TokenPayload = {

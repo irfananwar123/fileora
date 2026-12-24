@@ -66,7 +66,7 @@ export default function UpgradeModal({
         </div>
         <span className="field-hint">
           <Sparkles size={11} style={{ display: "inline", marginRight: 4 }} aria-hidden="true" />
-          Browser-side tools stay free - this only applies to secure-server steps.
+          All tools are included with a free account. Pro removes daily limits and unlocks heavy studios.
         </span>
       </div>
     </div>

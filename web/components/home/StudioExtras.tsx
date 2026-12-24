@@ -1,7 +1,12 @@
-import { ArrowRight } from "lucide-react";
+"use client";
+
+import { ArrowRight, Lock } from "lucide-react";
 import { STUDIO_EXTRAS, accentStyle, categoryName, coverSrc } from "@/lib/tools";
+import { useStudio } from "@/components/providers/StudioProvider";
 
 export default function StudioExtras({ compact = false }: { compact?: boolean }) {
+  const { account, accountReady } = useStudio();
+  const guestLocked = accountReady && !account;
   return (
     <section className="studio-extras" aria-labelledby="studio-extras-title">
       <div className="studio-extras__head">
@@ -20,7 +25,13 @@ export default function StudioExtras({ compact = false }: { compact?: boolean })
 
       <div className="studio-grid">
         {STUDIO_EXTRAS.map((tool) => (
-          <a key={tool.id} className="studio-tool-card" href={`/tools/${tool.id}`} style={accentStyle(tool)}>
+          <a
+            key={tool.id}
+            className={`studio-tool-card${guestLocked ? " studio-tool-card--locked" : ""}`}
+            href={`/tools/${tool.id}`}
+            data-locked={guestLocked ? "true" : undefined}
+            style={accentStyle(tool)}
+          >
             <div className="studio-tool-card__media">
               <img
                 className="studio-tool-card__cover"
@@ -38,6 +49,11 @@ export default function StudioExtras({ compact = false }: { compact?: boolean })
                   {tool.pro ? (
                     <span className="studio-tool-card__flag" data-pro="true">
                       PRO
+                    </span>
+                  ) : null}
+                  {guestLocked ? (
+                    <span className="studio-tool-card__flag" data-locked="true">
+                      <Lock size={10} aria-hidden="true" /> Sign in
                     </span>
                   ) : null}
                   <span className="studio-tool-card__flag">Studio</span>

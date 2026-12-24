@@ -19,9 +19,10 @@ from werkzeug.utils import secure_filename
 import pymupdf as fitz
 
 from .converters import ConversionCancelled, MAX_IMAGE_PIXELS, convert
-from .db import close_db, get_db, is_postgres, log_event, query_all, query_one, setting, utcnow
+from .db import close_db, connect_db, get_db, is_postgres, log_event, query_all, query_one, setting, utcnow
 from .entitlements import effective_plan
 from .plans import PlanLimitError, check_job_allowed, limits_for
+from .rate_limit import retry_after_for
 from .security import current_user, login_required, new_id
 from .tools import TOOL_MAP
 
@@ -208,10 +209,44 @@ def _thumbnail(image: Image.Image) -> Image.Image:
     return ImageOps.contain(image, (320, 200))
 
 
+def _pending_capacity_response(conn, user_id: str):
+    """Reject before writing uploads when the queue is full."""
+    active = query_one(
+        conn,
+        "SELECT COUNT(*) AS n FROM jobs WHERE status IN ('QUEUED','VALIDATING','PROCESSING','FINALIZING')",
+    )["n"]
+    if active >= current_app.config["MAX_PENDING_JOBS"]:
+        response = jsonify({"error": "The conversion service is busy right now. Please try again in a moment."})
+        response.headers["Retry-After"] = "30"
+        return response, 503
+    mine = query_one(
+        conn,
+        "SELECT COUNT(*) AS n FROM jobs WHERE user_id=? AND status IN ('QUEUED','VALIDATING','PROCESSING','FINALIZING')",
+        (user_id,),
+    )["n"]
+    if mine >= int(current_app.config.get("MAX_PENDING_JOBS_PER_USER", 5)):
+        response = jsonify({"error": "You already have several jobs queued. Wait for one to finish first."})
+        response.headers["Retry-After"] = "15"
+        return response, 429
+    return None
+
+
 @jobs_bp.route("/api/jobs", methods=["POST"])
 @login_required
 def create_job():
     user = current_user()
+    testing_bypass = bool(current_app.config.get("TESTING")) and not current_app.config.get("FORCE_RATE_LIMITS")
+    if not testing_bypass:
+        retry = retry_after_for(
+            "job-create",
+            user["id"],
+            int(current_app.config.get("JOB_CREATE_RATE_LIMIT", 30)),
+            int(current_app.config.get("JOB_CREATE_RATE_WINDOW", 60)),
+        )
+        if retry is not None:
+            response = jsonify({"error": "You are creating jobs too quickly. Wait a moment and try again."})
+            response.headers["Retry-After"] = str(retry)
+            return response, 429
     entitled = {**user, "plan": effective_plan(user, current_app)}
     tool = TOOL_MAP.get(request.form.get("tool_id", ""))
     if tool is None:
@@ -224,7 +259,24 @@ def create_job():
         max_files = min(max_files, int(limits_for(entitled)["batch"]))
     if len(uploads) > max_files:
         return jsonify({"error": f"This tool accepts {max_files} file{'s' if max_files > 1 else ''} at a time."}), 400
-    options = _json_options(request.form.get("options", "{}"))
+    options_raw = request.form.get("options", "{}")
+    if len(options_raw) > 8192:
+        return jsonify({"error": "These tool options are too large."}), 400
+    options = _json_options(options_raw)
+
+    # Check queue capacity before writing any upload to disk, so a client
+    # hammering the endpoint cannot churn storage while it is already full.
+    try:
+        capacity_conn = connect_db("job:capacity")
+        try:
+            capacity = _pending_capacity_response(capacity_conn, user["id"])
+        finally:
+            capacity_conn.close()
+    except Exception:
+        current_app.logger.exception("Could not check job capacity")
+        return jsonify({"error": "The conversion service is temporarily unavailable. Please try again."}), 503
+    if capacity is not None:
+        return capacity
 
     job_id = new_id()
     job_dir = Path(current_app.config["UPLOAD_ROOT"]) / job_id
@@ -280,15 +332,10 @@ def create_job():
                         {"limit": "maxPages", "allowed": max_pages, "plan": limits["name"]},
                     )
             check_job_allowed(entitled, conn, list(zip(names, sizes)), len(names))
-        active = query_one(
-            conn,
-            "SELECT COUNT(*) AS n FROM jobs WHERE status IN ('QUEUED','VALIDATING','PROCESSING','FINALIZING')",
-        )["n"]
-        if active >= current_app.config["MAX_PENDING_JOBS"]:
+        capacity = _pending_capacity_response(conn, user["id"])
+        if capacity is not None:
             shutil.rmtree(job_dir, ignore_errors=True)
-            response = jsonify({"error": "The conversion service is busy right now. Please try again in a moment."})
-            response.headers["Retry-After"] = "30"
-            return response, 503
+            return capacity
         conn.execute(
             """INSERT INTO jobs (id,user_id,tool_id,status,source_names,source_count,total_bytes,
                progress,message,options,created_at,heartbeat_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",

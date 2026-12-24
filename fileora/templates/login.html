@@ -24,6 +24,9 @@
       <h1 class="auth-card__title">Sign in to Fileora</h1>
       <p class="auth-card__sub">Use your account to convert files and manage your history.</p>
 
+      {% if locked %}
+        <div class="notice notice--info auth-error" role="status">{{ icon('lock') }}<span>Sign in or create a free account to unlock this tool and the full tool catalogue.</span></div>
+      {% endif %}
       {% if error %}
         <div class="notice notice--error auth-error" role="alert">{{ icon('alert') }}<span>{{ error }}</span></div>
       {% endif %}
@@ -42,7 +45,7 @@
         <button class="btn btn--primary btn--lg btn--block" type="submit">Sign in {{ icon('arrow-right') }}</button>
       </form>
 
-      <div class="auth-card__foot">New to Fileora? <a href="{{ url_for('routes.register') }}">Create an account</a></div>
+      <div class="auth-card__foot">New to Fileora? <a href="{{ url_for('routes.register', next=next) }}">Create an account</a></div>
     </div>
   </main>
 </div>

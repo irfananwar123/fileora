@@ -1,16 +1,76 @@
 from __future__ import annotations
 
 import functools
+import re
 import secrets
+import threading
 import uuid
 from datetime import datetime, timezone
 
 from flask import current_app, g, jsonify, redirect, request, session, url_for
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from .db import connect_db, query_one, utcnow
 
 MOBILE_ACCESS_SALT = "fileora-mobile-access-v1"
+EMAIL_PATTERN = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,32}$")
+MIN_PASSWORD_LENGTH = 8
+MAX_PASSWORD_LENGTH = 128
+WEAK_PASSWORDS = {
+    "password", "password1", "password123", "12345678", "123456789", "1234567890",
+    "qwerty123", "qwertyuiop", "letmein1", "welcome1", "admin123", "admin1234",
+    "fileora1", "fileora123", "changeme", "iloveyou",
+}
+
+_dummy_hash_lock = threading.Lock()
+_dummy_password_hash: str | None = None
+
+
+def dummy_password_hash() -> str:
+    """One scrypt hash per process so unknown emails cost like real accounts."""
+    global _dummy_password_hash
+    if _dummy_password_hash is None:
+        with _dummy_hash_lock:
+            if _dummy_password_hash is None:
+                _dummy_password_hash = generate_password_hash(secrets.token_urlsafe(32))
+    return _dummy_password_hash
+
+
+def verify_password(row, password: str) -> bool:
+    """Verify against the row hash, or a dummy hash when the user is missing."""
+    if not isinstance(password, str) or len(password) > 1024:
+        password = ""
+    stored = row["password_hash"] if row is not None else dummy_password_hash()
+    matched = check_password_hash(stored, password)
+    return bool(row is not None and matched)
+
+
+def normalize_email(value) -> str:
+    return str(value or "").strip().lower()[:254]
+
+
+def valid_email(value: str) -> bool:
+    return bool(value and len(value) <= 254 and EMAIL_PATTERN.fullmatch(value))
+
+
+def validate_password(password: str, email: str = "") -> str | None:
+    """Return a user-facing error for a weak password, or None when strong."""
+    if not isinstance(password, str):
+        return "Enter a password."
+    if len(password) < MIN_PASSWORD_LENGTH:
+        return f"Your password must be at least {MIN_PASSWORD_LENGTH} characters."
+    if len(password) > MAX_PASSWORD_LENGTH:
+        return f"Your password must be {MAX_PASSWORD_LENGTH} characters or fewer."
+    lowered = password.strip().lower()
+    if lowered in WEAK_PASSWORDS:
+        return "That password is too common. Choose something harder to guess."
+    local = email.split("@", 1)[0].strip().lower() if email and "@" in email else ""
+    if local and len(local) >= 3 and local in lowered:
+        return "Your password must not contain your email address."
+    if not re.search(r"[A-Za-z]", password) or not re.search(r"\d", password):
+        return "Use at least one letter and one number in your password."
+    return None
 
 
 def csrf_token() -> str:
@@ -34,19 +94,6 @@ def current_user() -> dict | None:
                     "SELECT id,name,email,role,plan,pro_expires_at,created_at,last_login_at FROM users WHERE id=?",
                     (uid,),
                 )
-                emails = {
-                    part.strip().lower()
-                    for part in str(current_app.config.get("ADMIN_EMAILS", "")).split(",")
-                    if part.strip()
-                }
-                if row and emails and str(row["email"]).strip().lower() in emails and row["role"] != "admin":
-                    conn.execute("UPDATE users SET role='admin' WHERE id=?", (uid,))
-                    conn.commit()
-                    row = query_one(
-                        conn,
-                        "SELECT id,name,email,role,plan,pro_expires_at,created_at,last_login_at FROM users WHERE id=?",
-                        (uid,),
-                    )
             finally:
                 conn.close()
             if row:
@@ -159,10 +206,11 @@ def mobile_login_required(view):
     return wrapped
 
 
-def login_user(user_id: str, role: str) -> None:
+def login_user(user_id: str, role: str = "user") -> None:
+    # Never keep role/plan in the cookie: current_user() always reads them from
+    # the database. Clearing the session rotates the CSRF token on login.
     session.clear()
     session["uid"] = user_id
-    session["role"] = role
     session.permanent = True
     csrf_token()
 

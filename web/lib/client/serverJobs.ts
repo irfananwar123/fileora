@@ -8,6 +8,17 @@ export type ServerUser = {
   email: string;
   role: string;
   plan: string;
+  effectivePlan?: string;
+  adFree?: boolean;
+  admin?: boolean;
+  paymentsEnabled?: boolean;
+  limits?: {
+    dailyTasks: number | null;
+    maxFileMb: number;
+    maxPages: number | null;
+    batch: number;
+    historyDays: number;
+  };
 } | null;
 
 export type PlanInfo = {
@@ -51,37 +62,43 @@ export type ServerSession = {
 };
 
 /**
- * The Android app only has GET /api/mobile/auth/me for entitlements, so the
- * badge is derived from the account's stored plan. Quotas are still enforced
- * by the backend; this is display state only.
+ * The server is the source of truth for entitlements. Both /api/session and
+ * the mobile login/me payloads expose `effectivePlan`, so we never promote a
+ * raw stored plan string (expired, unpaid or malformed) to Pro in the UI.
  */
 export function planForUser(user: ServerUser): PlanInfo {
   if (!user) return FREE_PLAN;
-  const pro = user.role === "admin" || user.plan === "Pro" || user.plan === "Team";
-  if (!pro) {
-    return {
-      ...FREE_PLAN,
-      name: user.plan || "Free",
-      admin: user.role === "admin",
-      adFree: user.role === "admin",
-      enforced: true,
-    };
-  }
-  return {
+  const admin = Boolean(user.admin ?? user.role === "admin");
+  const effective = String(user.effectivePlan || (admin ? "PRO" : "FREE")).toUpperCase();
+  const limits = user.limits;
+  const free: PlanInfo = {
     ...FREE_PLAN,
+    name: "Free",
+    dailyTasks: limits?.dailyTasks ?? FREE_PLAN.dailyTasks,
+    remaining: limits?.dailyTasks ?? FREE_PLAN.dailyTasks,
+    maxFileMb: limits?.maxFileMb ?? FREE_PLAN.maxFileMb,
+    maxPages: limits?.maxPages ?? FREE_PLAN.maxPages,
+    batch: limits?.batch ?? FREE_PLAN.batch,
+    historyDays: limits?.historyDays ?? FREE_PLAN.historyDays,
+    admin,
+    adFree: Boolean(user.adFree),
+    paymentsEnabled: Boolean(user.paymentsEnabled),
+    enforced: true,
+  };
+  if (effective !== "PRO") return free;
+  return {
+    ...free,
     tier: "pro",
-    name: user.plan || "Pro",
-    dailyTasks: null,
-    remaining: null,
-    maxFileMb: 250,
-    maxPages: null,
-    batch: 50,
-    historyDays: 90,
+    name: user.plan && user.plan.toLowerCase() !== "free" ? user.plan : "Pro",
+    dailyTasks: limits?.dailyTasks ?? null,
+    remaining: limits?.dailyTasks ?? null,
+    maxFileMb: limits?.maxFileMb ?? 250,
+    maxPages: limits?.maxPages ?? null,
+    batch: limits?.batch ?? 50,
+    historyDays: limits?.historyDays ?? 90,
     effective: "PRO",
-    // The mobile /me payload has no entitlements; the stored plan is the best
-    // display signal and the backend still enforces the real quota.
-    adFree: true,
-    admin: user.role === "admin",
+    adFree: user.adFree ?? true,
+    admin,
     enforced: true,
   };
 }

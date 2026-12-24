@@ -1004,6 +1004,15 @@ export const TOOL_MAP: Record<string, Tool> = Object.fromEntries(ALL_TOOLS.map((
 export const POPULAR_TOOLS = TOOLS.filter((tool) => tool.popular);
 export const ALL_SLUGS = ALL_TOOLS.map((tool) => tool.id);
 
+// Guests may use only this starter set. Keep in sync with
+// fileora/tools.py GUEST_TOOL_IDS; the server enforces page access too.
+export const GUEST_TOOL_IDS = ["merge-pdf", "split-pdf", "compress-pdf"] as const;
+const GUEST_TOOL_SET = new Set<string>(GUEST_TOOL_IDS);
+
+export function isGuestTool(toolId: string): boolean {
+  return GUEST_TOOL_SET.has(toolId);
+}
+
 export function getTool(id: string): Tool | undefined {
   return TOOL_MAP[id];
 }

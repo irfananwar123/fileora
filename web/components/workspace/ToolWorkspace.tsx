@@ -32,6 +32,7 @@ import {
   coverSrc,
   formatBytes,
   getTool,
+  isGuestTool,
   POPULAR_TOOLS,
   type Tool,
 } from "@/lib/tools";
@@ -155,7 +156,13 @@ function relatedTools(tool: Tool): Tool[] {
 
 export default function ToolWorkspace({ tool }: { tool: Tool }) {
   const studio = useStudio();
-  const { toast, queueStart, queueUpdate, queueComplete, queueFail, rememberFile, consumePending, setPageDropHandler, nativeApp, openAuth } = studio;
+  const {
+    toast, queueStart, queueUpdate, queueComplete, queueFail, rememberFile, consumePending,
+    setPageDropHandler, nativeApp, openAuth, account, accountReady,
+  } = studio;
+  const guestTool = isGuestTool(tool.id);
+  const needsSignIn = !guestTool && accountReady && !account;
+  const checkingAccess = !guestTool && !accountReady;
 
   const [files, setFiles] = useState<StagedFile[]>([]);
   const [options, setOptions] = useState<Record<string, string>>(() => {
@@ -197,6 +204,12 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
         toast("Hold on - let this run finish first.", "error");
         return;
       }
+      if (!guestTool && !studio.account) {
+        toast("Sign in to unlock this tool.", "error");
+        if (studio.nativeApp) studio.openAuth();
+        else window.location.href = `/login?next=${encodeURIComponent(`/tools/${tool.id}`)}&locked=1`;
+        return;
+      }
       const accepted = incoming.filter((file) => matchesAccept(file, tool.accept));
       const rejected = incoming.length - accepted.length;
       if (rejected > 0) {
@@ -218,7 +231,7 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
         });
       });
     },
-    [tool, toast, rememberFile],
+    [tool, toast, rememberFile, guestTool, studio],
   );
 
   const removeFile = useCallback((id: string) => {
@@ -247,6 +260,14 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
 
   const run = useCallback(async () => {
     if (phaseRef.current === "processing") return;
+    if (!guestTool && !studio.account) {
+      const message = `Sign in or create a free account to use ${tool.name}.`;
+      setError(message);
+      toast(message, "error");
+      if (studio.nativeApp) studio.openAuth();
+      else window.location.href = `/login?next=${encodeURIComponent(`/tools/${tool.id}`)}&locked=1`;
+      return;
+    }
     if (!files.length) {
       toast("Add a file first.", "error");
       return;
@@ -431,26 +452,28 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
         setProgress((current) => ({ ...current, label: "Sign in required", detail: message }));
       }
     }
-  }, [tool, files, options, runConfig, totalSize, queueStart, queueUpdate, queueComplete, queueFail, rememberFile, toast, studio]);
+  }, [tool, files, options, runConfig, totalSize, queueStart, queueUpdate, queueComplete, queueFail, rememberFile, toast, studio, guestTool]);
 
   runRef.current = run;
 
   useEffect(() => {
     if (booted.current) return;
+    if (!guestTool && !account) return;
     booted.current = true;
     const wantsSample = new URLSearchParams(window.location.search).get("sample") === "1";
     void consumePending().then((pending) => {
       if (pending.length) addFiles(pending);
       else if (wantsSample) void loadSample(true);
     });
-    // Boot once: pending handoff wins over an auto sample run.
+    // Boot once per signed-in/guest session: pending handoff wins over a sample.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [accountReady, account, guestTool]);
 
   useEffect(() => {
+    if (!guestTool && !account) return;
     setPageDropHandler((dropped) => addFiles(dropped));
     return () => setPageDropHandler(null);
-  }, [setPageDropHandler, addFiles]);
+  }, [setPageDropHandler, addFiles, guestTool, account]);
 
   const controlProps: ControlProps = {
     tool,
@@ -510,6 +533,48 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
 
         <div className="workspace">
           <div className="workspace__main">
+            {needsSignIn ? (
+              <section className="panel access-wall" data-access-wall>
+                <div className="access-wall__inner">
+                  <span className="access-wall__icon" aria-hidden="true">
+                    <Lock size={22} />
+                  </span>
+                  <h2 className="access-wall__title">Sign in to unlock {tool.name}</h2>
+                  <p className="access-wall__text">
+                    Guests can use Merge PDF, Split PDF and Compress PDF. Create a free account or sign in to
+                    unlock every tool in the studio.
+                  </p>
+                  <div className="access-wall__actions">
+                    {nativeApp ? (
+                      <button type="button" className="btn btn--primary" onClick={openAuth}>
+                        Sign in
+                      </button>
+                    ) : (
+                      <a className="btn btn--primary" href={`/login?next=${encodeURIComponent(`/tools/${tool.id}`)}&locked=1`}>
+                        Sign in
+                      </a>
+                    )}
+                    {nativeApp ? null : (
+                      <a className="btn" href={`/register?next=${encodeURIComponent(`/tools/${tool.id}`)}`}>
+                        Create free account
+                      </a>
+                    )}
+                  </div>
+                </div>
+              </section>
+            ) : null}
+            {checkingAccess ? (
+              <section className="panel access-wall" aria-live="polite">
+                <div className="access-wall__inner">
+                  <p className="access-wall__text">Checking your session...</p>
+                </div>
+              </section>
+            ) : null}
+            <div
+              className="workspace__content"
+              style={needsSignIn || checkingAccess ? { display: "none" } : undefined}
+              aria-hidden={needsSignIn || checkingAccess}
+            >
             {phase === "processing" ? (
               <ProcessingStage
                 tool={tool}
@@ -678,6 +743,7 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
                   </div>
                 </div>
               </section>
+            </div>
             </div>
           </div>
 

@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, History, Moon, Search, Sparkles, Sun, Upload } from "lucide-react";
-import { ALL_TOOLS, categoryName } from "@/lib/tools";
+import { ArrowRight, History, Lock, Moon, Search, Sparkles, Sun, Upload } from "lucide-react";
+import { ALL_TOOLS, categoryName, isGuestTool } from "@/lib/tools";
 import { useStudio } from "@/components/providers/StudioProvider";
 import { navigateTo } from "@/lib/client/runtime";
 import ToolGlyph from "./ToolGlyph";
@@ -12,7 +12,8 @@ type Row =
   | { kind: "action"; id: string; title: string; desc: string; color: string; action: "theme" | "recent" | "upload" };
 
 export default function CommandPalette() {
-  const { paletteOpen, setPaletteOpen, toggleTheme, setDrawerOpen, routeFiles, toast } = useStudio();
+  const { paletteOpen, setPaletteOpen, toggleTheme, setDrawerOpen, routeFiles, toast, account, accountReady } = useStudio();
+  const guestLocked = accountReady && !account;
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -144,6 +145,9 @@ export default function CommandPalette() {
                 <span className="palette__item-title">{row.title}</span>
                 <span className="palette__item-desc">{row.desc}</span>
               </span>
+              {guestLocked && !isGuestTool(row.toolId) ? (
+                <Lock size={13} className="palette__lock" aria-label="Sign in required" />
+              ) : null}
               <ArrowRight size={16} className="palette__arrow" aria-hidden="true" />
             </button>
           ))}

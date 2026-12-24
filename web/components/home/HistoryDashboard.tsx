@@ -391,7 +391,7 @@ export default function HistoryDashboard() {
               <ArrowRight size={15} aria-hidden="true" />
             </a>
             <span className="field-hint">
-              Browser-side tools stay free forever. Pro covers secure-server processing, bigger files and longer
+              A free account unlocks every tool. Pro covers bigger secure-server files and longer
               history.
             </span>
           </aside>

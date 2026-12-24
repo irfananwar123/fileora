@@ -21,18 +21,14 @@ def _setting(config, key: str, default=None):
     return source.get(key, default)
 
 
-def admin_emails(config) -> set[str]:
-    raw = str(_setting(config, "ADMIN_EMAILS") or "")
-    return {part.strip().lower() for part in raw.split(",") if part.strip()}
+def is_admin(user: dict[str, Any] | None, config=None) -> bool:
+    """Administrator rights come only from the database role column.
 
-
-def is_admin(user: dict[str, Any] | None, config) -> bool:
-    if not user:
-        return False
-    if user.get("role") == "admin":
-        return True
-    email = str(user.get("email") or "").strip().lower()
-    return bool(email) and email in admin_emails(config)
+    The old ADMIN_EMAILS auto-promotion path is intentionally gone: an attacker
+    who registered (or changed their email to) a configured address must never
+    become an administrator.
+    """
+    return bool(user and str(user.get("role") or "").strip().lower() == "admin")
 
 
 def payments_enabled(config) -> bool:
@@ -44,18 +40,20 @@ def _plan_active(user: dict[str, Any]) -> bool:
         return False
     expires = user.get("pro_expires_at")
     if not expires:
-        return True
+        # A paid plan without an expiry is not trusted; admin grants and
+        # billing webhooks always write an explicit expiry.
+        return False
     try:
         parsed = datetime.fromisoformat(str(expires).replace("Z", "+00:00"))
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=timezone.utc)
         return parsed > datetime.now(timezone.utc)
-    except ValueError:
-        return True
+    except (TypeError, ValueError):
+        return False
 
 
 def effective_plan(user: dict[str, Any] | None, config) -> str:
-    """PRO for admins always; for everyone else only a paid, unexpired plan."""
+    """PRO for admins; otherwise only an active paid plan while billing is on."""
     if not user:
         return FREE
     if is_admin(user, config):

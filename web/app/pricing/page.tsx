@@ -3,7 +3,7 @@ import PricingPlans from "@/components/pricing/PricingPlans";
 
 export const metadata: Metadata = {
   title: "Pricing",
-  description: "Fileora Studio pricing - free browser-side PDF tools, Pro for secure-server processing, big files and unlimited tasks.",
+  description: "Fileora Studio pricing - a free account unlocks every tool; Pro adds big files, unlimited server tasks and priority processing.",
 };
 
 export default function PricingPage() {
@@ -16,7 +16,7 @@ export default function PricingPage() {
             Free to start. Pro when the documents get serious.
           </h1>
           <p className="section-sub" style={{ maxWidth: 640 }}>
-            Every browser-side tool is free forever. Pro adds the secure server, bigger files, unlimited tasks and
+            Create a free account to unlock every tool. Pro adds bigger files, unlimited server tasks and
             the advanced studios.
           </p>
         </div>

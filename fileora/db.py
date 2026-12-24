@@ -224,6 +224,16 @@ CREATE INDEX IF NOT EXISTS idx_mobile_sessions_previous ON mobile_sessions(previ
 CREATE INDEX IF NOT EXISTS idx_mobile_sessions_user ON mobile_sessions(user_id);
 """
 
+# Verified billing webhook receipts, keyed by provider + payload digest, so a
+# captured signed webhook cannot be replayed to extend a subscription forever.
+BILLING_EVENTS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS billing_events (
+    event_key TEXT PRIMARY KEY,
+    provider TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+"""
+
 # Stable application-wide key for PostgreSQL advisory locks around schema DDL.
 # Never reuse this value for another purpose.
 SCHEMA_MIGRATION_LOCK_KEY = 0x46494C4F5241
@@ -633,6 +643,8 @@ def ensure_schema_upgrades() -> None:
     with closing(connect_db()) as conn:
         _lock_schema_migration(conn)
         for statement in _statements(MOBILE_SESSIONS_SCHEMA):
+            conn.execute(statement)
+        for statement in _statements(BILLING_EVENTS_SCHEMA):
             conn.execute(statement)
         if is_postgres():
             conn.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS heartbeat_at TEXT")

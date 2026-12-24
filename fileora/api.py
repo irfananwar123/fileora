@@ -15,8 +15,18 @@ from .db import get_db, log_event, query_all, query_one, setting, utcnow
 from .entitlements import entitlements
 from .jobs import job_to_dict
 from .plans import plan_payload
-from .security import admin_required, csrf_token, current_user, login_required, new_id
-from .tools import CATEGORIES, public_tools
+from .security import (
+    admin_required,
+    csrf_token,
+    current_user,
+    login_required,
+    new_id,
+    normalize_email,
+    valid_email,
+    validate_password,
+    verify_password,
+)
+from .tools import CATEGORIES, GUEST_TOOL_IDS, public_tools
 
 api_bp = Blueprint("api", __name__)
 
@@ -44,6 +54,7 @@ def session_info():
             "csrfToken": csrf_token(),
             "plan": plan,
             "entitlements": entitlements_payload,
+            "guestTools": sorted(GUEST_TOOL_IDS),
         }
     )
 
@@ -98,7 +109,11 @@ def _int(value) -> int:
 
 @api_bp.get("/tools")
 def tools():
-    payload = {"tools": public_tools(), "categories": CATEGORIES}
+    payload = {
+        "tools": public_tools(),
+        "categories": CATEGORIES,
+        "guestTools": sorted(GUEST_TOOL_IDS),
+    }
     return jsonify(payload)
 
 
@@ -166,10 +181,10 @@ def update_profile():
     user = current_user()
     data = request.get_json(silent=True) or {}
     name = str(data.get("name", "")).strip()[:100]
-    email = str(data.get("email", "")).strip().lower()[:255]
+    email = normalize_email(data.get("email", ""))
     if len(name) < 2:
         return jsonify({"error": "Enter your full name."}), 400
-    if "@" not in email or "." not in email:
+    if not valid_email(email):
         return jsonify({"error": "Enter a valid email address."}), 400
     conn = get_db()
     exists = query_one(conn, "SELECT id FROM users WHERE LOWER(email)=LOWER(?) AND id<>?", (email, user["id"]))
@@ -188,10 +203,13 @@ def update_password():
     current = str(data.get("current", ""))
     new = str(data.get("new", ""))
     row = query_one(get_db(), "SELECT password_hash FROM users WHERE id=?", (user["id"],))
-    if not row or not check_password_hash(row["password_hash"], current):
+    if not row or not verify_password(row, current):
         return jsonify({"error": "Your current password is incorrect."}), 400
-    if len(new) < 8:
-        return jsonify({"error": "Use at least 8 characters for your new password."}), 400
+    password_error = validate_password(new, user.get("email", ""))
+    if password_error:
+        return jsonify({"error": password_error}), 400
+    if new == current:
+        return jsonify({"error": "Choose a new password that is different from the current one."}), 400
     conn = get_db()
     conn.execute("UPDATE users SET password_hash=? WHERE id=?", (generate_password_hash(new), user["id"]))
     log_event(conn, "password_changed", "Password changed", user["id"], request.remote_addr)
@@ -517,6 +535,16 @@ def billing_webhook():
         secret = current_app.config.get("CASHFREE_WEBHOOK_SECRET", "")
         if not secret:
             return jsonify({"error": "Cashfree billing is not configured."}), 503
+        if not cashfree_timestamp:
+            return jsonify({"error": "Missing Cashfree webhook timestamp."}), 400
+        try:
+            stamp = int(cashfree_timestamp)
+            if stamp > 100_000_000_000:
+                stamp = stamp // 1000
+            if abs(time.time() - stamp) > 300:
+                return jsonify({"error": "Stale Cashfree webhook timestamp."}), 400
+        except ValueError:
+            return jsonify({"error": "Invalid Cashfree webhook timestamp."}), 400
         expected = base64.b64encode(
             hmac.new(secret.encode(), cashfree_timestamp.encode() + body, hashlib.sha256).digest()
         ).decode()
@@ -583,8 +611,28 @@ def billing_webhook():
     if not email or not plan:
         return jsonify({"received": True, "updated": False})
     conn = get_db()
-    row = query_one(conn, "SELECT id FROM users WHERE LOWER(email)=LOWER(?)", (email,))
-    if not row:
-        return jsonify({"received": True, "updated": False})
-    _apply_plan(conn, row["id"], plan, provider, request.remote_addr)
+    event_key = hashlib.sha256((provider + "|").encode() + body).hexdigest()
+    try:
+        receipt = conn.execute(
+            "INSERT INTO billing_events (event_key,provider,created_at) VALUES (?,?,?) ON CONFLICT(event_key) DO NOTHING",
+            (event_key, provider, utcnow()),
+        )
+        if receipt.rowcount == 0:
+            conn.commit()
+            return jsonify({"received": True, "updated": False, "duplicate": True})
+        row = query_one(conn, "SELECT id FROM users WHERE LOWER(email)=LOWER(?)", (email,))
+        if not row:
+            conn.commit()
+            return jsonify({"received": True, "updated": False})
+        # Apply the plan change in the same transaction as the replay receipt,
+        # so a failed update cannot permanently swallow a provider retry.
+        _apply_plan(conn, row["id"], plan, provider, request.remote_addr)
+        conn.commit()
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        current_app.logger.exception("Billing webhook update failed")
+        return jsonify({"error": "Billing update failed. Please retry."}), 503
     return jsonify({"received": True, "updated": True})
