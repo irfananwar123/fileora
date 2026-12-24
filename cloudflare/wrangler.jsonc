@@ -1,0 +1,39 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "fileora-frontend",
+  "main": "./src/worker.mjs",
+  "compatibility_date": "2026-12-24",
+  "observability": {
+    "enabled": true
+  },
+  "vars": {
+    // Existing Render Flask backend. Do not put Cashfree secrets or database
+    // credentials in this Worker; all billing and database access stays there.
+    "BACKEND_ORIGIN": "https://fileora-backend.onrender.com",
+    // Keep in sync with fileora/tools.py GUEST_TOOL_IDS. Locked tool pages
+    // redirect guests to the Render-hosted /login just like the Render app.
+    "GUEST_TOOL_IDS": "merge-pdf,split-pdf,compress-pdf"
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page",
+    // Route only backend calls, auth/account pages, and the gated tool pages
+    // through the Worker. Every other asset and public page is served directly
+    // by Cloudflare Static Assets.
+    "run_worker_first": [
+      "/api/*",
+      "/login",
+      "/register",
+      "/logout",
+      "/dashboard",
+      "/admin",
+      "/admin/*",
+      "/health",
+      "/tools/*",
+      "/static/css/*",
+      "/static/js/*"
+    ]
+  }
+}
