@@ -691,6 +691,8 @@ def ensure_schema_upgrades() -> None:
             conn.execute(statement)
         for statement in _statements(BILLING_EVENTS_SCHEMA):
             conn.execute(statement)
+        for statement in _statements(SUBSCRIPTION_AUDIT_SCHEMA):
+            conn.execute(statement)
         if is_postgres():
             conn.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS heartbeat_at TEXT")
             conn.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0")

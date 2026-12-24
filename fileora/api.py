@@ -61,6 +61,12 @@ def session_info():
             conn = get_db()
         except Exception:
             conn = None
+    if conn is not None:
+        try:
+            from .billing import sweep_expired_subscriptions
+            sweep_expired_subscriptions(conn)
+        except Exception:
+            pass
     entitlements_payload = entitlements(user, current_app)
     plan = plan_payload(user, conn, effective=entitlements_payload["planTier"])
     plan["effective"] = entitlements_payload["plan"]
@@ -917,3 +923,18 @@ def billing_webhook():
         current_app.logger.exception("Billing webhook update failed")
         return jsonify({"error": "Billing update failed. Please retry."}), 503
     return jsonify({"received": True, "updated": True})
+
+@api_bp.post("/admin/simulate-tier")
+@admin_required
+def admin_simulate_tier():
+    data = request.get_json(silent=True) or {}
+    tier = str(data.get("planTier") or "").strip().upper()
+    allowed = {"FREE", "STARTER_3", "PLUS_5", "PRO_10", ""}
+    if tier not in allowed:
+        return jsonify({"error": "Invalid tier."}), 400
+    resp = jsonify({"ok": True, "planTier": tier or None})
+    if tier:
+        resp.set_cookie("fileora_sim_tier", tier, httponly=True, samesite="Lax", secure=bool(current_app.config.get("SESSION_COOKIE_SECURE")), path="/")
+    else:
+        resp.delete_cookie("fileora_sim_tier", path="/")
+    return resp

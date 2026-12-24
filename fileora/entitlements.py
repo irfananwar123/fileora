@@ -51,6 +51,20 @@ def payments_enabled(config) -> bool:
     return bool(_setting(config, "ENABLE_PAYMENTS"))
 
 
+def admin_simulated_tier(user: dict[str, Any] | None, config=None) -> str | None:
+    """Admin-only UI simulator (signed cookie). Never applies to non-admins."""
+    if not is_admin(user, config):
+        return None
+    try:
+        from flask import request
+        raw = (request.cookies.get("fileora_sim_tier") or "").strip().upper()
+    except Exception:
+        return None
+    if raw in TIER_LIMITS:
+        return raw
+    return None
+
+
 def _active_paid_tier(user: dict[str, Any]) -> str | None:
     """Return active paid tier from new fields or legacy Pro fields."""
     tier = normalize_plan_tier(_val(user, "plan_tier"))
@@ -74,7 +88,8 @@ def resolve_effective_tier(user: dict[str, Any] | None, config=None) -> str:
     if not user:
         return "FREE"
     if is_admin(user, config):
-        return "PRO_10"
+        sim = admin_simulated_tier(user, config)
+        return sim or "PRO_10"
     if not payments_enabled(config):
         # When payments are off, preserve existing admin-only Pro behavior and do not
         # grant paid tiers from stale records. (Admins already returned PRO_10.)

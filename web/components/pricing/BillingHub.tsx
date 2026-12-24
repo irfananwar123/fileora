@@ -10,12 +10,25 @@ function formatLimit(value: number | null, suffix: string) {
 }
 
 export default function BillingHub() {
-  const { account, plan } = useStudio();
+  const { account, plan, refreshAccount } = useStudio() as any;
   const [currency, setCurrency] = useState<"USD" | "INR">("USD");
   const [compareOpen, setCompareOpen] = useState(true);
-  const [simTier, setSimTier] = useState<PlanTier>("FREE");
+  const [simTier, setSimTier] = useState<PlanTier>((plan.planTier as PlanTier) || "FREE");
   const isAdmin = Boolean(account?.role === "admin");
   const adsEnabled = !(plan.effective === "PRO" || isAdmin);
+
+  async function applySim(next: PlanTier | "") {
+    setSimTier((next || "FREE") as PlanTier);
+    try {
+      await fetch("/api/admin/simulate-tier", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": (window as any).__CSRF__ || "" },
+        body: JSON.stringify({ planTier: next }),
+      });
+      await refreshAccount?.();
+    } catch {}
+  }
 
   const effectiveTier: PlanTier = plan.effective === "PRO" ? "PRO_10" : "FREE";
   const activeTier = isAdmin ? simTier : effectiveTier;
@@ -37,10 +50,11 @@ export default function BillingHub() {
           </div>
           <div className="billing-sim__controls">
             {PLAN_TIERS.map((t) => (
-              <button key={t.id} type="button" className={`chip ${simTier === t.id ? "is-active" : ""}`} onClick={() => setSimTier(t.id)}>
+              <button key={t.id} type="button" className={`chip ${simTier === t.id ? "is-active" : ""}`} onClick={() => void applySim(t.id)}>
                 {t.priceLabel} {t.name}
               </button>
             ))}
+            <button type="button" className="chip" onClick={() => void applySim("")}>Reset</button>
           </div>
         </div>
       ) : null}
@@ -64,8 +78,8 @@ export default function BillingHub() {
               <div className="billing-countdown">
                 <Clock3 size={18} />
                 <div>
-                  <strong>{plan.effective === "PRO" ? "30-day cycle" : "No active subscription"}</strong>
-                  <span>{plan.effective === "PRO" ? "Auto-expiry/revert is enforced server-side when billing is active." : "You’ll revert/stay on Free limits automatically."}</span>
+                  <strong>{plan.currentPeriodEnd ? `Ends: ${new Date(plan.currentPeriodEnd).toLocaleString()}` : (plan.effective === "PRO" ? "30-day cycle" : "No active subscription")}</strong>
+                  <span>{plan.currentPeriodEnd ? `Status: ${plan.subscriptionStatus || "ACTIVE"} · auto-reverts to Free after expiry.` : (plan.effective === "PRO" ? "Auto-expiry/revert is enforced server-side when billing is active." : "You’ll revert/stay on Free limits automatically.")}</span>
                 </div>
               </div>
             </div>

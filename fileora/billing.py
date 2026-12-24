@@ -437,3 +437,29 @@ def refund_paid_order(
         (order["user_id"], "billing_refunded", detail[:400], ip, now),
     )
     return True, revoked
+
+def sweep_expired_subscriptions(conn) -> int:
+    """Mark expired active subscriptions as EXPIRED/FREE. Real-time entitlement guard
+    already denies access after expiry; this keeps stored state tidy."""
+    now = utcnow()
+    rows = conn.execute(
+        "SELECT id, plan_tier, current_period_end FROM users WHERE subscription_status='ACTIVE' AND current_period_end IS NOT NULL"
+    ).fetchall()
+    changed = 0
+    moment = datetime.now(timezone.utc)
+    for row in rows:
+        end = _parse_iso(row["current_period_end"])
+        if end is None or end > moment:
+            continue
+        conn.execute(
+            "UPDATE users SET plan='Free', pro_expires_at=NULL, plan_tier='FREE', subscription_status='EXPIRED', current_period_start=NULL, current_period_end=NULL WHERE id=? AND subscription_status='ACTIVE'",
+            (row["id"],),
+        )
+        conn.execute(
+            "INSERT INTO subscription_audit_log (user_id, action, plan_tier, details, created_at) VALUES (?,?,?,?,?)",
+            (row["id"], "expired", row["plan_tier"], f"Auto-expired at {row['current_period_end']}", now),
+        )
+        changed += 1
+    if changed:
+        conn.commit()
+    return changed
