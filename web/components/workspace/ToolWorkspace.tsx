@@ -27,6 +27,7 @@ import FormStudio from "./controls/FormStudio";
 import UpgradeModal from "@/components/ui/UpgradeModal";
 import AdSlot from "@/components/ads/AdSlot";
 import ToolVisualPreview, { TOOL_PREVIEW_META } from "@/components/tools/ToolVisualPreview";
+import { requiredTierForTool, tierLabel, TIER_RANK, type PlanTier } from "@/lib/plans/ui";
 import {
   accentStyle,
   categoryName,
@@ -164,6 +165,9 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
   const guestTool = isGuestTool(tool.id);
   const needsSignIn = !guestTool && accountReady && !account;
   const checkingAccess = !guestTool && !accountReady;
+  const myTier: PlanTier = ((studio.plan as any).planTier as PlanTier) || (studio.plan.effective === "PRO" ? "PRO_10" : "FREE");
+  const requiredTier = requiredTierForTool(tool.id);
+  const tierLocked = studio.plan.enforced && TIER_RANK[requiredTier] > TIER_RANK[myTier];
 
   const [files, setFiles] = useState<StagedFile[]>([]);
   const [options, setOptions] = useState<Record<string, string>>(() => {
@@ -271,6 +275,13 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
     }
     if (!files.length) {
       toast("Add a file first.", "error");
+      return;
+    }
+    if (tierLocked) {
+      const message = `${tool.name} requires ${tierLabel(requiredTier)}. Upgrade to unlock it.`;
+      setError(message);
+      setUpgradeReason(message);
+      setUpgradeOpen(true);
       return;
     }
     const rawFiles = files.map((item) => item.file);
@@ -682,6 +693,14 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
                   {tool.special === "protect" ? <ProtectStudio {...controlProps} /> : null}
                   {tool.special === "form" && files.length ? <FormStudio {...controlProps} /> : null}
 
+                  {tierLocked ? (
+                    <div className="notice notice--info">
+                      <Lock size={16} aria-hidden="true" />
+                      <div>
+                        <strong>{tierLabel(requiredTier)} feature.</strong> {tool.name} is locked on your current plan. You can preview it, but running it requires an upgrade.
+                      </div>
+                    </div>
+                  ) : null}
                   {tool.serverOnly ? (
                     <div className="notice notice--info">
                       <Lock size={16} aria-hidden="true" />

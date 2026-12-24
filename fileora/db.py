@@ -265,6 +265,18 @@ CREATE TABLE IF NOT EXISTS billing_events (
 );
 """
 
+SUBSCRIPTION_AUDIT_SCHEMA = """
+CREATE TABLE IF NOT EXISTS subscription_audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    action TEXT NOT NULL,
+    plan_tier TEXT,
+    details TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_subscription_audit_user_created ON subscription_audit_log(user_id, created_at DESC);
+"""
+
 # Stable application-wide key for PostgreSQL advisory locks around schema DDL.
 # Never reuse this value for another purpose.
 SCHEMA_MIGRATION_LOCK_KEY = 0x46494C4F5241
