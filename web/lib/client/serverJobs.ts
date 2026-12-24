@@ -83,36 +83,30 @@ export function planForUser(user: ServerUser): PlanInfo {
   const admin = Boolean(user.admin ?? user.role === "admin");
   const effective = String(user.effectivePlan || (admin ? "PRO" : "FREE")).toUpperCase();
   const limits = user.limits;
-  const free: PlanInfo = {
+  const planTier = ((user as any).planTier as PlanInfo["planTier"]) || (effective === "PRO" ? "PRO_10" : "FREE");
+  const tier = planTier === "STARTER_3" ? "starter" : planTier === "PLUS_5" ? "plus" : planTier === "PRO_10" ? "pro" : "free";
+  const name = (user as any).planName || (user.plan && user.plan.toLowerCase() !== "free" ? user.plan : (effective === "PRO" ? "Pro" : "Free"));
+  const base: PlanInfo = {
     ...FREE_PLAN,
-    name: "Free",
-    dailyTasks: limits?.dailyTasks ?? FREE_PLAN.dailyTasks,
-    remaining: limits?.dailyTasks ?? FREE_PLAN.dailyTasks,
-    maxFileMb: limits?.maxFileMb ?? FREE_PLAN.maxFileMb,
-    maxPages: limits?.maxPages ?? FREE_PLAN.maxPages,
-    batch: limits?.batch ?? FREE_PLAN.batch,
-    historyDays: limits?.historyDays ?? FREE_PLAN.historyDays,
+    tier,
+    name,
+    dailyTasks: limits?.dailyTasks ?? (effective === "PRO" ? null : FREE_PLAN.dailyTasks),
+    remaining: limits?.dailyTasks ?? (effective === "PRO" ? null : FREE_PLAN.dailyTasks),
+    maxFileMb: limits?.maxFileMb ?? (effective === "PRO" ? 250 : FREE_PLAN.maxFileMb),
+    maxPages: limits?.maxPages ?? (effective === "PRO" ? null : FREE_PLAN.maxPages),
+    batch: limits?.batch ?? (effective === "PRO" ? 50 : FREE_PLAN.batch),
+    historyDays: limits?.historyDays ?? (effective === "PRO" ? 90 : FREE_PLAN.historyDays),
     admin,
-    adFree: Boolean(user.adFree),
+    adFree: Boolean(user.adFree) || effective === "PRO",
     paymentsEnabled: Boolean(user.paymentsEnabled),
     enforced: true,
+    effective: effective === "PRO" ? "PRO" : "FREE",
+    planTier,
+    planName: name,
+    subscriptionStatus: ((user as any).subscriptionStatus as PlanInfo["subscriptionStatus"]) || (effective === "PRO" ? "ACTIVE" : "INACTIVE"),
+    currentPeriodEnd: (user as any).currentPeriodEnd ?? null,
   };
-  if (effective !== "PRO") return free;
-  return {
-    ...free,
-    tier: "pro",
-    name: user.plan && user.plan.toLowerCase() !== "free" ? user.plan : "Pro",
-    dailyTasks: limits?.dailyTasks ?? null,
-    remaining: limits?.dailyTasks ?? null,
-    maxFileMb: limits?.maxFileMb ?? 250,
-    maxPages: limits?.maxPages ?? null,
-    batch: limits?.batch ?? 50,
-    historyDays: limits?.historyDays ?? 90,
-    effective: "PRO",
-    adFree: user.adFree ?? true,
-    admin,
-    enforced: true,
-  };
+  return base;
 }
 
 export class AuthRequiredError extends Error {
