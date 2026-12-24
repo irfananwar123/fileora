@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Check, Clock3, Crown, Lock, ShieldCheck, Sparkles } from "lucide-react";
 import { useStudio } from "@/components/providers/StudioProvider";
 import { COMPARISON_ROWS, PLAN_TIERS, type PlanTier } from "@/lib/plans/ui";
+import { mobileFetch } from "@/lib/client/mobileAuth";
 
 function formatLimit(value: number | null, suffix: string) {
   return value === null ? `Unlimited ${suffix}` : `${value} ${suffix}`;
@@ -28,6 +29,18 @@ export default function BillingHub() {
       });
       await refreshAccount?.();
     } catch {}
+  }
+
+  async function startCheckout(planTier: PlanTier) {
+    if (!plan.paymentsEnabled) return;
+    const res = await mobileFetch("/api/billing/checkout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: "cashfree", planTier }),
+    });
+    const data = await res.json().catch(() => ({} as any));
+    if (!res.ok) throw new Error((data as any).error || "Checkout could not start.");
+    if ((data as any).url) window.location.href = (data as any).url;
   }
 
   const effectiveTier: PlanTier = plan.effective === "PRO" ? "PRO_10" : "FREE";
@@ -163,8 +176,13 @@ export default function BillingHub() {
             <div className="billing-tier__unlocks">
               {tier.unlocks.slice(0, 4).map((item) => <span key={item}>{item}</span>)}
             </div>
-            <button type="button" className="btn btn--primary billing-tier__cta" disabled>
-              {tier.id === "FREE" ? "Current free access" : "Launching soon (Cashfree)"}
+            <button
+              type="button"
+              className="btn btn--primary billing-tier__cta"
+              disabled={tier.id === "FREE" || !plan.paymentsEnabled}
+              onClick={() => { void startCheckout(tier.id).catch(() => {}); }}
+            >
+              {tier.id === "FREE" ? "Current free access" : (plan.paymentsEnabled ? `Choose ${tier.name}` : "Launching soon (Cashfree)")}
             </button>
           </article>
         ))}
