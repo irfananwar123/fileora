@@ -19,6 +19,7 @@ export default function PricingPage() {
             Create a free account to unlock every tool. Pro adds bigger files, unlimited server tasks and
             the advanced studios.
           </p>
+          <a className="btn btn--secondary" href="/billing" style={{ marginTop: 6 }}>Open Subscription &amp; Usage Hub</a>
         </div>
       </section>
       <section className="section section--tight">
