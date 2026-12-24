@@ -17,20 +17,44 @@ import ToolGlyph from "@/components/ui/ToolGlyph";
 import ToolVisualPreview, { TOOL_PREVIEW_META } from "@/components/tools/ToolVisualPreview";
 import { requiredTierForTool, tierLabel, TIER_RANK, type PlanTier } from "@/lib/plans/ui";
 
+const INTENTS = [
+  { id: "all", label: "All My Tools", ids: null as null | Set<string> },
+  { id: "shrink", label: "Shrink & Clean", ids: new Set(["compress-pdf","scan-enhance","crop-repair","inspect-pdf"]) },
+  { id: "combine", label: "Combine & Cut", ids: new Set(["merge-pdf","split-pdf","extract-pdf-pages","rotate-pdf","add-page-numbers","print-studio"]) },
+  { id: "office", label: "Word & Excel", ids: new Set(["pdf-to-docx","docx-to-pdf","pptx-to-pdf","office-convert","convert-pdf","bank-to-excel","csv-to-xlsx","xlsx-to-csv","docx-to-text","pptx-to-text","txt-to-docx","txt-to-pdf","pdf-to-text"]) },
+  { id: "ai", label: "AI & Translate", ids: new Set(["ai-pdf","study-ai","summarize-pdf","translate-pdf","ocr-pdf"]) },
+  { id: "secure", label: "Sign & Hide", ids: new Set(["protect-pdf","unlock-pdf","protect-sign","esign-studio","redact-audit","form-filler","bates-number","share-links","mail-merge"]) },
+] as const;
+
+const KEYWORD_SYNONYMS: Record<string, string[]> = {
+  "make smaller": ["compress", "shrink"],
+  "smaller": ["compress", "shrink"],
+  "shrink": ["compress"],
+  "join": ["merge", "combine"],
+  "combine": ["merge"],
+  "bank statement": ["bank", "excel", "statement"],
+  "hide number": ["redact", "hide", "pii"],
+  "hide": ["redact"],
+  "sign": ["esign", "sign", "signature"],
+  "hindi": ["translate"],
+};
+
 function matches(tool: Tool, query: string): boolean {
   if (!query) return true;
-  const haystack = `${tool.name} ${tool.id} ${tool.description} ${categoryName(tool.category)} ${tool.accept.join(" ")}`.toLowerCase();
-  return query
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean)
-    .every((part) => haystack.includes(part));
+  const q = query.toLowerCase().trim();
+  const haystack = `${tool.name} ${tool.id} ${tool.description} ${categoryName(tool.category)} ${tool.accept.join(" ")} ${(TOOL_PREVIEW_META[tool.id]?.badge || "")} ${(TOOL_PREVIEW_META[tool.id]?.eyebrow || "")}`.toLowerCase();
+  const expanded = new Set<string>(q.split(/\s+/).filter(Boolean));
+  for (const [phrase, words] of Object.entries(KEYWORD_SYNONYMS)) {
+    if (q.includes(phrase)) words.forEach((w) => expanded.add(w));
+  }
+  return [...expanded].every((part) => haystack.includes(part));
 }
 
 export default function ToolDirectory() {
   const { account, accountReady, plan } = useStudio();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
+  const [intent, setIntent] = useState<string>("all");
   const [view, setView] = useState<"my" | "all">("all");
   const guestLocked = accountReady && !account;
   const myTier: PlanTier = (plan.planTier as PlanTier) || (plan.effective === "PRO" ? "PRO_10" : "FREE");
@@ -38,25 +62,27 @@ export default function ToolDirectory() {
   const filtered = useMemo(
     () => TOOLS.filter((tool) => {
       if (category !== "all" && tool.category !== category) return false;
+      const intentDef = INTENTS.find((i) => i.id === intent);
+      if (intentDef?.ids && !intentDef.ids.has(tool.id)) return false;
       if (!matches(tool, query)) return false;
       if (view === "my") return TIER_RANK[requiredTierForTool(tool.id)] <= TIER_RANK[myTier];
       return true;
     }),
-    [query, category, view, myTier],
+    [query, category, intent, view, myTier],
   );
 
   return (
     <div className="tool-toolbar">
-      <div className="filter-row filter-row--chips" role="group" aria-label="Filter tools by category">
-        {CATEGORIES.map((entry) => (
+      <div className="filter-row filter-row--chips" role="group" aria-label="Filter tools by intent">
+        {INTENTS.map((entry) => (
           <button
             key={entry.id}
             type="button"
-            className="chip"
-            aria-pressed={category === entry.id}
-            onClick={() => setCategory(entry.id)}
+            className={`chip${intent === entry.id ? " is-active" : ""}`}
+            aria-pressed={intent === entry.id}
+            onClick={() => { setIntent(entry.id); setCategory("all"); }}
           >
-            {entry.name}
+            {entry.label}
           </button>
         ))}
       </div>
@@ -67,7 +93,7 @@ export default function ToolDirectory() {
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder={`Search ${TOOLS.length} PDF tools…`}
+            placeholder="Type what you want: shrink, excel, hindi, sign..."
             aria-label="Search tools"
           />
         </label>

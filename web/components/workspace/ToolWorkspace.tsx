@@ -534,6 +534,7 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
                 <span className="badge">→ {tool.output.replace(".", "").toUpperCase()}</span>
                 {tool.multiple ? <span className="badge">Multi-file</span> : null}
                 {tool.pro ? <span className="badge badge--accent">PRO</span> : null}
+                <span className="badge">{tierLabel(requiredTier)}</span>
               </div>
             </div>
             <div className="tool-hero__art" aria-hidden="true">
