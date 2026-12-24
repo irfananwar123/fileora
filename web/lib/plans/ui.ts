@@ -73,3 +73,21 @@ export const COMPARISON_ROWS = [
   { group: "AI & Automation", label: "AI summaries / OCR", values: ["Basic", "—", "30/mo + 100+ OCR", "Unlimited + Audio/Mind Map"] },
   { group: "Security & Vault", label: "Redaction / E-Sign / Vault", values: ["—", "—", "—", "Included + 90-day vault"] },
 ];
+
+export const TIER_RANK: Record<PlanTier, number> = { FREE: 0, STARTER_3: 1, PLUS_5: 2, PRO_10: 3 };
+
+export function requiredTierForTool(toolId: string): PlanTier {
+  const free = new Set(["merge-pdf","split-pdf","compress-pdf","rotate-pdf","extract-pdf-pages","inspect-pdf"]);
+  const starter = new Set(["print-studio","scan-enhance","crop-repair","form-filler","bates-number","add-page-numbers","pdf-to-png","pdf-to-jpg","pdf-to-text","image-to-pdf","txt-to-pdf"]);
+  const plus = new Set(["pdf-to-docx","docx-to-pdf","pptx-to-pdf","office-convert","convert-pdf","ocr-pdf","edit-pdf","summarize-pdf","ai-pdf","docx-to-text","pptx-to-text","txt-to-docx","csv-to-xlsx","xlsx-to-csv","jpg-to-png","png-to-jpg","webp-to-png","image-to-webp","resize-image"]);
+  const pro = new Set(["bank-to-excel","redact-audit","esign-studio","protect-sign","protect-pdf","unlock-pdf","mail-merge","study-ai","translate-pdf"]);
+  if (pro.has(toolId)) return "PRO_10";
+  if (plus.has(toolId)) return "PLUS_5";
+  if (starter.has(toolId)) return "STARTER_3";
+  if (free.has(toolId)) return "FREE";
+  return "FREE";
+}
+
+export function tierLabel(tier: PlanTier): string {
+  return tier === "FREE" ? "Free" : tier === "STARTER_3" ? "Starter $3" : tier === "PLUS_5" ? "Plus $5" : "Pro $10";
+}

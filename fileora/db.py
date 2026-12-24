@@ -105,6 +105,10 @@ CREATE TABLE IF NOT EXISTS users (
     role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user','admin')),
     plan TEXT NOT NULL DEFAULT 'Free',
     pro_expires_at TEXT,
+    plan_tier TEXT NOT NULL DEFAULT 'FREE',
+    subscription_status TEXT NOT NULL DEFAULT 'INACTIVE',
+    current_period_start TEXT,
+    current_period_end TEXT,
     created_at TEXT NOT NULL,
     last_login_at TEXT
 );
@@ -157,6 +161,10 @@ CREATE TABLE IF NOT EXISTS users (
     role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user','admin')),
     plan TEXT NOT NULL DEFAULT 'Free',
     pro_expires_at TEXT,
+    plan_tier TEXT NOT NULL DEFAULT 'FREE',
+    subscription_status TEXT NOT NULL DEFAULT 'INACTIVE',
+    current_period_start TEXT,
+    current_period_end TEXT,
     created_at TEXT NOT NULL,
     last_login_at TEXT
 );
@@ -675,6 +683,10 @@ def ensure_schema_upgrades() -> None:
             conn.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS heartbeat_at TEXT")
             conn.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0")
             conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS pro_expires_at TEXT")
+            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_tier TEXT NOT NULL DEFAULT 'FREE'")
+            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS subscription_status TEXT NOT NULL DEFAULT 'INACTIVE'")
+            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS current_period_start TEXT")
+            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS current_period_end TEXT")
             conn.commit()
             return
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(jobs)").fetchall()}
@@ -685,6 +697,14 @@ def ensure_schema_upgrades() -> None:
         user_columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
         if "pro_expires_at" not in user_columns:
             conn.execute("ALTER TABLE users ADD COLUMN pro_expires_at TEXT")
+        if "plan_tier" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN plan_tier TEXT NOT NULL DEFAULT 'FREE'")
+        if "subscription_status" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN subscription_status TEXT NOT NULL DEFAULT 'INACTIVE'")
+        if "current_period_start" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN current_period_start TEXT")
+        if "current_period_end" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN current_period_end TEXT")
         conn.commit()
 
 

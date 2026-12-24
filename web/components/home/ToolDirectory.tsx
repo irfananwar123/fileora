@@ -15,6 +15,7 @@ import {
 import { useStudio } from "@/components/providers/StudioProvider";
 import ToolGlyph from "@/components/ui/ToolGlyph";
 import ToolVisualPreview, { TOOL_PREVIEW_META } from "@/components/tools/ToolVisualPreview";
+import { requiredTierForTool, tierLabel, TIER_RANK, type PlanTier } from "@/lib/plans/ui";
 
 function matches(tool: Tool, query: string): boolean {
   if (!query) return true;
@@ -27,14 +28,21 @@ function matches(tool: Tool, query: string): boolean {
 }
 
 export default function ToolDirectory() {
-  const { account, accountReady } = useStudio();
+  const { account, accountReady, plan } = useStudio();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
+  const [view, setView] = useState<"my" | "all">("all");
   const guestLocked = accountReady && !account;
+  const myTier: PlanTier = (plan.planTier as PlanTier) || (plan.effective === "PRO" ? "PRO_10" : "FREE");
 
   const filtered = useMemo(
-    () => TOOLS.filter((tool) => (category === "all" || tool.category === category) && matches(tool, query)),
-    [query, category],
+    () => TOOLS.filter((tool) => {
+      if (category !== "all" && tool.category !== category) return false;
+      if (!matches(tool, query)) return false;
+      if (view === "my") return TIER_RANK[requiredTierForTool(tool.id)] <= TIER_RANK[myTier];
+      return true;
+    }),
+    [query, category, view, myTier],
   );
 
   return (
@@ -63,9 +71,15 @@ export default function ToolDirectory() {
             aria-label="Search tools"
           />
         </label>
-        <span className="tool-toolbar__count num">
-          {filtered.length} of {TOOLS.length} tools
-        </span>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <div className="billing-currency" aria-label="Tool visibility">
+            <button type="button" className={`chip ${view === "my" ? "is-active" : ""}`} onClick={() => setView("my")}>My Plan Tools</button>
+            <button type="button" className={`chip ${view === "all" ? "is-active" : ""}`} onClick={() => setView("all")}>All Plans</button>
+          </div>
+          <span className="tool-toolbar__count num">
+            {filtered.length} of {TOOLS.length} tools
+          </span>
+        </div>
       </div>
 
       {guestLocked ? (
@@ -81,10 +95,12 @@ export default function ToolDirectory() {
       <div className="tool-grid" data-tool-grid="true">
         {filtered.map((tool) => {
           const locked = guestLocked && !isGuestTool(tool.id);
+          const requiredTier = requiredTierForTool(tool.id);
+          const tierLocked = TIER_RANK[requiredTier] > TIER_RANK[myTier];
           return (
           <a
             key={tool.id}
-            className={`tool-card${locked ? " tool-card--locked" : ""}`}
+            className={`tool-card${locked || tierLocked ? " tool-card--locked" : ""}`}
             href={`/tools/${tool.id}`}
             data-tool-card="true"
             data-select-tool={tool.id}
@@ -124,6 +140,7 @@ export default function ToolDirectory() {
                   ) : (
                     <span className="tool-card__tag">{tool.serverOnly ? "Server" : "Local"}</span>
                   )}
+                  {tierLocked ? <span className="tool-card__tag">{tierLabel(requiredTier)}</span> : null}
                 </div>
                 <span className="tool-card__arrow" aria-hidden="true">
                   <ArrowUpRight size={15} />

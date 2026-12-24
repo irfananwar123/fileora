@@ -22,7 +22,7 @@ export type ServerUser = {
 } | null;
 
 export type PlanInfo = {
-  tier: "free" | "pro";
+  tier: "free" | "pro" | "starter" | "plus";
   name: string;
   dailyTasks: number | null;
   usedToday: number;
@@ -33,9 +33,15 @@ export type PlanInfo = {
   historyDays: number;
   enforced: boolean;
   effective?: "FREE" | "PRO";
+  planTier?: "FREE" | "STARTER_3" | "PLUS_5" | "PRO_10";
+  planName?: string;
+  subscriptionStatus?: "INACTIVE" | "ACTIVE" | "EXPIRED" | "REVOKED";
+  currentPeriodEnd?: string | null;
   adFree?: boolean;
   admin?: boolean;
   paymentsEnabled?: boolean;
+  aiCreditsMonth?: number | null;
+  priorityQueue?: boolean;
 };
 
 export const FREE_PLAN: PlanInfo = {
@@ -50,9 +56,15 @@ export const FREE_PLAN: PlanInfo = {
   historyDays: 1,
   enforced: false,
   effective: "FREE",
+  planTier: "FREE",
+  planName: "Free",
+  subscriptionStatus: "INACTIVE",
+  currentPeriodEnd: null,
   adFree: false,
   admin: false,
   paymentsEnabled: false,
+  aiCreditsMonth: 0,
+  priorityQueue: false,
 };
 
 export type ServerSession = {

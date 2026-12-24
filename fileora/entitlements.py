@@ -1,7 +1,6 @@
-"""Server-side entitlements: who is Pro, who sees ads and what is enabled.
+"""Server-side entitlements and real-time subscription resolution.
 
-This is the Python twin of the frontend's `getEffectivePlan`: the UI may hide
-things, but the API and the job worker decide with these helpers.
+The UI may hide controls, but the API and job worker decide with these helpers.
 """
 
 from __future__ import annotations
@@ -9,10 +8,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
-from .plans import PRO_PLAN_NAMES, limits_for
-
-PRO = "PRO"
-FREE = "FREE"
+from .plans import TIER_LIMITS, limits_for, normalize_plan_tier
 
 
 def _setting(config, key: str, default=None):
@@ -21,54 +17,93 @@ def _setting(config, key: str, default=None):
     return source.get(key, default)
 
 
-def is_admin(user: dict[str, Any] | None, config=None) -> bool:
-    """Administrator rights come only from the database role column.
+def _val(obj: Any, key: str, default=None):
+    if obj is None:
+        return default
+    try:
+        if isinstance(obj, dict):
+            return obj.get(key, default)
+        if hasattr(obj, "keys") and key in obj.keys():
+            return obj[key]
+    except Exception:
+        return default
+    return default
 
-    The old ADMIN_EMAILS auto-promotion path is intentionally gone: an attacker
-    who registered (or changed their email to) a configured address must never
-    become an administrator.
-    """
-    return bool(user and str(user.get("role") or "").strip().lower() == "admin")
+
+def _parse_dt(value: Any) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
+
+
+def is_admin(user: dict[str, Any] | None, config=None) -> bool:
+    """Administrator rights come only from the database role column."""
+    return bool(user and str(_val(user, "role", "") or "").strip().lower() == "admin")
 
 
 def payments_enabled(config) -> bool:
     return bool(_setting(config, "ENABLE_PAYMENTS"))
 
 
-def _plan_active(user: dict[str, Any]) -> bool:
-    if str(user.get("plan") or "").strip().lower() not in PRO_PLAN_NAMES:
-        return False
-    expires = user.get("pro_expires_at")
-    if not expires:
-        # A paid plan without an expiry is not trusted; admin grants and
-        # billing webhooks always write an explicit expiry.
-        return False
-    try:
-        parsed = datetime.fromisoformat(str(expires).replace("Z", "+00:00"))
-        if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=timezone.utc)
-        return parsed > datetime.now(timezone.utc)
-    except (TypeError, ValueError):
-        return False
+def _active_paid_tier(user: dict[str, Any]) -> str | None:
+    """Return active paid tier from new fields or legacy Pro fields."""
+    tier = normalize_plan_tier(_val(user, "plan_tier"))
+    status = str(_val(user, "subscription_status", "") or "").strip().upper()
+    period_end = _parse_dt(_val(user, "current_period_end"))
+
+    # New subscription model.
+    if tier != "FREE" and status == "ACTIVE" and period_end and datetime.now(timezone.utc) < period_end:
+        return tier
+
+    # Legacy fallback: paid Pro plan with explicit expiry.
+    legacy = str(_val(user, "plan", "") or "").strip().lower()
+    expires = _parse_dt(_val(user, "pro_expires_at"))
+    if legacy in {"pro", "team", "enterprise", "business", "premium"} and expires and datetime.now(timezone.utc) < expires:
+        return "PRO_10"
+    return None
+
+
+def resolve_effective_tier(user: dict[str, Any] | None, config=None) -> str:
+    """Real-time tier guard. Expired subscriptions instantly resolve to FREE."""
+    if not user:
+        return "FREE"
+    if is_admin(user, config):
+        return "PRO_10"
+    if not payments_enabled(config):
+        # When payments are off, preserve existing admin-only Pro behavior and do not
+        # grant paid tiers from stale records. (Admins already returned PRO_10.)
+        return "FREE"
+    return _active_paid_tier(user) or "FREE"
 
 
 def effective_plan(user: dict[str, Any] | None, config) -> str:
-    """PRO for admins; otherwise only an active paid plan while billing is on."""
-    if not user:
-        return FREE
-    if is_admin(user, config):
-        return PRO
-    if payments_enabled(config) and _plan_active(user):
-        return PRO
-    return FREE
+    """Backward-compatible plan name for existing callers/UI."""
+    tier = resolve_effective_tier(user, config)
+    return "Pro" if tier != "FREE" else "Free"
 
 
 def entitlements(user: dict[str, Any] | None, config) -> dict[str, Any]:
-    plan = effective_plan(user, config)
-    limits = limits_for({"plan": plan})
+    tier = resolve_effective_tier(user, config)
+    limits = limits_for(None, tier=tier)
+    active = _active_paid_tier(user) if user else None
+    period_end = _parse_dt(_val(user, "current_period_end")) if user else None
+    legacy_end = _parse_dt(_val(user, "pro_expires_at")) if user else None
+    end_dt = period_end or legacy_end
+    expired = bool(end_dt and end_dt <= datetime.now(timezone.utc) and not active)
+    status = "ACTIVE" if active else ("EXPIRED" if expired else "INACTIVE")
     return {
-        "plan": plan,
-        "adFree": plan == PRO,
+        "plan": "Pro" if tier != "FREE" else "Free",
+        "planTier": tier,
+        "planName": limits["name"],
+        "subscriptionStatus": status,
+        "currentPeriodEnd": end_dt.isoformat(timespec="seconds") if end_dt else None,
+        "adFree": tier != "FREE",
         "admin": is_admin(user, config),
         "paymentsEnabled": payments_enabled(config),
         "limits": {
@@ -77,12 +112,19 @@ def entitlements(user: dict[str, Any] | None, config) -> dict[str, Any]:
             "maxPages": limits["maxPages"],
             "batch": limits["batch"],
             "historyDays": limits["historyDays"],
+            "aiCreditsMonth": limits["aiCreditsMonth"],
+            "priorityQueue": limits["priorityQueue"],
         },
     }
 
 
 def entitled_user(user: dict[str, Any]) -> dict[str, Any]:
-    """A user copy whose plan column is the effective plan (for quota code)."""
+    """A user copy whose plan fields reflect the effective tier (for quota code)."""
     from flask import current_app
 
-    return {**user, "plan": effective_plan(user, current_app)}
+    tier = resolve_effective_tier(user, current_app)
+    plan_name = "Free" if tier == "FREE" else TIER_LIMITS[tier]["name"]
+    base = dict(user) if not isinstance(user, dict) else dict(user)
+    base["plan"] = plan_name
+    base["plan_tier"] = tier
+    return base

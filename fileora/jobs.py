@@ -20,7 +20,7 @@ import pymupdf as fitz
 
 from .converters import ConversionCancelled, MAX_IMAGE_PIXELS, convert
 from .db import close_db, connect_db, get_db, is_postgres, log_event, query_all, query_one, setting, utcnow
-from .entitlements import effective_plan
+from .entitlements import entitled_user, resolve_effective_tier
 from .plans import PlanLimitError, check_job_allowed, limits_for
 from .rate_limit import retry_after_for
 from .security import current_user, login_required, new_id
@@ -247,7 +247,8 @@ def create_job():
             response = jsonify({"error": "You are creating jobs too quickly. Wait a moment and try again."})
             response.headers["Retry-After"] = str(retry)
             return response, 429
-    entitled = {**user, "plan": effective_plan(user, current_app)}
+    tier = resolve_effective_tier(user, current_app)
+    entitled = entitled_user(user)
     tool = TOOL_MAP.get(request.form.get("tool_id", ""))
     if tool is None:
         return jsonify({"error": "Unknown tool."}), 400
@@ -256,7 +257,7 @@ def create_job():
         return jsonify({"error": "Select at least one file."}), 400
     max_files = 10 if tool["multiple"] else 1
     if current_app.config.get("PLAN_ENFORCEMENT"):
-        max_files = min(max_files, int(limits_for(entitled)["batch"]))
+        max_files = min(max_files, int(limits_for(entitled, tier=tier)["batch"]))
     if len(uploads) > max_files:
         return jsonify({"error": f"This tool accepts {max_files} file{'s' if max_files > 1 else ''} at a time."}), 400
     options_raw = request.form.get("options", "{}")
@@ -309,7 +310,7 @@ def create_job():
     try:
         conn = get_db()
         if current_app.config.get("PLAN_ENFORCEMENT"):
-            limits = limits_for(entitled)
+            limits = limits_for(entitled, tier=tier)
             max_pages = limits["maxPages"]
             if max_pages is not None:
                 total_pages = 0
@@ -327,11 +328,11 @@ def create_job():
                 if total_pages > int(max_pages):
                     raise PlanLimitError(
                         f"This document has {total_pages} pages. The {limits['name']} plan allows "
-                        f"{max_pages} pages per job - upgrade to Pro for unlimited pages.",
+                        f"{max_pages} pages per job - upgrade for a higher tier.",
                         413,
-                        {"limit": "maxPages", "allowed": max_pages, "plan": limits["name"]},
+                        {"limit": "maxPages", "allowed": max_pages, "plan": limits["name"], "planTier": limits["planTier"]},
                     )
-            check_job_allowed(entitled, conn, list(zip(names, sizes)), len(names))
+            check_job_allowed(entitled, conn, list(zip(names, sizes)), len(names), tier=tier)
         capacity = _pending_capacity_response(conn, user["id"])
         if capacity is not None:
             shutil.rmtree(job_dir, ignore_errors=True)

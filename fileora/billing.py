@@ -295,13 +295,13 @@ def cashfree_event_key(body: bytes, idempotency_key: str = "") -> str:
     return hashlib.sha256(b"cashfree|" + material).hexdigest()
 
 
-def insert_order(conn, *, order_id: str, user_id: str, amount_paise: int, duration_days: int = PRO_DURATION_DAYS) -> None:
+def insert_order(conn, *, order_id: str, user_id: str, amount_paise: int, duration_days: int = PRO_DURATION_DAYS, plan: str = "Pro", plan_tier: str = "PRO_10") -> None:
     now = utcnow()
     conn.execute(
         "INSERT INTO billing_orders "
         "(order_id,provider,user_id,plan,amount_paise,currency,duration_days,status,created_at,updated_at) "
         "VALUES (?,?,?,?,?,?,?,?,?,?)",
-        (order_id, "cashfree", user_id, "Pro", int(amount_paise), "INR", int(duration_days), "CREATED", now, now),
+        (order_id, "cashfree", user_id, plan, int(amount_paise), "INR", int(duration_days), "CREATED", now, now),
     )
     conn.commit()
 
@@ -343,7 +343,7 @@ def activate_paid_order(
     source: str = "webhook",
     ip: str | None = None,
 ) -> tuple[bool, str | None]:
-    """Atomically mark a Fileora order paid and extend the owner's Pro access.
+    """Atomically mark a Fileora order paid and extend the owner's subscription.
 
     The caller owns the transaction and must commit/rollback. Returns
     ``(False, None)`` if the order was already paid or refunded.
@@ -358,21 +358,38 @@ def activate_paid_order(
     )
     if updated.rowcount == 0:
         return False, None
-    user = query_one(conn, "SELECT id,plan,pro_expires_at FROM users WHERE id=?", (order["user_id"],))
+    user = query_one(
+        conn,
+        "SELECT id,plan,plan_tier,pro_expires_at,current_period_end FROM users WHERE id=?",
+        (order["user_id"],),
+    )
     if not user:
         raise RuntimeError("Billing order owner no longer exists.")
     moment = datetime.now(timezone.utc)
-    existing = _parse_iso(user["pro_expires_at"])
+    existing = _parse_iso(user["current_period_end"]) or _parse_iso(user["pro_expires_at"])
     base = existing if existing and existing > moment else moment
     days = max(1, int(order["duration_days"] or PRO_DURATION_DAYS))
-    expires = (base + timedelta(days=days)).isoformat(timespec="seconds")
-    conn.execute("UPDATE users SET plan='Pro', pro_expires_at=? WHERE id=?", (expires, order["user_id"]))
+    expires_dt = base + timedelta(days=days)
+    expires = expires_dt.isoformat(timespec="seconds")
+    period_start = base.isoformat(timespec="seconds")
+    plan_name = str(order["plan"] or "Pro")
+    plan_tier = "PRO_10"
+    # Map known plan names to tiers (backward compatible default PRO_10).
+    try:
+        from .plans import normalize_plan_tier
+        plan_tier = normalize_plan_tier(order.get("plan") or plan_name) if "plan_tier" not in order.keys() else normalize_plan_tier(order.get("plan_tier"))
+    except Exception:
+        plan_tier = "PRO_10"
+    conn.execute(
+        "UPDATE users SET plan=?, pro_expires_at=?, plan_tier=?, subscription_status='ACTIVE', current_period_start=?, current_period_end=? WHERE id=?",
+        (plan_name, expires, plan_tier, period_start, expires, order["user_id"]),
+    )
     conn.execute(
         "INSERT INTO events (user_id,type,message,ip,created_at) VALUES (?,?,?,?,?)",
         (
             order["user_id"],
             "billing_paid",
-            f"Cashfree order {order['order_id']} paid ({source}); Pro active until {expires}"[:400],
+            f"Cashfree order {order['order_id']} paid ({source}); {plan_name} active until {expires}"[:400],
             ip,
             now,
         ),
@@ -407,7 +424,10 @@ def refund_paid_order(
     )
     revoked = False
     if not other:
-        conn.execute("UPDATE users SET plan='Free', pro_expires_at=NULL WHERE id=?", (order["user_id"],))
+        conn.execute(
+            "UPDATE users SET plan='Free', pro_expires_at=NULL, plan_tier='FREE', subscription_status='INACTIVE', current_period_start=NULL, current_period_end=NULL WHERE id=?",
+            (order["user_id"],),
+        )
         revoked = True
     detail = f"Cashfree refund {refund_id or ''} for order {order['order_id']} ({source})".strip()
     if revoked:
