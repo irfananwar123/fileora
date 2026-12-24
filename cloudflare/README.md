@@ -65,6 +65,18 @@ where payment behavior remains under Render's existing configuration.
 - For commands below, run from `C:\fileora` (Windows PowerShell: use `npm.cmd`
   if `npm` is blocked by execution policy)
 
+## Security configuration and behavior
+
+- The Worker requires the shared `CLOUDFLARE_PROXY_SECRET` (at least 32 bytes) for proxied requests. Configure the same secret as a Render environment variable and as a Cloudflare Worker secret:
+  `npx wrangler secret put CLOUDFLARE_PROXY_SECRET`
+- Optional `CLOUDFLARE_CLIENT_IP_MAX_AGE_SECONDS` (default `120`) controls how old a signed client IP may be.
+- The Worker strips client-supplied forwarding headers and signs the Cloudflare-verified client IP with HMAC-SHA256; Flask trusts only a valid signature. Direct Render requests keep the direct peer IP.
+- API/private routes and PDF downloads are `private, no-store, max-age=0`. Locked tool pages are gated across `.txt`, nested RSC payloads, encoded paths, case variants, and trailing slashes.
+- Upstream requests have bounded timeouts; only idempotent `GET`/`HEAD` are retried on transient network errors and retryable statuses. `POST`, checkout, upload, and webhook requests are never retried.
+- Upload bodies are bounded. Declared `Content-Length` is checked before forwarding; chunked request bodies are read and bounded before the upstream request is created.
+- Static assets and Worker responses include the standard security headers, including HSTS.
+- `GUEST_TOOL_IDS` parity across `fileora/tools.py`, `web/lib/tools.ts`, `cloudflare/wrangler.jsonc`, and `cloudflare/src/worker.mjs` is validated by `node validate-config.mjs` and during `npm run build`.
+
 ## Build and validate locally
 
 ```powershell
@@ -155,22 +167,21 @@ Keep `BACKEND_ORIGIN` pointing to the existing Render service.
 
 ## Caveats and follow-ups
 
-- **Rate limits and audit logs on Render:** because Flask sits behind the
-  Worker, Render sees Cloudflare Worker egress IPs rather than each visitor's
-  IP (`ProxyFix` currently trusts one proxy hop). Per-IP login/registration/job
-  rate limits can be shared across users behind the same Worker egress, and
-  security event logs record the Worker IP. Fixing this requires a coordinated,
-  separately approved Render-side change (for example trusting a verified
-  Cloudflare client-IP header); Render was intentionally left unchanged here.
+- **Rate limits and audit logs on Render:** with the signed client-IP path
+  active, per-IP limits use the HMAC-verified client IP; direct Render requests
+  keep the direct peer IP. Without the shared secret, proxied requests fail
+  closed and direct Render behavior is unchanged.
 - **Render cold starts:** if the Render service spins down, the first request
   through the Worker may be slower or fail with 502/503 until Render wakes.
-- **Upload sizing:** the Worker streams multipart uploads; the backend's 60 MB
-  request cap remains the effective limit and fits within Cloudflare Workers
-  request body limits.
-- **Guest tool allowlist duplication:** `GUEST_TOOL_IDS` in `wrangler.jsonc`
-  must stay in sync with `fileora/tools.py`. Locked pages are gated in the
-  Worker (with a HEAD existence check against static assets); `/api/jobs`
-  authorization and job processing remain enforced by Flask.
+- **Upload sizing:** the Worker enforces the configured request byte limit
+  (default 60 MB) before forwarding; declared `Content-Length` is checked
+  first, and chunked request bodies are read and bounded before the upstream
+  request is created. The backend's own `MAX_CONTENT_LENGTH` still applies.
+- **Guest tool allowlist duplication:** `GUEST_TOOL_IDS` is validated across
+  `fileora/tools.py`, `web/lib/tools.ts`, `cloudflare/wrangler.jsonc`, and
+  `cloudflare/src/worker.mjs`. Locked pages are gated in the Worker (with a
+  HEAD existence check against static assets); `/api/jobs` authorization and
+  job processing remain enforced by Flask.
 - **Origin rewriting:** the Worker rewrites `Origin` to the Render origin only
   when it exactly matches the incoming Cloudflare origin. Cross-site origins are
   forwarded unchanged and rejected by Flask's CSRF check. Client-supplied

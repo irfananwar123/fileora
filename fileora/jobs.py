@@ -411,7 +411,20 @@ def download_job(job_id: str):
     log_event(get_db(), "download", f"Downloaded {row['output_name'] or job_id}", user["id"], request.remote_addr)
     # Release the pooled connection before streaming the file to the client.
     close_db()
-    return send_file(row["output_path"], as_attachment=True, download_name=row["output_name"] or "fileora-output")
+    response = send_file(
+        row["output_path"],
+        as_attachment=True,
+        download_name=row["output_name"] or "fileora-output",
+        max_age=0,
+    )
+    # Private job output must never be stored by browsers or shared caches.
+    # Set this explicitly because Flask's SEND_FILE_MAX_AGE_DEFAULT otherwise
+    # emits a public Cache-Control header before after_request setdefault runs.
+    response.headers["Cache-Control"] = "private, no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    response.headers.pop("ETag", None)
+    response.headers.pop("Last-Modified", None)
+    return response
 
 
 class ProcessingTimeout(Exception):

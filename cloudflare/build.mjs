@@ -2,11 +2,17 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { renderStaticHeaders } from "./static-headers.mjs";
+import { assertGuestToolParity } from "./validate-config.mjs";
 
 const cloudflareRoot = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(cloudflareRoot, "..");
 const webRoot = resolve(repoRoot, "web");
 const distRoot = resolve(cloudflareRoot, "dist");
+
+// Fail the build if the Cloudflare/Web guest allowlists drift from the
+// authoritative Flask allowlist in fileora/tools.py.
+assertGuestToolParity({ root: repoRoot });
 
 // The Android build script requires the Flask static folders inside the
 // exported web root for client-side PDF.js/Tesseract workers and samples.
@@ -77,20 +83,6 @@ cpSync(outRoot, distRoot, { recursive: true });
 // Cloudflare Static Assets headers (served from the asset directory, never
 // exposed as a public file). Dynamic Worker/backend routes keep their own
 // headers from Flask or the Worker.
-writeFileSync(
-  resolve(distRoot, "_headers"),
-  [
-    "/*",
-    "  X-Content-Type-Options: nosniff",
-    "  X-Frame-Options: SAMEORIGIN",
-    "  Referrer-Policy: strict-origin-when-cross-origin",
-    "  Permissions-Policy: camera=(), microphone=(), geolocation=()",
-    "/_next/static/*",
-    "  Cache-Control: public, max-age=31536000, immutable",
-    "/static/studio/*",
-    "  Cache-Control: public, max-age=86400",
-    "",
-  ].join("\n"),
-);
+writeFileSync(resolve(distRoot, "_headers"), renderStaticHeaders());
 
 console.log(`Cloudflare static bundle ready: ${distRoot}`);

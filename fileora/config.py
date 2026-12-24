@@ -37,6 +37,13 @@ class Config:
     FILEORA_ADMIN_SYNC = _flag("FILEORA_ADMIN_SYNC")
     FILEORA_UPLOAD_ROOT = os.environ.get("FILEORA_UPLOAD_ROOT", "").strip()
     PROXY_COUNT = int(os.environ.get("FILEORA_PROXY_COUNT", "0"))
+    # Shared with the Cloudflare Worker so it can forward the original client
+    # IP in a signed header. Empty keeps direct Render deployments working;
+    # when configured, only valid HMAC-signed headers override REMOTE_ADDR.
+    CLOUDFLARE_PROXY_SECRET = os.environ.get("CLOUDFLARE_PROXY_SECRET", "").strip()
+    CLOUDFLARE_CLIENT_IP_MAX_AGE_SECONDS = max(
+        1, int(os.environ.get("CLOUDFLARE_CLIENT_IP_MAX_AGE_SECONDS", "120"))
+    )
     JOB_WORKERS = max(1, min(4, int(os.environ.get("FILEORA_JOB_WORKERS", "1"))))
     JOB_MAX_ATTEMPTS = max(1, int(os.environ.get("FILEORA_JOB_MAX_ATTEMPTS", "3")))
     JOB_TIMEOUT_SECONDS = max(30, int(os.environ.get("FILEORA_JOB_TIMEOUT", "480")))

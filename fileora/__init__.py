@@ -14,6 +14,7 @@ from flask import Flask, jsonify, redirect, render_template, request, session, u
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from .client_ip import verify_signed_client_ip
 from .config import Config, DevelopmentConfig, ProductionConfig
 from .db import close_db, connect_db, init_db, init_pool, is_postgres, query_one
 from .demo import DEMO_ACCOUNTS
@@ -57,6 +58,29 @@ def create_app(config_object=None) -> Flask:
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=count, x_proto=count, x_host=count, x_port=count)
 
     app.teardown_appcontext(close_db)
+
+    @app.before_request
+    def trust_cloudflare_client_ip():
+        """Use the Worker's signed client IP only after HMAC verification.
+
+        Runs before rate limiting and CSRF/session handling so per-IP limits,
+        security events, and audit logs all see the real visitor when the
+        request arrived through the approved Cloudflare Worker.
+        """
+        secret = str(app.config.get("CLOUDFLARE_PROXY_SECRET") or "")
+        if not secret:
+            return None
+        verified_ip = verify_signed_client_ip(
+            request.headers,
+            secret,
+            max_age=int(app.config.get("CLOUDFLARE_CLIENT_IP_MAX_AGE_SECONDS", 120)),
+        )
+        if verified_ip:
+            request.environ["REMOTE_ADDR"] = verified_ip
+            # Flask's request may already have cached remote_addr, so update
+            # the request attribute as well as the WSGI environ.
+            request.remote_addr = verified_ip
+        return None
 
     @app.before_request
     def apply_abuse_limits():
@@ -188,7 +212,11 @@ def create_app(config_object=None) -> Flask:
         response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-        if request.path.startswith("/api/") or request.path in {"/login", "/register", "/dashboard", "/admin"}:
+        if (
+            request.path == "/api"
+            or request.path.startswith("/api/")
+            or request.path in {"/login", "/register", "/dashboard", "/admin", "/health"}
+        ):
             response.headers.setdefault("Cache-Control", "no-store")
         if production:
             response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
