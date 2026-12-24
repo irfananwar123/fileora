@@ -759,10 +759,11 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
                       type="button"
                       className="btn btn--primary btn--large"
                       onClick={() => void run()}
-                      disabled={!files.length}
+                      disabled={!files.length || tierLocked}
+                      title={tierLocked ? `Requires ${tierLabel(requiredTier)}` : undefined}
                     >
                       <Play size={16} aria-hidden="true" />
-                      {runLabel(tool)}
+                      {tierLocked ? `Locked · ${tierLabel(requiredTier)}` : runLabel(tool)}
                     </button>
                   </div>
                 </div>

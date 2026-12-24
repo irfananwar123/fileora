@@ -1001,3 +1001,20 @@ def billing_orders():
         (user["id"],),
     ).fetchall()
     return jsonify({"orders": [dict(r) for r in rows]})
+
+@api_bp.post("/billing/cancel-renewal")
+@login_required
+def billing_cancel_renewal():
+    user = current_user()
+    conn = get_db()
+    now = utcnow()
+    conn.execute(
+        "INSERT INTO subscription_audit_log (user_id, action, plan_tier, details, created_at) VALUES (?,?,?,?,?)",
+        (user["id"], "cancel_renewal_requested", user.get("plan_tier"), "User requested auto-renew cancellation (one-time Cashfree orders do not auto-renew).", now),
+    )
+    conn.execute(
+        "INSERT INTO events (user_id,type,message,ip,created_at) VALUES (?,?,?,?,?)",
+        (user["id"], "billing_cancel_renewal_requested", "Auto-renew cancellation requested (no active auto-renew for one-time orders).", request.remote_addr, now),
+    )
+    conn.commit()
+    return jsonify({"ok": True, "message": "Auto-renew is not active for one-time purchases. Your plan will expire at the end of the current period unless you purchase again."})

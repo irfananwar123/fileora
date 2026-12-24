@@ -54,6 +54,12 @@ export default function BillingHub() {
     if ((data as any).url) window.location.href = (data as any).url;
   }
 
+  async function cancelRenewal() {
+    const res = await fetch("/api/billing/cancel-renewal", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" } });
+    const data = await res.json().catch(() => ({} as any));
+    alert((data as any).message || (data as any).error || "Done.");
+  }
+
   const effectiveTier: PlanTier = plan.effective === "PRO" ? "PRO_10" : "FREE";
   const activeTier = isAdmin ? simTier : effectiveTier;
   const activePlan = PLAN_TIERS.find((p) => p.id === activeTier) ?? PLAN_TIERS[0];
@@ -221,6 +227,20 @@ export default function BillingHub() {
             </table>
           </div>
         ) : null}
+      </section>
+
+      <section className="panel">
+        <div className="panel__head">
+          <span className="panel__title">Manage subscription</span>
+          <span className="panel__sub">Upgrade / downgrade / renewal</span>
+        </div>
+        <div className="panel__body" style={{ display: "grid", gap: 12 }}>
+          <p style={{ color: "#666", margin: 0 }}>Upgrades: purchase a higher tier anytime (server verifies payment before activation). Downgrades: one-time purchases don’t auto-renew; your plan reverts to Free at period end unless you buy again.</p>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <button type="button" className="btn btn--secondary" onClick={() => void cancelRenewal()} disabled={!account}>Cancel auto-renew</button>
+            <a className="btn btn--secondary" href="/pricing">View plans</a>
+          </div>
+        </div>
       </section>
 
       <section className="panel">
