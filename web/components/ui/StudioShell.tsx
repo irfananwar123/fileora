@@ -157,23 +157,22 @@ export default function StudioShell({ children }: { children: ReactNode }) {
               className="plan-badge"
               data-tier={plan.tier}
               href="/pricing"
-              title={plan.effective === "PRO" ? "Pro plan" : "Free plan - see what Pro unlocks"}
+              title={plan.effective === "PRO" ? `${plan.name} plan` : "Free plan - see what plans unlock"}
             >
               {plan.effective === "PRO" ? (
                 <>
-                  <Zap size={12} aria-hidden="true" /> PRO
+                  <Zap size={12} aria-hidden="true" /> {plan.name.toUpperCase()}
                 </>
               ) : (
                 <>
                   Free
                   {account && plan.dailyTasks !== null ? (
                     <span className="plan-badge__count num">
-                      · {plan.remaining}/{plan.dailyTasks} left
+                      {plan.remaining}/{plan.dailyTasks} left
                     </span>
                   ) : null}
                 </>
-              )}
-            </a>
+              )}            </a>
             <button type="button" className="search-pill" onClick={() => setPaletteOpen(true)} aria-label="Search tools (Ctrl+K)">
               <Search size={15} aria-hidden="true" />
               <span className="search-pill__text">Search</span>
@@ -307,7 +306,7 @@ export default function StudioShell({ children }: { children: ReactNode }) {
                   </a>
                 ))}
                 <a className="chip" href="/pricing">
-                  {plan.effective === "PRO" ? "PRO" : "Free plan"}
+                  {plan.effective === "PRO" ? `${plan.name} plan` : "Free plan"}
                 </a>
                 <button type="button" className="chip" onClick={() => { setMenuOpen(false); setPaletteOpen(true); }}>
                   <Search size={13} /> Search

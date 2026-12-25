@@ -1,4 +1,7 @@
+"use client";
+
 import { ArrowRight, Files, Gauge, ScanLine, ShieldCheck, Sparkles, Zap } from "lucide-react";
+import { useStudio } from "@/components/providers/StudioProvider";
 
 const PRO_FEATURES = [
   { icon: Zap, title: "Unlimited tasks", text: "No 3-per-day cap on secure-server jobs." },
@@ -10,6 +13,35 @@ const PRO_FEATURES = [
 ];
 
 export default function ProMembership() {
+  const { plan, accountReady } = useStudio();
+  const tier = plan.planTier || "FREE";
+  const isPaid = tier !== "FREE";
+  const planName = plan.name || (isPaid ? "Pro" : "Free");
+
+  const eyebrow = !accountReady ? "Membership" : isPaid ? `${planName} membership` : "Free plan";
+  const title = !accountReady
+    ? "More power for the documents that matter."
+    : tier === "PRO_10"
+      ? "You have Pro power unlocked."
+      : tier === "PLUS_5"
+        ? "You’re on Plus — more power, fewer limits."
+        : tier === "STARTER_3"
+          ? "You’re on Starter — a smart upgrade from Free."
+          : "Start free. Upgrade when you need more power.";
+
+  const sub = !accountReady
+    ? "Free accounts unlock tools with limits. Paid plans add more file size, tasks, and ad-free workspace."
+    : tier === "PRO_10"
+      ? "Your Pro plan is active. Enjoy the highest limits, priority processing, premium tools, and an ad-free workspace."
+      : tier === "PLUS_5"
+        ? "Your Plus plan is active. You get higher limits, more server tasks, and an ad-free workspace. Upgrade to Pro for the highest limits."
+        : tier === "STARTER_3"
+          ? "Your Starter plan is active. You get higher limits than Free and an ad-free workspace. Upgrade to Plus or Pro when you need more power."
+          : "Free accounts can use tools with limits. Upgrade to Starter, Plus, or Pro for bigger files, more server tasks, and an ad-free workspace.";
+
+  const ctaLabel = !accountReady ? "See plans" : isPaid ? "Manage plan" : "See plans";
+  const ctaHref = isPaid ? "/billing" : "/pricing";
+
   return (
     <section className="section" aria-labelledby="pro-title">
       <div className="shell">
@@ -22,18 +54,13 @@ export default function ProMembership() {
               <img src="/static/assets/logo-mark.svg" alt="" width={30} height={30} />
             </span>
             <span className="pro-splash__badge">
-              <Zap size={12} /> PRO
+              <Zap size={12} /> {isPaid ? planName.toUpperCase() : "FREE"}
             </span>
           </div>
           <div className="pro-banner__copy">
-            <span className="eyebrow eyebrow--lime">Pro membership</span>
-            <h2 className="pro-banner__title" id="pro-title">
-              More power for the documents that matter.
-            </h2>
-            <p className="section-sub">
-              Free accounts unlock all tools and 3 secure-server tasks a day. Pro adds 250 MB files, unlimited
-              tasks, priority processing and an ad-free workspace. Administrators get Pro while payments are offline.
-            </p>
+            <span className="eyebrow eyebrow--lime">{eyebrow}</span>
+            <h2 className="pro-banner__title" id="pro-title">{title}</h2>
+            <p className="section-sub">{sub}</p>
             <div className="pro-feature-grid">
               {PRO_FEATURES.map((feature) => (
                 <div className="pro-feature" key={feature.title}>
@@ -46,8 +73,8 @@ export default function ProMembership() {
               ))}
             </div>
             <div className="pro-banner__actions">
-              <a className="btn btn--primary" href="/pricing">
-                See Pro plans <ArrowRight size={15} aria-hidden="true" />
+              <a className="btn btn--primary" href={ctaHref}>
+                {ctaLabel} <ArrowRight size={15} aria-hidden="true" />
               </a>
               <a className="btn btn--glass" href="/api-docs">
                 API &amp; limits

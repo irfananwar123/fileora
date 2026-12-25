@@ -117,11 +117,13 @@ TIER_RANK = {"FREE": 0, "STARTER_3": 1, "PLUS_5": 2, "PRO_10": 3}
 TOOL_TIER_REQUIREMENTS = {
     # added
     "organize-pdf": "STARTER_3", "repair-pdfa": "PRO_10", "pdf-to-excel": "PRO_10", "pdf-to-ppt": "PRO_10", "excel-to-pdf": "STARTER_3", "html-to-pdf": "STARTER_3", "watermark-pdf": "STARTER_3", "protect-unlock-pdf": "STARTER_3", "pdf-to-word": "PLUS_5", "share-links": "PRO_10",
-    # FREE
+    # FREE (browser/light tools)
     "merge-pdf": "FREE", "split-pdf": "FREE", "compress-pdf": "FREE",
     "rotate-pdf": "FREE", "extract-pdf-pages": "FREE", "inspect-pdf": "FREE",
+    "add-page-numbers": "FREE", "jpg-to-png": "FREE", "png-to-jpg": "FREE",
+    "webp-to-png": "FREE", "image-to-webp": "FREE", "resize-image": "FREE",
     # STARTER_3
-    "add-page-numbers": "STARTER_3", "pdf-to-png": "STARTER_3", "pdf-to-jpg": "STARTER_3",
+    "pdf-to-png": "STARTER_3", "pdf-to-jpg": "STARTER_3",
     "pdf-to-text": "STARTER_3", "image-to-pdf": "STARTER_3", "txt-to-pdf": "STARTER_3",
     "print-studio": "STARTER_3", "scan-enhance": "STARTER_3", "crop-repair": "STARTER_3",
     "form-filler": "STARTER_3", "bates-number": "STARTER_3",
@@ -130,9 +132,7 @@ TOOL_TIER_REQUIREMENTS = {
     "office-convert": "PLUS_5", "convert-pdf": "PLUS_5", "ocr-pdf": "PLUS_5",
     "edit-pdf": "PLUS_5", "summarize-pdf": "PLUS_5", "ai-pdf": "PLUS_5",
     "docx-to-text": "PLUS_5", "pptx-to-text": "PLUS_5", "txt-to-docx": "PLUS_5",
-    "csv-to-xlsx": "PLUS_5", "xlsx-to-csv": "PLUS_5", "jpg-to-png": "PLUS_5",
-    "png-to-jpg": "PLUS_5", "webp-to-png": "PLUS_5", "image-to-webp": "PLUS_5",
-    "resize-image": "PLUS_5",
+    "csv-to-xlsx": "PLUS_5", "xlsx-to-csv": "PLUS_5",
     # PRO_10
     "bank-to-excel": "PRO_10", "redact-audit": "PRO_10", "esign-studio": "PRO_10",
     "protect-sign": "PRO_10", "protect-pdf": "PRO_10", "unlock-pdf": "PRO_10",
