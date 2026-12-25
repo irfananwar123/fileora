@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="750" viewBox="0 0 1200 750">
+ <defs>
+  <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#1F2937"/><stop offset="52%" stop-color="#6366F1"/><stop offset="100%" stop-color="#C7D2FE"/></linearGradient>
+  <radialGradient id="glow" cx="30%" cy="25%" r="60%"><stop offset="0%" stop-color="rgba(255,255,255,0.32)"/><stop offset="100%" stop-color="rgba(255,255,255,0)"/></radialGradient>
+  <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="rgba(255,255,255,0.08)"/></pattern>
+ </defs>
+ <rect width="1200" height="750" fill="url(#bg)"/><rect width="1200" height="750" fill="url(#glow)"/><rect width="1200" height="750" fill="url(#grid)"/>
+ <g transform="translate(64,150)"><rect x="0" y="0" width="96" height="96" rx="28" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.28)"/><g transform="translate(16,16)" fill="none" stroke="rgba(255,255,255,0.78)" stroke-width="2.2" stroke-linecap="round"><rect x="8" y="10" width="48" height="44" rx="8"/><path d="M18 24H46M18 34H40M18 44H34"/></g></g>
+ <text x="64" y="320" font-family="Inter, Arial, Helvetica, sans-serif" font-size="72" font-weight="800" fill="#FFFFFF">WATERMARK</text>
+ <text x="64" y="372" font-family="Inter, Arial, Helvetica, sans-serif" font-size="30" font-weight="500" fill="rgba(255,255,255,0.88)">Stamp brand &amp; text</text>
+ <g transform="translate(64,430)"><rect x="0" y="0" rx="22" ry="22" width="220" height="52" fill="rgba(0,0,0,0.42)" stroke="rgba(255,255,255,0.20)"/><text x="22" y="33" font-family="Inter, Arial, Helvetica, sans-serif" font-size="22" font-weight="700" fill="#FFFFFF">Watermark</text></g>
+ <g transform="translate(700,130) rotate(-6 180 180)"><ellipse cx="190" cy="420" rx="190" ry="28" fill="rgba(0,0,0,0.22)"/><rect x="90" y="10" width="260" height="320" rx="18" fill="#ffffff" fill-opacity="0.96" stroke="rgba(0,0,0,0.08)"/><rect x="120" y="60" width="200" height="14" rx="7" fill="#E5E7EB"/><rect x="120" y="90" width="170" height="10" rx="5" fill="#EEF2F7"/><rect x="120" y="112" width="185" height="10" rx="5" fill="#EEF2F7"/><rect x="120" y="170" width="110" height="34" rx="10" fill="#6366F1" fill-opacity=".22"/><text x="140" y="193" font-family="Inter, Arial, Helvetica, sans-serif" font-size="16" font-weight="700" fill="#1F2937">Watermark</text></g>
+ <text x="64" y="700" font-family="Inter, Arial, Helvetica, sans-serif" font-size="18" font-weight="600" fill="rgba(255,255,255,0.60)">FILEORA</text>
+</svg>

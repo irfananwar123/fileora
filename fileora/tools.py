@@ -26,6 +26,15 @@ TOOLS = [
         "icon": "scissors", "popular": False, "options": [],
     },
     {
+        "id": "split-pdf-by-size", "name": "Split by Size", "category": "organize",
+        "description": "Split a PDF into parts under a target size (e.g. 2 MB) for portals and uploads.",
+        "accept": [".pdf"], "multiple": False, "output": ".zip", "operation": "split_pdf_by_size",
+        "icon": "scissors", "popular": True,
+        "options": [
+            {"key": "max_mb", "label": "Max size per part (MB)", "type": "number", "default": "2", "min": 0.5, "max": 100, "step": 0.5},
+        ],
+    },
+    {
         "id": "extract-pdf-pages", "name": "Extract PDF Pages", "category": "organize",
         "description": "Keep only the pages you need in a new PDF.",
         "accept": [".pdf"], "multiple": False, "output": ".pdf", "operation": "extract_pages",

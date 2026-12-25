@@ -1,0 +1,8 @@
+User-Agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /s/
+Disallow: /billing
+
+Sitemap: https://filetopdf.in/sitemap.xml

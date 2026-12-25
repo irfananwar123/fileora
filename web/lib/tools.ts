@@ -222,6 +222,19 @@ export const TOOLS: Tool[] = [
     popular: false,
   }),
   makeTool({
+    id: "split-pdf-by-size",
+    name: "Split by Size",
+    category: "organize",
+    description: "Split a PDF into parts under a target size (like 2 MB) for portals and uploads.",
+    accept: [".pdf"],
+    multiple: false,
+    output: ".zip",
+    popular: true,
+    options: [
+      { key: "max_mb", label: "Max size per part (MB)", type: "number", default: "2", min: 0.5, max: 100, step: 0.5 },
+    ],
+  }),
+  makeTool({
     id: "extract-pdf-pages",
     name: "Extract PDF Pages",
     category: "organize",

@@ -1,8 +1,7 @@
-:HL["/_next/static/chunks/2ckm4rs6gogdn.css","style"]
-:HL["/_next/static/chunks/3qvialsr0h775.css","style"]
+:HL["/static/studio_app/_next/static/chunks/2ckm4rs6gogdn.css","style"]
+:HL["/static/studio_app/_next/static/chunks/1ac147s5s8u-7.css","style"]
 :HC["/",""]
-:HL["/_next/static/chunks/3hcmr4br3uhgp.css","style"]
 3:[["children",{"s":"__PAGE__","h":160}]]
 2:[["children",{"s":{"n":"slug","t":"d","k":"docx-to-text","s":[]},"h":131168,"c":"$Q3"}]]
 1:[["children",{"s":"tools","h":262240,"c":"$Q2"}]]
-0:{"b":"7bvtKXX5E3CocydOIUXyK","t":{"t":{"s":"","h":262224,"c":"$Q1"}}}
+0:{"b":"2AN-4PVFiOJXCl6wUEUQn","t":{"t":{"s":"","h":262224,"c":"$Q1"}}}

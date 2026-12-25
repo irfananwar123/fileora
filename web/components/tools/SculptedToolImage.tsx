@@ -7,6 +7,7 @@ const META: Record<string, { badge: string; eyebrow: string; title: string; subt
   "compress-pdf": { badge:"18.4 MB → 2.1 MB", eyebrow:"Shrink file size", title:"Compress PDF", subtitle:"Shrink size up to 90%" },
   "merge-pdf": { badge:"PDF + PDF → 1", eyebrow:"Combine into one", title:"Merge PDF", subtitle:"Combine multiple PDFs" },
   "split-pdf": { badge:"1–5 | 6–12", eyebrow:"Extract or cut pages", title:"Split PDF", subtitle:"Cut & extract pages" },
+  "split-pdf-by-size": { badge:"< 2 MB parts", eyebrow:"Split by file size", title:"Split by Size", subtitle:"Make portal-ready PDF parts" },
   "extract-pdf-pages": { badge:"Pick pages", eyebrow:"Pull pages out", title:"Extract Pages", subtitle:"Pull pages you need" },
   "rotate-pdf": { badge:"90° turn", eyebrow:"Fix page orientation", title:"Rotate PDF", subtitle:"Fix page orientation" },
   "add-page-numbers": { badge:"# 1 2 3", eyebrow:"Number every page", title:"Page Numbers", subtitle:"Add clean page labels" },

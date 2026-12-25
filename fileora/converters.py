@@ -307,6 +307,48 @@ def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
                 progress_cb(50 + int(45 * (index + 1) / total), f"Split page {index + 1} of {total}")
         return target, f"{_stem(first)}-split.zip"
 
+    if operation == "split_pdf_by_size":
+        reader = PdfReader(first)
+        total = len(reader.pages)
+        max_mb = float(options.get("max_mb") or options.get("max_size_mb") or 2)
+        max_bytes = max(256 * 1024, int(max_mb * 1024 * 1024))
+        target = _output_path(out_dir, f"{_stem(first)}-size-split.zip")
+        part = 1
+        start = 0
+        with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+            while start < total:
+                _check(cancel_cb)
+                # Try to fit as many pages as possible starting at `start`.
+                end = start
+                last_good = None
+                while end < total:
+                    writer = PdfWriter()
+                    for i in range(start, end + 1):
+                        writer.add_page(reader.pages[i])
+                    buf = io.BytesIO()
+                    writer.write(buf)
+                    size = buf.tell()
+                    if size <= max_bytes or last_good is None:
+                        last_good = (end, buf.getvalue())
+                        end += 1
+                        # if a single page already exceeds limit, still accept it as one part
+                        if size > max_bytes and (end - 1) == start:
+                            break
+                        continue
+                    break
+                if last_good is None:
+                    # should not happen, but keep safe
+                    writer = PdfWriter()
+                    writer.add_page(reader.pages[start])
+                    buf = io.BytesIO(); writer.write(buf)
+                    last_good = (start, buf.getvalue())
+                end_page, data = last_good
+                archive.writestr(f"{_stem(first)}-part-{part:02d}-p{start+1:03d}-to-p{end_page+1:03d}.pdf", data)
+                progress_cb(50 + int(45 * (end_page + 1) / total), f"Created part {part} (pages {start+1}-{end_page+1})")
+                part += 1
+                start = end_page + 1
+        return target, f"{_stem(first)}-size-split.zip"
+
     if operation == "rotate_pdf":
         reader = PdfReader(first)
         angle = int(options.get("angle") or 90)
