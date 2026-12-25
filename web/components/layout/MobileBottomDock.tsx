@@ -19,11 +19,22 @@ export default function MobileBottomDock() {
   const { routeFiles, setDrawerOpen, account } = useStudio();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
+  const [hidden, setHidden] = useState(false);
   const [q, setQ] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const camRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { setSheetOpen(false); setQuickOpen(false); }, [pathname]);
+  useEffect(() => {
+    const onOpen = () => { setHidden(true); setQuickOpen(false); };
+    const onClose = () => setHidden(false);
+    window.addEventListener("fileora:tools-menu-open", onOpen as EventListener);
+    window.addEventListener("fileora:tools-menu-close", onClose as EventListener);
+    return () => {
+      window.removeEventListener("fileora:tools-menu-open", onOpen as EventListener);
+      window.removeEventListener("fileora:tools-menu-close", onClose as EventListener);
+    };
+  }, []);
 
   useEffect(() => {
     if (!sheetOpen) return;
@@ -61,7 +72,7 @@ export default function MobileBottomDock() {
       <input ref={fileRef} type="file" accept="application/pdf,image/*,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.txt" multiple hidden onChange={(e) => { handleFiles(e.target.files); e.currentTarget.value = ""; }} />
       <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { handleFiles(e.target.files); e.currentTarget.value = ""; }} />
 
-      <div className="mobile-dock" aria-label="Mobile navigation">
+      <div className={`mobile-dock ${hidden ? "is-hidden" : ""}`} aria-label="Mobile navigation">
         <a className={`mobile-dock__item ${pathname === "/" ? "is-active" : ""}`} href="/" aria-label="Home">
           <Home size={18} />
           <span>Home</span>

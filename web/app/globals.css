@@ -3985,3 +3985,6 @@ button.chip:hover { background: var(--paper); color: var(--ink); transform: tran
 .mobile-nav__featured-icon { width:44px; height:44px; border-radius:14px; display:flex; align-items:center; justify-content:center; background:#050505; color:#fff; flex:0 0 auto; }
 .mobile-nav__featured-text strong { display:block; font-size:15px; line-height:1.2; }
 .mobile-nav__featured-text small { display:block; margin-top:3px; font-size:12px; color:var(--muted); }
+
+.mobile-dock.is-hidden { transform: translateY(140%); opacity: 0; pointer-events: none; transition: transform .2s ease, opacity .2s ease; }
+.mobile-dock { transition: transform .2s ease, opacity .2s ease; }

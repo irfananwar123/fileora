@@ -8,7 +8,12 @@ export default function MobileToolsRedirect() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const isMobile = window.matchMedia("(max-width: 768px)").matches;
-    if (isMobile) router.replace("/tools");
+    if (!isMobile) return;
+    // Only auto-open tools once per session so users can still tap Home.
+    const key = "fileora_mobile_tools_redirected";
+    if (sessionStorage.getItem(key) === "1") return;
+    sessionStorage.setItem(key, "1");
+    router.replace("/tools");
   }, [router]);
   return null;
 }
