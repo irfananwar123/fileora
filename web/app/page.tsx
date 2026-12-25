@@ -48,6 +48,10 @@ export default function HomePage() {
                 Explore Pro Plans
               </a>
             </div>
+            <div className="trust-bar" aria-label="Privacy trust">
+              <span className="trust-bar__pill">🔒 Browser tools stay on your device</span>
+              <span className="trust-bar__pill">🛡️ Server files can be deleted anytime from History</span>
+            </div>
             <div className="hero-3d-wrap">
               <HeroFloatingDocsClient />
             </div>

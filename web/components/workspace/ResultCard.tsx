@@ -12,12 +12,14 @@ import {
   RotateCcw,
   Share2,
   ShieldCheck,
+  Trash2,
 } from "lucide-react";
 import Confetti from "@/components/mascots/Confetti";
 import ToolChainBar from "./ToolChainBar";
 import { useStudio } from "@/components/providers/StudioProvider";
 import { downloadBlob } from "@/lib/client/fileStore";
 import { webUrl } from "@/lib/client/runtime";
+import { mobileFetch } from "@/lib/client/mobileAuth";
 import { renderPdfBlobPageToDataUrl } from "@/lib/pdf/pdfjs";
 import { formatBytes, type Tool } from "@/lib/tools";
 import type { ResultFile } from "@/lib/types";
@@ -106,12 +108,14 @@ export default function ResultCard({
   result,
   inputFiles,
   onReset,
+  serverJobId,
 }: {
   tool: Tool;
   result: ResultFile;
   inputFiles: File[];
   detail: WorkspaceDetail;
   onReset: () => void;
+  serverJobId?: string | null;
 }) {
   const { toast } = useStudio();
   const [celebrate, setCelebrate] = useState(true);
@@ -163,6 +167,18 @@ export default function ResultCard({
       setQrOpen(true);
     } catch {
       toast("The QR code could not be generated.", "error");
+    }
+  };
+
+  const deleteServerFiles = async () => {
+    if (!serverJobId) return;
+    try {
+      const res = await mobileFetch(`/api/jobs/${serverJobId}/purge`, { method: "POST" });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error || "Could not delete server files.");
+      toast("Server files deleted for this job.", "success");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not delete server files.", "error");
     }
   };
 
@@ -271,6 +287,11 @@ export default function ResultCard({
               <button type="button" className="btn btn--ghost" onClick={onReset}>
                 <RotateCcw size={15} aria-hidden="true" /> New file
               </button>
+              {serverJobId ? (
+                <button type="button" className="btn btn--ghost" onClick={() => void deleteServerFiles()}>
+                  <Trash2 size={15} aria-hidden="true" /> Delete server files
+                </button>
+              ) : null}
             </div>
 
             {qrOpen ? (

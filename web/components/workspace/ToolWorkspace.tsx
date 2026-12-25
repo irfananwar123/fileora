@@ -186,6 +186,7 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
   const [progress, setProgress] = useState({ percent: 0, label: "", detail: "" });
   const [telemetry, setTelemetry] = useState<TelemetryEntry[]>([]);
   const [result, setResult] = useState<ResultFile | null>(null);
+  const [serverJobId, setServerJobId] = useState<string | null>(null);
   const [detail, setDetail] = useState<WorkspaceDetail>({});
   const [error, setError] = useState<string | null>(null);
   const [sampleLoading, setSampleLoading] = useState(false);
@@ -230,6 +231,7 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
       const entries: StagedFile[] = accepted.map((file) => ({ id: uid(), file }));
       setFiles((prev) => (tool.multiple ? [...prev, ...entries] : entries.slice(-1)));
       setResult(null);
+      setServerJobId(null);
       setDetail({});
       setError(null);
       setTelemetry([]);
@@ -414,6 +416,7 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
           if (protect.password) {
             const signed = new File([output.blob], output.name, { type: "application/pdf" });
             const server = await runServerJob("protect-pdf", [signed], { password: protect.password }, report);
+            setServerJobId(server.jobId);
             output = {
               name: server.name,
               blob: server.blob,
@@ -430,6 +433,7 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
         default: {
           if (tool.serverOnly) {
             const job = await runServerJob(tool.id, rawFiles, options, report);
+            setServerJobId(job.jobId);
             output = {
               name: job.name,
               blob: job.blob,
@@ -617,9 +621,11 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
                 result={result}
                 inputFiles={files.map((item) => item.file)}
                 detail={detail}
+                serverJobId={serverJobId}
                 onReset={() => {
                   setFiles([]);
                   setResult(null);
+                  setServerJobId(null);
                   setDetail({});
                   setTelemetry([]);
                   setProgress({ percent: 0, label: "", detail: "" });

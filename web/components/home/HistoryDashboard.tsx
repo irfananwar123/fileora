@@ -359,11 +359,27 @@ export default function HistoryDashboard() {
               account, with one-click re-download and chaining.
             </p>
           </div>
-          {!nativeApp ? (
-            <a className="btn btn--small" href="/dashboard">
-              Full history <ArrowRight size={14} aria-hidden="true" />
-            </a>
-          ) : null}
+          <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center"}}>
+            {account ? (
+              <button type="button" className="btn btn--small btn--ghost" onClick={async () => {
+                try {
+                  const res = await mobileFetch('/api/jobs/purge-all', { method: 'POST' });
+                  const data = await res.json().catch(() => ({} as any));
+                  if (!res.ok) throw new Error((data as any).error || 'Could not delete server files.');
+                  toast('Server files deleted.', 'success');
+                  const r = await mobileFetch('/api/jobs?limit=20');
+                  if (r.ok) { const d = await r.json() as {jobs?: ServerJob[]}; setServerJobs(d.jobs ?? []); }
+                } catch (e) { toast(e instanceof Error ? e.message : 'Could not delete server files.', 'error'); }
+              }}>
+                <Trash2 size={14} aria-hidden="true" /> Purge server files
+              </button>
+            ) : null}
+            {!nativeApp ? (
+              <a className="btn btn--small" href="/dashboard">
+                Full history <ArrowRight size={14} aria-hidden="true" />
+              </a>
+            ) : null}
+          </div>
         </div>
 
         <div className="history-layout">
