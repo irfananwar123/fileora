@@ -126,6 +126,9 @@ export default function StudioShell({ children }: { children: ReactNode }) {
       <NativeBridge />
       <header className="site-header">
         <div className="shell site-header__inner">
+          <div className="header-left-edge">
+            <AllToolsDropdown />
+          </div>
           <a className="brand" href="/" aria-label="Fileora Studio home">
             <span className="brand__mark">
               <img src="/static/assets/logo-mark.svg" alt="" width={30} height={30} />
@@ -174,7 +177,6 @@ export default function StudioShell({ children }: { children: ReactNode }) {
             ))}
           </nav>
           <div className="header-actions">
-            <AllToolsDropdown />
             <a
               className="plan-badge"
               data-tier={plan.tier}

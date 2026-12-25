@@ -77,10 +77,10 @@ export default function MobileBottomDock() {
           <Home size={18} />
           <span>Home</span>
         </a>
-        <button type="button" className="mobile-dock__item" onClick={() => { setQuickOpen(false); setSheetOpen(true); }} aria-label="All tools">
+        <a className={`mobile-dock__item ${pathname === "/tools" || pathname.startsWith("/tools/") ? "is-active" : ""}`} href="/tools" aria-label="All tools" onClick={() => { setQuickOpen(false); setSheetOpen(false); }}>
           <LayoutGrid size={18} />
           <span>Tools</span>
-        </button>
+        </a>
         <button type="button" className="mobile-dock__plus" onClick={() => setQuickOpen((v) => !v)} aria-label="Quick PDF actions" aria-expanded={quickOpen}>
           <FilePlus2 size={22} />
         </button>
