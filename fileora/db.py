@@ -680,34 +680,40 @@ def init_db() -> None:
         _lock_schema_migration(conn)
         if is_postgres():
             for statement in _statements(SCHEMA_POSTGRES):
+                upper = statement.lstrip().upper()
                 try:
-                    conn.execute("SAVEPOINT schema_stmt")
                     conn.execute(statement)
-                    conn.execute("RELEASE SAVEPOINT schema_stmt")
+                    conn.commit()
                 except Exception:
-                    conn.execute("ROLLBACK TO SAVEPOINT schema_stmt")
-                    conn.execute("RELEASE SAVEPOINT schema_stmt")
-                    # Existing DBs may lack columns referenced by a new index;
-                    # ensure_schema_upgrades() adds columns, then we retry below.
-                    if statement.lstrip().upper().startswith("CREATE INDEX"):
+                    # The wrapper rolled this statement's transaction back.
+                    # Defer indexes that reference columns added by later upgrades.
+                    if upper.startswith("CREATE INDEX"):
+                        logger.warning(
+                            "Deferring index until after schema upgrades: %s",
+                            statement[:160],
+                        )
                         deferred_indexes.append(statement)
                         continue
                     raise
-            conn.commit()
         else:
             conn.execute("PRAGMA journal_mode = WAL")
             try:
                 conn.executescript(SCHEMA_SQLITE)
             except Exception:
-                # Existing DBs may lack columns referenced by a new index.
-                # Apply column upgrades, then retry index creation.
                 conn.rollback()
+                # Existing DBs may lack columns referenced by a new index.
                 ensure_schema_upgrades()
                 with closing(connect_db()) as retry:
                     _lock_schema_migration(retry)
                     for statement in _statements(SCHEMA_SQLITE):
                         if statement.lstrip().upper().startswith("CREATE INDEX"):
-                            retry.execute(statement)
+                            try:
+                                retry.execute(statement)
+                            except Exception:
+                                logger.warning(
+                                    "Index still unavailable after upgrades: %s",
+                                    statement[:160],
+                                )
                     retry.commit()
                 return
             conn.commit()
@@ -716,8 +722,11 @@ def init_db() -> None:
         with closing(connect_db()) as conn:
             _lock_schema_migration(conn)
             for statement in deferred_indexes:
-                conn.execute(statement)
-            conn.commit()
+                try:
+                    conn.execute(statement)
+                    conn.commit()
+                except Exception:
+                    logger.exception("Deferred index creation failed: %s", statement[:160])
 
 
 def ensure_schema_upgrades() -> None:
@@ -729,30 +738,41 @@ def ensure_schema_upgrades() -> None:
     """
     with closing(connect_db()) as conn:
         _lock_schema_migration(conn)
-        for statement in _statements(MOBILE_SESSIONS_SCHEMA):
-            conn.execute(statement)
-        for statement in _statements(BILLING_ORDERS_SCHEMA):
-            conn.execute(statement)
-        for statement in _statements(BILLING_EVENTS_SCHEMA):
-            conn.execute(statement)
-        for statement in _statements(SUBSCRIPTION_AUDIT_SCHEMA):
-            conn.execute(statement)
+        upgrade_statements = (
+            _statements(MOBILE_SESSIONS_SCHEMA)
+            + _statements(BILLING_ORDERS_SCHEMA)
+            + _statements(BILLING_EVENTS_SCHEMA)
+            + _statements(SUBSCRIPTION_AUDIT_SCHEMA)
+        )
         if is_postgres():
-            conn.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS heartbeat_at TEXT")
-            conn.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0")
-            conn.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS priority INTEGER NOT NULL DEFAULT 0")
-            conn.execute("CREATE INDEX IF NOT EXISTS idx_jobs_queue ON jobs(status, priority, created_at)")
-            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS pro_expires_at TEXT")
-            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_tier TEXT NOT NULL DEFAULT 'FREE'")
-            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS subscription_status TEXT NOT NULL DEFAULT 'INACTIVE'")
-            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS current_period_start TEXT")
-            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS current_period_end TEXT")
-            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS auto_renew INTEGER NOT NULL DEFAULT 0")
-            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS cancel_at_period_end INTEGER NOT NULL DEFAULT 0")
-            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS provider_subscription_id TEXT")
-            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS next_billing_at TEXT")
-            conn.commit()
+            upgrade_statements = upgrade_statements + [
+                "ALTER TABLE jobs ADD COLUMN IF NOT EXISTS heartbeat_at TEXT",
+                "ALTER TABLE jobs ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE jobs ADD COLUMN IF NOT EXISTS priority INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS pro_expires_at TEXT",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_tier TEXT NOT NULL DEFAULT 'FREE'",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS subscription_status TEXT NOT NULL DEFAULT 'INACTIVE'",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS current_period_start TEXT",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS current_period_end TEXT",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS auto_renew INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS cancel_at_period_end INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS provider_subscription_id TEXT",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS next_billing_at TEXT",
+                "CREATE INDEX IF NOT EXISTS idx_jobs_queue ON jobs(status, priority, created_at)",
+            ]
+            for statement in upgrade_statements:
+                try:
+                    conn.execute(statement)
+                    conn.commit()
+                except Exception:
+                    # Wrapper already rolled this statement back.
+                    if statement.lstrip().upper().startswith("CREATE INDEX"):
+                        logger.warning("Upgrade index skipped (will retry on next start): %s", statement[:160])
+                        continue
+                    raise
             return
+        for statement in upgrade_statements:
+            conn.execute(statement)
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(jobs)").fetchall()}
         if "heartbeat_at" not in columns:
             conn.execute("ALTER TABLE jobs ADD COLUMN heartbeat_at TEXT")
