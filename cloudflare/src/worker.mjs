@@ -500,18 +500,27 @@ async function fetchUpstreamFailover(env, buildAttempt) {
         clearTimeout(timeoutTimer);
         if (response.status >= 500) {
           lastStatus = response.status;
-          try {
-            await response.body?.cancel();
-          } catch {
-            // Ignore cancellation failure while trying the next backend.
-          }
           if (attempt < retries) {
+            try {
+              await response.body?.cancel();
+            } catch {
+              // Ignore cancellation failure while retrying the same backend.
+            }
             if (retryDelayMs > 0) await sleep(retryDelayMs * (attempt + 1));
             continue;
           }
           lastError = new Error(`Backend returned HTTP ${response.status}`);
-          if (!isLastOrigin) break;
-          throw new AllBackendsFailedError(ALL_SERVERS_FAILED_MESSAGE, response.status);
+          if (!isLastOrigin) {
+            try {
+              await response.body?.cancel();
+            } catch {
+              // Ignore cancellation failure while trying the next backend.
+            }
+            break;
+          }
+          // No failover target left: return the backend's real response so the
+          // client sees the actual application error instead of a generic mask.
+          return { response, backendUrl };
         }
         return { response, backendUrl };
       } catch (error) {
