@@ -115,6 +115,8 @@ TIER_RANK = {"FREE": 0, "STARTER_3": 1, "PLUS_5": 2, "PRO_10": 3}
 # the tier's daily high-tool allowance. Keep this map in sync with
 # web/lib/plans/ui.ts requiredTierForTool().
 TOOL_TIER_REQUIREMENTS = {
+    # added
+    "organize-pdf": "STARTER_3", "repair-pdfa": "PRO_10", "pdf-to-excel": "PRO_10", "pdf-to-ppt": "PRO_10", "excel-to-pdf": "STARTER_3", "html-to-pdf": "STARTER_3", "watermark-pdf": "STARTER_3", "protect-unlock-pdf": "STARTER_3", "pdf-to-word": "PLUS_5", "share-links": "PRO_10",
     # FREE
     "merge-pdf": "FREE", "split-pdf": "FREE", "compress-pdf": "FREE",
     "rotate-pdf": "FREE", "extract-pdf-pages": "FREE", "inspect-pdf": "FREE",

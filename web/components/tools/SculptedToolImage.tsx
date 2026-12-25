@@ -51,6 +51,15 @@ const META: Record<string, { badge: string; eyebrow: string; title: string; subt
   "compare-pdf": { badge:"v1 vs v2", eyebrow:"Spot every change", title:"Compare PDF", subtitle:"Spot every change" },
   "redact-audit": { badge:"███ Safe", eyebrow:"Permanently hide PII", title:"Redact PII", subtitle:"Permanently erase data" },
   "share-links": { badge:"Link • 24h", eyebrow:"View-only & expiry", title:"Share Vault", subtitle:"View-only & expiry links" },
+  "organize-pdf": { badge:"Organize pages", eyebrow:"Reorder, rotate & crop", title:"Organize PDF", subtitle:"Reorder, rotate & crop" },
+  "repair-pdfa": { badge:"Repair / PDF-A", eyebrow:"Fix & archive", title:"Repair & PDF/A", subtitle:"Fix broken & archive files" },
+  "pdf-to-excel": { badge:"PDF → XLSX", eyebrow:"Extract tables", title:"PDF to Excel", subtitle:"Extract clean tables" },
+  "pdf-to-ppt": { badge:"PDF → PPTX", eyebrow:"Editable slides", title:"PDF to PPT", subtitle:"Editable .PPTX slides" },
+  "excel-to-pdf": { badge:"XLSX → PDF", eyebrow:"Sheets to PDF", title:"Excel to PDF", subtitle:"Sheets to print PDF" },
+  "html-to-pdf": { badge:"HTML → PDF", eyebrow:"Web to PDF", title:"Web to PDF", subtitle:"Webpages to full PDF" },
+  "watermark-pdf": { badge:"Watermark", eyebrow:"Stamp brand & text", title:"Watermark PDF", subtitle:"Stamp brand & text" },
+  "protect-unlock-pdf": { badge:"AES-256", eyebrow:"Password & security", title:"Lock & Unlock PDF", subtitle:"Password & security" },
+  "pdf-to-word": { badge:"PDF → DOCX", eyebrow:"Editable Word", title:"PDF to Word", subtitle:"Editable .DOCX layout" },
 };
 
 export function getToolArtMeta(toolId: string) {

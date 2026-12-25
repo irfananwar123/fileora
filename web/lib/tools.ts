@@ -997,6 +997,42 @@ export const STUDIO_EXTRAS: Tool[] = [
       },
     ],
   }),
+  {
+    id: "organize-pdf", name: "Organize PDF", description: "Reorder, rotate, and crop pages in one clean workspace (coming soon).", category: "organize", accept: ['.pdf'], multiple: true, output: ".pdf",
+    popular: false, options: [], mascot: "stitch", accent: "#0284C7", accentSoft: "#E0F2FE", special: "split", serverOnly: true, pro: true,
+  },
+  {
+    id: "repair-pdfa", name: "Repair & PDF/A", description: "Fix broken PDFs and convert to archival PDF/A (coming soon).", category: "optimize", accept: ['.pdf'], multiple: false, output: ".pdf",
+    popular: false, options: [], mascot: "vault", accent: "#16A34A", accentSoft: "#DCFCE7", special: "generic", serverOnly: true, pro: true,
+  },
+  {
+    id: "pdf-to-excel", name: "PDF to Excel", description: "Extract tables from PDF into editable Excel sheets (coming soon).", category: "convert-from-pdf", accept: ['.pdf'], multiple: false, output: ".xlsx",
+    popular: false, options: [], mascot: "morph", accent: "#059669", accentSoft: "#D1FAE5", special: "generic", serverOnly: true, pro: true,
+  },
+  {
+    id: "pdf-to-ppt", name: "PDF to PPT", description: "Turn PDF pages into editable PowerPoint slides (coming soon).", category: "convert-from-pdf", accept: ['.pdf'], multiple: false, output: ".pptx",
+    popular: false, options: [], mascot: "morph", accent: "#EA580C", accentSoft: "#FFEDD5", special: "generic", serverOnly: true, pro: true,
+  },
+  {
+    id: "excel-to-pdf", name: "Excel to PDF", description: "Convert spreadsheets to clean printable PDFs (coming soon).", category: "convert-to-pdf", accept: ['.xlsx', '.xls', '.csv'], multiple: false, output: ".pdf",
+    popular: false, options: [], mascot: "morph", accent: "#047857", accentSoft: "#D1FAE5", special: "generic", serverOnly: true, pro: true,
+  },
+  {
+    id: "html-to-pdf", name: "Web to PDF", description: "Save webpages/HTML into full-page PDFs (coming soon).", category: "convert-to-pdf", accept: ['.html', '.htm'], multiple: false, output: ".pdf",
+    popular: false, options: [], mascot: "morph", accent: "#0D9488", accentSoft: "#CCFBF1", special: "generic", serverOnly: true, pro: true,
+  },
+  {
+    id: "watermark-pdf", name: "Watermark PDF", description: "Stamp brand text or logo watermark across pages (coming soon).", category: "security", accept: ['.pdf'], multiple: true, output: ".pdf",
+    popular: false, options: [], mascot: "vault", accent: "#6366F1", accentSoft: "#E0E7FF", special: "protect", serverOnly: true, pro: false,
+  },
+  {
+    id: "protect-unlock-pdf", name: "Lock & Unlock PDF", description: "Password-protect or unlock PDFs in one place (coming soon).", category: "security", accept: ['.pdf'], multiple: true, output: ".pdf",
+    popular: false, options: [], mascot: "vault", accent: "#3F3F46", accentSoft: "#F4F4F5", special: "protect", serverOnly: true, pro: false,
+  },
+  {
+    id: "pdf-to-word", name: "PDF to Word", description: "Convert PDF into an editable Word document (coming soon).", category: "convert-from-pdf", accept: ['.pdf'], multiple: false, output: ".docx",
+    popular: false, options: [], mascot: "morph", accent: "#2563EB", accentSoft: "#DBEAFE", special: "generic", serverOnly: true, pro: true,
+  }
 ];
 
 export const ALL_TOOLS = [...TOOLS, ...STUDIO_EXTRAS];
