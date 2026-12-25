@@ -5,6 +5,7 @@ import ProMembership from "@/components/home/ProMembership";
 import StudioExtras from "@/components/home/StudioExtras";
 import ToolDirectory from "@/components/home/ToolDirectory";
 import AllToolsMenu from "@/components/home/AllToolsMenu";
+import MobileToolsRedirect from "@/components/home/MobileToolsRedirect";
 import AdSlot from "@/components/ads/AdSlot";
 import {
   accentStyle,
@@ -26,6 +27,7 @@ function quickTools(): Tool[] {
 export default function HomePage() {
   return (
     <>
+      <MobileToolsRedirect />
       <section className="hero hero--clario">
         <div className="shell">
           <div className="hero-clario">

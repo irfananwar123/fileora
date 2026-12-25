@@ -24,7 +24,6 @@ import { useStudio } from "@/components/providers/StudioProvider";
 import MobileAuthDialog from "@/components/auth/MobileAuthDialog";
 import NativeBridge from "@/components/native/NativeBridge";
 import CommandPalette from "./CommandPalette";
-import BatchQueueDock from "./BatchQueueDock";
 import RecentDrawer from "./RecentDrawer";
 import MascotCrew from "@/components/mascots/MascotCrew";
 import AllToolsDropdown from "@/components/layout/AllToolsDropdown";
@@ -118,6 +117,10 @@ export default function StudioShell({ children }: { children: ReactNode }) {
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
+  const openToolsMenu = () => {
+    try { window.dispatchEvent(new CustomEvent("fileora:open-tools")); } catch {}
+  };
+
   return (
     <>
       <NativeBridge />
@@ -134,6 +137,24 @@ export default function StudioShell({ children }: { children: ReactNode }) {
           </a>
           <nav className="nav" aria-label="Primary">
             {NAV.map((item) => (
+              item.href === "/tools" ? (
+                <button
+                  key={item.href}
+                  type="button"
+                  className="nav__link nav__link--button"
+                  data-active={isActive(item.href) ? "true" : "false"}
+                  onClick={openToolsMenu}
+                >
+                  {isActive(item.href) ? (
+                    <motion.span
+                      className="nav__pill"
+                      layoutId="studio-nav-pill"
+                      transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                    />
+                  ) : null}
+                  <span className="nav__label">{item.label}</span>
+                </button>
+              ) : (
               <a
                 key={item.href}
                 href={item.href}
@@ -149,6 +170,7 @@ export default function StudioShell({ children }: { children: ReactNode }) {
                 ) : null}
                 <span className="nav__label">{item.label}</span>
               </a>
+              )
             ))}
           </nav>
           <div className="header-actions">
@@ -299,59 +321,42 @@ export default function StudioShell({ children }: { children: ReactNode }) {
         {menuOpen ? (
           <div className="mobile-nav mobile-nav__open">
             <div className="shell">
-              <div className="mobile-nav__row">
-                {NAV.map((item) => (
-                  <a key={item.href} href={item.href} className="chip" onClick={() => setMenuOpen(false)}>
-                    {item.label}
-                  </a>
-                ))}
-                <a className="chip" href="/pricing">
-                  {plan.effective === "PRO" ? `${plan.name} plan` : "Free plan"}
-                </a>
-                <button type="button" className="chip" onClick={() => { setMenuOpen(false); setPaletteOpen(true); }}>
-                  <Search size={13} /> Search
+              <div className="mobile-nav__panel">
+                <button type="button" className="mobile-nav__featured" onClick={() => { setMenuOpen(false); openToolsMenu(); }}>
+                  <span className="mobile-nav__featured-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg></span>
+                  <span className="mobile-nav__featured-text">
+                    <strong>Browse all tools</strong>
+                    <small>Open the full tools menu</small>
+                  </span>
                 </button>
-                {account ? (
-                  <>
-                    {nativeApp ? (
-                      <button
-                        type="button"
-                        className="chip"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          setDrawerOpen(true);
-                        }}
-                      >
-                        Dashboard
-                      </button>
-                    ) : (
-                      <a className="chip" href="/dashboard" onClick={() => setMenuOpen(false)}>
-                        Dashboard
-                      </a>
-                    )}
-                    <button
-                      type="button"
-                      className="chip"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        setDrawerOpen(true);
-                      }}
-                    >
-                      Recent files
-                    </button>
-                    <button type="button" className="chip" onClick={signOut}>
-                      Sign out
-                    </button>
-                  </>
-                ) : nativeApp ? (
-                  <button type="button" className="chip" onClick={openAuth}>
-                    Sign in
-                  </button>
-                ) : (
-                  <a className="chip" href={`/login?next=${encodeURIComponent(pathname)}`}>
-                    Sign in
+                <div className="mobile-nav__row">
+                  {NAV.filter((item) => item.href !== "/tools").map((item) => (
+                    <a key={item.href} href={item.href} className="chip" onClick={() => setMenuOpen(false)}>
+                      {item.label}
+                    </a>
+                  ))}
+                  <a className="chip" href="/pricing">
+                    {plan.effective === "PRO" ? `${plan.name} plan` : "Free plan"}
                   </a>
-                )}
+                  <button type="button" className="chip" onClick={() => { setMenuOpen(false); setPaletteOpen(true); }}>
+                    <Search size={13} /> Search
+                  </button>
+                  {account ? (
+                    <>
+                      {nativeApp ? (
+                        <button type="button" className="chip" onClick={() => { setMenuOpen(false); setDrawerOpen(true); }}>Dashboard</button>
+                      ) : (
+                        <a className="chip" href="/dashboard" onClick={() => setMenuOpen(false)}>Dashboard</a>
+                      )}
+                      <button type="button" className="chip" onClick={() => { setMenuOpen(false); setDrawerOpen(true); }}>Recent files</button>
+                      <button type="button" className="chip" onClick={signOut}>Sign out</button>
+                    </>
+                  ) : nativeApp ? (
+                    <button type="button" className="chip" onClick={openAuth}>Sign in</button>
+                  ) : (
+                    <a className="chip" href={`/login?next=${encodeURIComponent(pathname)}`}>Sign in</a>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -440,7 +445,6 @@ export default function StudioShell({ children }: { children: ReactNode }) {
 
       <CommandPalette />
       <RecentDrawer />
-      <BatchQueueDock />
       <MobileAuthDialog />
       <MobileBottomDock />
 

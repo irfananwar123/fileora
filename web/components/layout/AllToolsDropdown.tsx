@@ -33,6 +33,11 @@ export default function AllToolsDropdown() {
   const myTier: PlanTier = (plan.planTier as PlanTier) || (plan.effective === "PRO" ? "PRO_10" : "FREE");
 
   useEffect(() => { setOpen(false); }, [pathname]);
+  useEffect(() => {
+    const openMenu = () => setOpen(true);
+    window.addEventListener("fileora:open-tools", openMenu as EventListener);
+    return () => window.removeEventListener("fileora:open-tools", openMenu as EventListener);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
