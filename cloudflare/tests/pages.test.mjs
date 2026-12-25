@@ -27,7 +27,7 @@ test("P1: Pages advanced-mode output is self-contained and routes APIs through t
     assert.doesNotMatch(source, /from\s+["']\.\/backend-config\.mjs["']/);
     assert.doesNotMatch(source, /from\s+["']\.\.\/\.\.\//);
     assert.match(source, /backend-4sw7\.onrender\.com/);
-    assert.match(source, /fileora-backend\.onrender\.com/);
+    assert.doesNotMatch(source, /fileora-backend\.onrender\.com/);
 
     const bundled = await import(pathToFileURL(workerPath).href);
     assert.equal(typeof bundled.default?.fetch, "function");

@@ -1,9 +1,8 @@
 {
   "backendOrigins": [
-    "https://fileora-backend-4sw7.onrender.com",
-    "https://fileora-backend.onrender.com"
+    "https://fileora-backend-4sw7.onrender.com"
   ],
   "requestTimeoutMs": 90000,
-  "allServersFailedMessage": "Fileora couldn't reach either server. Both servers are unavailable right now. Please try again in a moment.",
-  "allServersTimedOutMessage": "Both Fileora servers took too long to respond. Please try again in a moment."
+  "allServersFailedMessage": "Fileora couldn't reach the server right now. Please try again in a moment.",
+  "allServersTimedOutMessage": "The Fileora server took too long to respond. Please try again in a moment."
 }

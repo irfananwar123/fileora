@@ -18,13 +18,11 @@ therefore:
    server: `/api/*`, `/login`, `/register`, `/logout`, `/dashboard`, `/admin`,
    `/health`, and the legacy `/static/css/*`, `/static/js/*` assets used by the
    Flask login/admin templates.
-3. Keep the browser on the Cloudflare origin and proxy to both Render
-   backends. The NEW backend (`https://fileora-backend-4sw7.onrender.com`) is
-   primary and the OLD backend (`https://fileora-backend.onrender.com`) is the
-   backup. Both URLs and the 90-second timeout live in
-   `web/lib/client/backendConfig.json`, shared by the Worker and frontend.
-   Flask session cookies stay first-party to the Cloudflare host, and no CORS
-   changes are needed for normal website requests.
+3. Keep the browser on the Cloudflare origin and proxy to the Render
+   backend. The backend URL and the 90-second timeout live in
+   `web/lib/client/backendConfig.json` (single source of truth), shared by the
+   Worker and frontend. Flask session cookies stay first-party to the
+   Cloudflare host, and no CORS changes are needed for normal website requests.
 
 OpenNext Cloudflare is not used. It transforms the Next.js build into a Worker
 runtime for server rendering, which this statically exported app does not need
@@ -36,7 +34,7 @@ and which would add a larger compatibility surface without adding functionality.
 | --- | --- |
 | `wrangler.jsonc` | Worker config: static assets binding, `run_worker_first` routes, guest tool allowlist |
 | `src/backend-config.mjs` | Re-exports the shared backend list/timeout from `web/lib/client/backendConfig.json` |
-| `src/worker.mjs` | Reverse proxy with backend failover, CSRF-origin rewrite, cookie preservation, guest gate for locked tool pages |
+| `src/worker.mjs` | Reverse proxy to the configured backend, CSRF-origin rewrite, cookie preservation, guest gate for locked tool pages |
 | `build.mjs` | Builds the Next static export with `CLOUDFLARE_BUILD=1`, copies backend static assets, writes `dist/_headers`, validates output |
 | `pages.mjs` | Emits the self-contained Pages advanced-mode artifacts: `dist/_worker.js` (esbuild bundle of `src/worker.mjs`) and `dist/_routes.json` |
 | `static-headers.mjs` | Shared static asset security-header definitions used by `build.mjs` |

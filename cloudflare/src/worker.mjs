@@ -730,7 +730,7 @@ async function proxyToBackend(request, env, incoming, pathname, method) {
       ? error.message
       : configurationError
         ? "The Fileora service is temporarily unavailable. Please try again."
-        : "Fileora couldn't reach either server. Both servers are unavailable right now. Please try again in a moment.";
+        : "Fileora couldn't reach the server right now. Please try again in a moment.";
     const detail = error instanceof Error ? error.message : "network error";
     console.error("Fileora backend proxy failure:", detail);
     const extraHeaders = { "Retry-After": "5" };
@@ -797,7 +797,7 @@ export default {
         ? error.message
         : error instanceof ProxyConfigurationError
           ? "The Fileora service is temporarily unavailable. Please try again."
-          : "Fileora couldn't reach either server. Both servers are unavailable right now. Please try again in a moment.";
+          : "Fileora couldn't reach the server right now. Please try again in a moment.";
       const extraHeaders = { "Retry-After": "5" };
       if (isApiPath(pathname)) return jsonError(userMessage, status, extraHeaders);
       return pageError(userMessage, status, extraHeaders);

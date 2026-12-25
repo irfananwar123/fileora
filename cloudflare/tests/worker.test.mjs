@@ -759,9 +759,9 @@ test("L2: failed /api exact request returns JSON, not an HTML page", async () =>
   }
 });
 
-test("F1: uses the NEW backend first and fails over to the OLD backup on network errors", async () => {
-  const PRIMARY = "https://fileora-backend-4sw7.onrender.com";
-  const BACKUP = "https://fileora-backend.onrender.com";
+test("F1: uses the primary backend first and fails over to a backup on network errors", async () => {
+  const PRIMARY = "https://primary.fileora.test";
+  const BACKUP = "https://backup.fileora.test";
   const calls = [];
   globalThis.fetch = async (url) => {
     calls.push(String(url));
@@ -782,8 +782,8 @@ test("F1: uses the NEW backend first and fails over to the OLD backup on network
 });
 
 test("F2: fails over on any HTTP 5xx, including uploads and downloads", async () => {
-  const PRIMARY = "https://fileora-backend-4sw7.onrender.com";
-  const BACKUP = "https://fileora-backend.onrender.com";
+  const PRIMARY = "https://primary.fileora.test";
+  const BACKUP = "https://backup.fileora.test";
   const calls = [];
   globalThis.fetch = async (url, init) => {
     calls.push({ url: String(url), init });
@@ -856,7 +856,7 @@ test("F3: uses a full independent timeout per backend and shows a clear error if
   assert.equal(calls, 2);
   assert.equal(response.status, 502);
   const data = await response.json();
-  assert.match(data.error, /either server|two servers|both servers/i);
+  assert.match(data.error, /couldn't reach|unavailable|try again/i);
   assert.equal(response.headers.get("retry-after"), "5");
 
   const timeouts = [];
