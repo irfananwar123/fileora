@@ -73,6 +73,15 @@ export default function AllToolsDropdown() {
 
       {open ? (
         <div className="tools-dd__panel" role="dialog" aria-label="All tools menu">
+          <div className="tools-dd__mobile-head">
+            <div>
+              <strong>All Tools</strong>
+              <span>{filtered.length} tools</span>
+            </div>
+            <button type="button" className="tools-dd__close" onClick={() => setOpen(false)} aria-label="Close all tools">
+              <span aria-hidden="true">×</span>
+            </button>
+          </div>
           <div className="tools-dd__search">
             <Search size={14} aria-hidden="true" />
             <input

@@ -36,12 +36,12 @@ export async function generateMetadata({ params }: { params: Promise<{ tool: str
 }
 
 function relatedTools(slug: string) {
-  const picks = ["compress-pdf", "merge-pdf", "split-pdf", "pdf-to-docx", "edit-pdf", "ai-pdf"];
+  const picks = ["compress-pdf", "merge-pdf", "split-pdf", "pdf-to-docx", "edit-pdf", "ai-pdf", "pdf-to-jpg", "image-to-pdf"];
   return picks
     .filter((s) => s !== slug)
     .map((s) => ALL_TOOLS.find((t) => t.id === s))
     .filter((t): t is NonNullable<typeof t> => Boolean(t))
-    .slice(0, 6);
+    .slice(0, 8);
 }
 
 export default async function ToolPage({ params }: { params: Promise<{ tool: string }> }) {
@@ -92,54 +92,90 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
       />
       <ToolWorkspace tool={config.source} />
 
-      <section className="section" aria-labelledby="tool-seo-heading">
+      <section className="tool-related-top" aria-label="More useful tools">
         <div className="shell">
-          <div className="section__head">
+          <div className="tool-related-top__head">
             <div>
-              <span className="eyebrow eyebrow--violet">How it works</span>
-              <h2 className="section-title section-title--left" id="tool-seo-heading">
-                {config.seo.h1}
-              </h2>
-              <p className="section-sub" style={{ marginLeft: 0, textAlign: "left" }}>
-                {config.seo.subtitle}
-              </p>
+              <span className="eyebrow eyebrow--violet">More useful tools</span>
+              <h2 className="tool-related-top__title">Try another popular tool</h2>
+            </div>
+            <a className="btn btn--small btn--ghost" href="/tools">See all tools</a>
+          </div>
+          <div className="tool-related-top__grid">
+            {related.map((t) => (
+              <a key={t.id} className="tool-related-top__card" href={`/${t.id}`}>
+                <span className="tool-related-top__img">
+                  <img src={`/images/tools/${t.id}.svg`} alt="" loading="lazy" width={56} height={56} />
+                </span>
+                <span className="tool-related-top__meta">
+                  <span className="tool-related-top__name">{t.name}</span>
+                  <span className="tool-related-top__desc">{t.description}</span>
+                </span>
+              </a>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="tool-seo" aria-labelledby="tool-seo-heading">
+        <div className="shell">
+          <div className="tool-seo__head">
+            <span className="eyebrow eyebrow--violet">How it works</span>
+            <h2 className="tool-seo__title" id="tool-seo-heading">{config.seo.h1}</h2>
+            <p className="tool-seo__sub">{config.seo.subtitle}</p>
+          </div>
+
+          <div className="tool-seo__steps">
+            <article className="tool-seo__step">
+              <div className="tool-seo__step-num">01</div>
+              <div className="tool-seo__step-icon" aria-hidden="true">
+                <img src={`/images/tools/${config.slug}.svg`} alt="" width={44} height={44} loading="lazy" />
+              </div>
+              <h3>Upload your file</h3>
+              <p>Select your file and choose the {config.name} options that fit your task.</p>
+            </article>
+            <article className="tool-seo__step">
+              <div className="tool-seo__step-num">02</div>
+              <div className="tool-seo__step-icon tool-seo__step-icon--accent" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+              </div>
+              <h3>Process securely</h3>
+              <p>Fileora runs the workflow with clear plan limits and server-side account checks.</p>
+            </article>
+            <article className="tool-seo__step">
+              <div className="tool-seo__step-num">03</div>
+              <div className="tool-seo__step-icon tool-seo__step-icon--ok" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 6 9 17l-5-5"/></svg>
+              </div>
+              <h3>Download result</h3>
+              <p>Get your output fast and continue with another tool when you need it.</p>
+            </article>
+          </div>
+
+          <div className="tool-seo__faq-wrap">
+            <div className="tool-seo__faq-head">
+              <span className="eyebrow">FAQ</span>
+              <h3 className="tool-seo__faq-title">Questions about {config.name}</h3>
+            </div>
+            <div className="tool-seo__faq-grid">
+              {config.faqs.map((faq) => (
+                <details className="tool-seo__faq" key={faq.question}>
+                  <summary>
+                    <span>{faq.question}</span>
+                    <span className="tool-seo__faq-plus" aria-hidden="true">+</span>
+                  </summary>
+                  <p>{faq.answer}</p>
+                </details>
+              ))}
             </div>
           </div>
 
-          <div className="feature-grid" style={{ marginBottom: 24 }}>
-            <article className="card">
-              <div className="card__icon" aria-hidden="true">1</div>
-              <h3 className="card__title">Upload your file</h3>
-              <p className="card__sub">Choose your file and select {config.name} options.</p>
-            </article>
-            <article className="card">
-              <div className="card__icon" aria-hidden="true">2</div>
-              <h3 className="card__title">Process securely</h3>
-              <p className="card__sub">Fileora runs the tool workflow with clear plan limits and account controls.</p>
-            </article>
-            <article className="card">
-              <div className="card__icon" aria-hidden="true">3</div>
-              <h3 className="card__title">Download the result</h3>
-              <p className="card__sub">Get your output fast and continue with related tools if needed.</p>
-            </article>
-          </div>
-
-          <div className="faq-grid" aria-label={`${config.name} frequently asked questions`}>
-            {config.faqs.map((faq) => (
-              <details className="faq" key={faq.question}>
-                <summary>{faq.question}</summary>
-                <p>{faq.answer}</p>
-              </details>
-            ))}
-          </div>
-
-          <div style={{ marginTop: 24, display: "flex", gap: 10, flexWrap: "wrap" }} aria-label="Related tools">
+          <div className="tool-seo__bottom-links" aria-label="More tools">
+            <span className="tool-seo__bottom-label">More useful tools:</span>
             {related.map((t) => (
-              <a key={t.id} className="chip" href={`/${t.id}`}>
-                {t.name}
-              </a>
+              <a key={t.id} className="chip" href={`/${t.id}`}>{t.name}</a>
             ))}
-            <a className="chip" href="/tools">All tools</a>
+            <a className="chip chip--primary" href="/tools">All tools</a>
           </div>
         </div>
       </section>
