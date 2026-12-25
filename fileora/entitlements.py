@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
-from .plans import TIER_LIMITS, limits_for, normalize_plan_tier
+from .plans import TIER_LIMITS, limits_for, normalize_plan_tier, queue_label
 
 
 def _setting(config, key: str, default=None):
@@ -100,7 +100,7 @@ def resolve_effective_tier(user: dict[str, Any] | None, config=None) -> str:
 def effective_plan(user: dict[str, Any] | None, config) -> str:
     """Backward-compatible plan name for existing callers/UI."""
     tier = resolve_effective_tier(user, config)
-    return "Pro" if tier != "FREE" else "Free"
+    return "PRO" if tier != "FREE" else "FREE"
 
 
 def entitlements(user: dict[str, Any] | None, config) -> dict[str, Any]:
@@ -113,7 +113,7 @@ def entitlements(user: dict[str, Any] | None, config) -> dict[str, Any]:
     expired = bool(end_dt and end_dt <= datetime.now(timezone.utc) and not active)
     status = "ACTIVE" if active else ("EXPIRED" if expired else "INACTIVE")
     return {
-        "plan": "Pro" if tier != "FREE" else "Free",
+        "plan": "PRO" if tier != "FREE" else "FREE",
         "planTier": tier,
         "planName": limits["name"],
         "subscriptionStatus": status,
@@ -133,6 +133,11 @@ def entitlements(user: dict[str, Any] | None, config) -> dict[str, Any]:
             "historyDays": limits["historyDays"],
             "aiCreditsMonth": limits["aiCreditsMonth"],
             "priorityQueue": limits["priorityQueue"],
+            "serverPriority": limits["serverPriority"],
+            "serverDelayMs": limits["serverDelayMs"],
+            "downloadKbps": limits["downloadKbps"],
+            "highToolsPerDay": limits["highToolsPerDay"],
+            "queueLabel": queue_label(tier),
         },
     }
 

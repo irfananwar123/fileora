@@ -59,13 +59,23 @@ export default function ToolDirectory() {
   const guestLocked = accountReady && !account;
   const myTier: PlanTier = (plan.planTier as PlanTier) || (plan.effective === "PRO" ? "PRO_10" : "FREE");
 
+  // "My plan tools" keeps tier-gated tools the user may actually use:
+  // tier rank must be satisfied, and FREE users may run one high-tier
+  // server tool per day as a trial while quota remains.
+  const canUseToolByTier = (toolId: string) => {
+    const required = requiredTierForTool(toolId);
+    if (TIER_RANK[required] <= TIER_RANK[myTier]) return true;
+    if (myTier === "FREE" && required !== "FREE" && (plan.highToolsRemaining ?? 0) > 0) return true;
+    return false;
+  };
+
   const filtered = useMemo(
     () => TOOLS.filter((tool) => {
       if (category !== "all" && tool.category !== category) return false;
       const intentDef = INTENTS.find((i) => i.id === intent);
       if (intentDef?.ids && !intentDef.ids.has(tool.id)) return false;
       if (!matches(tool, query)) return false;
-      if (view === "my") return TIER_RANK[requiredTierForTool(tool.id)] <= TIER_RANK[myTier];
+      if (view === "my") return canUseToolByTier(tool.id);
       return true;
     }),
     [query, category, intent, view, myTier],
@@ -122,7 +132,7 @@ export default function ToolDirectory() {
         {filtered.map((tool) => {
           const locked = guestLocked && !isGuestTool(tool.id);
           const requiredTier = requiredTierForTool(tool.id);
-          const tierLocked = TIER_RANK[requiredTier] > TIER_RANK[myTier];
+          const tierLocked = !canUseToolByTier(tool.id);
           return (
           <a
             key={tool.id}

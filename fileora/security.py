@@ -106,6 +106,30 @@ def native_bearer_api_path(path: str) -> bool:
     )
 
 
+# Account columns read for authentication/entitlements. Never include
+# password_hash here: current_user() is returned verbatim by /api/me.
+ACCOUNT_COLUMNS = (
+    "id",
+    "name",
+    "email",
+    "role",
+    "plan",
+    "plan_tier",
+    "subscription_status",
+    "current_period_start",
+    "current_period_end",
+    "auto_renew",
+    "cancel_at_period_end",
+    "provider_subscription_id",
+    "next_billing_at",
+    "pro_expires_at",
+    "created_at",
+    "last_login_at",
+)
+ACCOUNT_SELECT = ",".join(ACCOUNT_COLUMNS)
+ACCOUNT_SELECT_U = ",".join(f"u.{column}" for column in ACCOUNT_COLUMNS)
+
+
 def current_user() -> dict | None:
     if hasattr(g, "_current_user"):
         return g._current_user
@@ -118,7 +142,7 @@ def current_user() -> dict | None:
             try:
                 row = query_one(
                     conn,
-                    "SELECT id,name,email,role,plan,pro_expires_at,created_at,last_login_at FROM users WHERE id=?",
+                    f"SELECT {ACCOUNT_SELECT} FROM users WHERE id=?",
                     (uid,),
                 )
             finally:
@@ -210,8 +234,7 @@ def mobile_user() -> dict | None:
             try:
                 row = query_one(
                     conn,
-                    """SELECT u.id,u.name,u.email,u.role,u.plan,u.pro_expires_at,u.created_at,
-                              u.last_login_at,s.expires_at AS mobile_session_expires_at
+                    f"""SELECT {ACCOUNT_SELECT_U}, s.expires_at AS mobile_session_expires_at
                        FROM users u JOIN mobile_sessions s ON s.user_id=u.id
                        WHERE s.id=? AND u.id=? AND s.revoked_at IS NULL""",
                     (identity["session_id"], identity["user_id"]),

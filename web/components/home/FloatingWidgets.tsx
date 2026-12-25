@@ -70,12 +70,12 @@ export default function FloatingWidgets() {
         </span>
         <div className="quota-ring" style={{ "--ring": ring } as CSSProperties}>
           <div className="quota-ring__inner">
-            <strong className="num">{plan.tier === "pro" ? "∞" : plan.remaining ?? 0}</strong>
+            <strong className="num">{plan.effective === "PRO" ? "∞" : plan.remaining ?? 0}</strong>
             <span>tasks left</span>
           </div>
         </div>
         <span className="widget__foot">
-          {plan.tier === "pro" ? "PRO · unlimited" : `${plan.name} plan · ${plan.maxFileMb} MB max`}
+          {plan.effective === "PRO" ? "PRO · unlimited" : `${plan.name} plan · ${plan.maxFileMb} MB max`}
         </span>
       </aside>
 

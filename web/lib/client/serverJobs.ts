@@ -3,6 +3,28 @@ import { apiFetch } from "@/lib/client/apiClient";
 import { ALL_SERVERS_FAILED_MESSAGE } from "@/lib/client/backendConfig";
 import { fetchAuthorizedBlob, mobileFetch, mobileMe } from "@/lib/client/mobileAuth";
 import { isNativeApp } from "@/lib/client/runtime";
+import type { PlanTier } from "@/lib/plans/ui";
+
+export type PlanTierId = PlanTier;
+
+export type PlanLimitFields = {
+  dailyTasks: number | null;
+  maxFileMb: number;
+  maxPages: number | null;
+  batch: number;
+  historyDays: number;
+  aiCreditsMonth: number | null;
+  priorityQueue: boolean;
+  serverPriority: number;
+  serverDelayMs: number;
+  downloadKbps: number | null;
+  queueLabel: string;
+  highToolsPerDay: number | null;
+  usedToday?: number;
+  remaining?: number | null;
+  highToolsUsedToday?: number;
+  highToolsRemaining?: number | null;
+};
 
 export type ServerUser = {
   id: string;
@@ -18,13 +40,11 @@ export type ServerUser = {
   adFree?: boolean;
   admin?: boolean;
   paymentsEnabled?: boolean;
-  limits?: {
-    dailyTasks: number | null;
-    maxFileMb: number;
-    maxPages: number | null;
-    batch: number;
-    historyDays: number;
-  };
+  enforced?: boolean;
+  autoRenew?: boolean;
+  cancelAtPeriodEnd?: boolean;
+  nextBillingAt?: string | null;
+  limits?: PlanLimitFields;
 } | null;
 
 export type PlanInfo = {
@@ -51,6 +71,13 @@ export type PlanInfo = {
   paymentsEnabled?: boolean;
   aiCreditsMonth?: number | null;
   priorityQueue?: boolean;
+  serverPriority?: number;
+  serverDelayMs?: number;
+  downloadKbps?: number | null;
+  queueLabel?: string;
+  highToolsPerDay?: number | null;
+  highToolsUsedToday?: number;
+  highToolsRemaining?: number | null;
 };
 
 export const FREE_PLAN: PlanInfo = {
@@ -77,6 +104,13 @@ export const FREE_PLAN: PlanInfo = {
   paymentsEnabled: false,
   aiCreditsMonth: 0,
   priorityQueue: false,
+  serverPriority: 0,
+  serverDelayMs: 2500,
+  downloadKbps: 96,
+  queueLabel: "standard",
+  highToolsPerDay: 1,
+  highToolsUsedToday: 0,
+  highToolsRemaining: 1,
 };
 
 export type ServerSession = {
@@ -85,40 +119,147 @@ export type ServerSession = {
   plan: PlanInfo;
 };
 
+function defaultPlan(tier: PlanTier): PlanInfo {
+  if (tier === "FREE") return { ...FREE_PLAN, planTier: "FREE" };
+  if (tier === "STARTER_3") {
+    return {
+      ...FREE_PLAN,
+      tier: "starter",
+      name: "Starter",
+      dailyTasks: 20,
+      remaining: 20,
+      maxFileMb: 50,
+      maxPages: 100,
+      batch: 5,
+      historyDays: 7,
+      effective: "PRO",
+      planTier: "STARTER_3",
+      planName: "Starter",
+      subscriptionStatus: "ACTIVE",
+      autoRenew: false,
+      adFree: true,
+      admin: false,
+      paymentsEnabled: false,
+      priorityQueue: true,
+      serverPriority: 1,
+      serverDelayMs: 0,
+      downloadKbps: 1024,
+      queueLabel: "priority",
+      highToolsPerDay: 20,
+      highToolsUsedToday: 0,
+      highToolsRemaining: 20,
+    };
+  }
+  if (tier === "PLUS_5") {
+    return {
+      ...FREE_PLAN,
+      tier: "plus",
+      name: "Plus",
+      dailyTasks: null,
+      remaining: null,
+      maxFileMb: 150,
+      maxPages: null,
+      batch: 25,
+      historyDays: 30,
+      effective: "PRO",
+      planTier: "PLUS_5",
+      planName: "Plus",
+      subscriptionStatus: "ACTIVE",
+      autoRenew: false,
+      adFree: true,
+      admin: false,
+      paymentsEnabled: false,
+      priorityQueue: true,
+      serverPriority: 2,
+      serverDelayMs: 0,
+      downloadKbps: 4096,
+      queueLabel: "priority",
+      highToolsPerDay: null,
+      highToolsUsedToday: 0,
+      highToolsRemaining: null,
+    };
+  }
+  return {
+    ...FREE_PLAN,
+    tier: "pro",
+    name: "Pro",
+    dailyTasks: null,
+    remaining: null,
+    maxFileMb: 500,
+    maxPages: null,
+    batch: 50,
+    historyDays: 90,
+    effective: "PRO",
+    planTier: "PRO_10",
+    planName: "Pro",
+    subscriptionStatus: "ACTIVE",
+    autoRenew: false,
+    adFree: true,
+    admin: false,
+    paymentsEnabled: false,
+    priorityQueue: true,
+    serverPriority: 3,
+    serverDelayMs: 0,
+    downloadKbps: null,
+    queueLabel: "pro-priority",
+    highToolsPerDay: null,
+    highToolsUsedToday: 0,
+    highToolsRemaining: null,
+  };
+}
+
 /**
  * The server is the source of truth for entitlements. Both /api/session and
  * the mobile login/me payloads expose `effectivePlan`, so we never promote a
  * raw stored plan string (expired, unpaid or malformed) to Pro in the UI.
  */
 export function planForUser(user: ServerUser): PlanInfo {
-  if (!user) return FREE_PLAN;
+  if (!user) return defaultPlan("FREE");
   const admin = Boolean(user.admin ?? user.role === "admin");
   const effective = String(user.effectivePlan || (admin ? "PRO" : "FREE")).toUpperCase();
+  let planTier: PlanTier = (user.planTier as PlanTier) || (effective === "PRO" ? "PRO_10" : "FREE");
+  if (!["FREE", "STARTER_3", "PLUS_5", "PRO_10"].includes(planTier)) {
+    planTier = effective === "PRO" ? "PRO_10" : "FREE";
+  }
+  const base = defaultPlan(planTier);
   const limits = user.limits;
-  const planTier = user.planTier || (effective === "PRO" ? "PRO_10" : "FREE");
-  const tier = planTier === "STARTER_3" ? "starter" : planTier === "PLUS_5" ? "plus" : planTier === "PRO_10" ? "pro" : "free";
-  const name = user.planName || (user.plan && user.plan.toLowerCase() !== "free" ? user.plan : (effective === "PRO" ? "Pro" : "Free"));
-  const base: PlanInfo = {
-    ...FREE_PLAN,
-    tier,
-    name,
-    dailyTasks: limits?.dailyTasks ?? (effective === "PRO" ? null : FREE_PLAN.dailyTasks),
-    remaining: limits?.dailyTasks ?? (effective === "PRO" ? null : FREE_PLAN.dailyTasks),
-    maxFileMb: limits?.maxFileMb ?? (effective === "PRO" ? 250 : FREE_PLAN.maxFileMb),
-    maxPages: limits?.maxPages ?? (effective === "PRO" ? null : FREE_PLAN.maxPages),
-    batch: limits?.batch ?? (effective === "PRO" ? 50 : FREE_PLAN.batch),
-    historyDays: limits?.historyDays ?? (effective === "PRO" ? 90 : FREE_PLAN.historyDays),
-    admin,
-    adFree: Boolean(user.adFree) || effective === "PRO",
-    paymentsEnabled: Boolean(user.paymentsEnabled),
-    enforced: true,
-    effective: effective === "PRO" ? "PRO" : "FREE",
+  const dailyTasks = limits?.dailyTasks ?? base.dailyTasks;
+  const usedToday = limits?.usedToday ?? base.usedToday;
+  const remaining = limits?.remaining ?? (dailyTasks === null ? null : Math.max(0, dailyTasks - usedToday));
+  const highToolsPerDay = limits?.highToolsPerDay ?? base.highToolsPerDay ?? null;
+  const highToolsUsedToday = limits?.highToolsUsedToday ?? base.highToolsUsedToday ?? 0;
+  const highToolsRemaining = limits?.highToolsRemaining ?? (highToolsPerDay === null ? null : Math.max(0, highToolsPerDay - highToolsUsedToday));
+  return {
+    ...base,
     planTier,
-    planName: name,
-    subscriptionStatus: user.subscriptionStatus || (effective === "PRO" ? "ACTIVE" : "INACTIVE"),
+    name: user.planName || base.name,
+    dailyTasks,
+    usedToday,
+    remaining,
+    maxFileMb: limits?.maxFileMb ?? base.maxFileMb,
+    maxPages: limits?.maxPages ?? base.maxPages,
+    batch: limits?.batch ?? base.batch,
+    historyDays: limits?.historyDays ?? base.historyDays,
+    aiCreditsMonth: limits?.aiCreditsMonth ?? base.aiCreditsMonth,
+    priorityQueue: limits?.priorityQueue ?? base.priorityQueue,
+    serverPriority: limits?.serverPriority ?? base.serverPriority,
+    serverDelayMs: limits?.serverDelayMs ?? base.serverDelayMs,
+    downloadKbps: limits?.downloadKbps ?? base.downloadKbps,
+    queueLabel: limits?.queueLabel ?? base.queueLabel,
+    highToolsPerDay,
+    highToolsUsedToday,
+    highToolsRemaining,
+    effective: planTier === "FREE" ? "FREE" : "PRO",
+    admin: Boolean(user.admin ?? admin),
+    adFree: user.adFree ?? planTier !== "FREE",
+    paymentsEnabled: Boolean(user.paymentsEnabled),
+    enforced: user.enforced ?? true,
+    subscriptionStatus: user.subscriptionStatus || (planTier === "FREE" ? "INACTIVE" : "ACTIVE"),
     currentPeriodEnd: user.currentPeriodEnd ?? null,
+    autoRenew: user.autoRenew ?? false,
+    cancelAtPeriodEnd: user.cancelAtPeriodEnd ?? false,
+    nextBillingAt: user.nextBillingAt ?? null,
   };
-  return base;
 }
 
 export class AuthRequiredError extends Error {

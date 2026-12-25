@@ -38,9 +38,10 @@ and which would add a larger compatibility surface without adding functionality.
 | `src/backend-config.mjs` | Re-exports the shared backend list/timeout from `web/lib/client/backendConfig.json` |
 | `src/worker.mjs` | Reverse proxy with backend failover, CSRF-origin rewrite, cookie preservation, guest gate for locked tool pages |
 | `build.mjs` | Builds the Next static export with `CLOUDFLARE_BUILD=1`, copies backend static assets, writes `dist/_headers`, validates output |
+| `pages.mjs` | Emits the self-contained Pages advanced-mode artifacts: `dist/_worker.js` (esbuild bundle of `src/worker.mjs`) and `dist/_routes.json` |
 | `static-headers.mjs` | Shared static asset security-header definitions used by `build.mjs` |
 | `validate-config.mjs` | Validates `GUEST_TOOL_IDS` parity across Flask, web, Wrangler, and Worker |
-| `package.json` / `package-lock.json` | `wrangler` 4.177.0 tooling only (no runtime dependencies) |
+| `package.json` / `package-lock.json` | `wrangler` 4.177.0 and `esbuild` 0.28.2 dev tooling (no runtime dependencies) |
 | `web/next.config.mjs` | Added `CLOUDFLARE_BUILD=1` check so only the Cloudflare build drops the Render `/static/studio_app` asset prefix. Default/Render and Android builds are unchanged. |
 
 `fileora/static/studio_app` (Render's committed export) and `render.yaml` are
@@ -86,6 +87,35 @@ where payment behavior remains under Render's existing configuration.
 - Backend CORS (`FILEORA_CORS_ALLOWED_ORIGINS`, plus `FILEORA_PUBLIC_URL` automatically) allows exact configured origins on `/api/*` including server-tool uploads/downloads. The Android WebView origin `https://localhost` is allowed by default. No wildcard and no `Access-Control-Allow-Credentials` are used.
 - Static assets and Worker responses include the standard security headers, including HSTS.
 - `GUEST_TOOL_IDS` parity across `fileora/tools.py`, `web/lib/tools.ts`, `cloudflare/wrangler.jsonc`, and `cloudflare/src/worker.mjs` is validated by `node validate-config.mjs` and during `npm run build`.
+
+## Cloudflare Pages advanced mode (fileora-1ki.pages.dev)
+
+The same `cloudflare/dist` also targets **Cloudflare Pages advanced mode**.
+`build.mjs` bundles the Worker with esbuild and writes:
+
+- `dist/_worker.js` — a self-contained ESM bundle of `src/worker.mjs`
+  (no external imports; static requests are forwarded to Pages' `env.ASSETS`).
+- `dist/_routes.json` — `{"version":1,"include":["/*"],"exclude":[]}`.
+
+With advanced mode, Pages runs `_worker.js` for **every** request, so routes
+that Pages alone would answer with 404 (`/login?next=%2Ftools`,
+`/api/session`, and the other server-proxied Flask paths) reach the Worker and
+are forwarded to the Render backends. `/_worker.js`, `/_routes.json`, and
+`/_headers` are never served from the static bundle (the Worker returns 404
+for them).
+
+Deploy the Pages project (requires Cloudflare Pages project name
+`fileora-1ki`):
+
+```powershell
+cd C:\fileora\cloudflare
+npm.cmd run build
+npm.cmd run deploy:pages
+```
+
+The existing Workers Static Assets deployment (`npm.cmd run deploy`) is
+unchanged; the emitted `_worker.js`/`_routes.json` are additionally blocked
+from static asset serving by the Worker.
 
 ## Build and validate locally
 

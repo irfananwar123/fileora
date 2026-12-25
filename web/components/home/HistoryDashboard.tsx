@@ -364,11 +364,11 @@ export default function HistoryDashboard() {
               <span className="history-card__title">
                 <Gauge size={15} aria-hidden="true" /> {plan.name} plan
               </span>
-              <span className="badge badge--green">{plan.tier === "pro" ? "PRO" : "FREE"}</span>
+              <span className="badge badge--green">{plan.effective === "PRO" ? "PRO" : "FREE"}</span>
             </div>
             <div className="quota-ring quota-ring--big" style={{ "--ring": ring } as CSSProperties}>
               <div className="quota-ring__inner">
-                <strong className="num">{plan.tier === "pro" ? "∞" : plan.remaining ?? 0}</strong>
+                <strong className="num">{plan.effective === "PRO" ? "∞" : plan.remaining ?? 0}</strong>
                 <span>tasks left</span>
               </div>
             </div>
@@ -387,7 +387,7 @@ export default function HistoryDashboard() {
               <strong>{plan.historyDays === 1 ? "24 hours" : `${plan.historyDays} days`}</strong>
             </div>
             <a className="btn btn--primary btn--block" href="/pricing">
-              {plan.tier === "pro" ? "Manage plan" : "Unlock unlimited + 250 MB files"}
+              {plan.effective === "PRO" ? "Manage plan" : "Unlock unlimited + 250 MB files"}
               <ArrowRight size={15} aria-hidden="true" />
             </a>
             <span className="field-hint">

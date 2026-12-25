@@ -59,7 +59,7 @@ export default function BillingHub() {
     alert((data as any).message || (data as any).error || "Done.");
   }
 
-  const effectiveTier: PlanTier = plan.effective === "PRO" ? "PRO_10" : "FREE";
+  const effectiveTier: PlanTier = (plan.planTier as PlanTier) || (plan.effective === "PRO" ? "PRO_10" : "FREE");
   const activeTier = isAdmin ? simTier : effectiveTier;
   const activePlan = PLAN_TIERS.find((p) => p.id === activeTier) ?? PLAN_TIERS[0];
 

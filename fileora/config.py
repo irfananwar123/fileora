@@ -67,6 +67,11 @@ class Config:
     STATIC_RATE_WINDOW = max(1, int(os.environ.get("FILEORA_STATIC_RATE_WINDOW", "60")))
     JOB_CREATE_RATE_LIMIT = max(1, int(os.environ.get("FILEORA_JOB_CREATE_RATE_LIMIT", "30")))
     JOB_CREATE_RATE_WINDOW = max(1, int(os.environ.get("FILEORA_JOB_CREATE_RATE_WINDOW", "60")))
+    # Free-plan server jobs wait this long before processing when plan
+    # enforcement is active; paid tiers have zero processing delay.
+    FREE_SERVER_DELAY_MS = max(0, min(30000, int(os.environ.get("FILEORA_FREE_SERVER_DELAY_MS", "2500"))))
+    # Streaming download chunk size for throttled tiers.
+    DOWNLOAD_CHUNK_BYTES = max(4096, min(1024 * 1024, int(os.environ.get("FILEORA_DOWNLOAD_CHUNK_BYTES", "65536"))))
     FORCE_RATE_LIMITS = _flag("FILEORA_FORCE_RATE_LIMITS")
 
     # Mobile app authentication (Stage 1). Additive: the website keeps using

@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+import mimetypes
 import os
 import random
 import re
@@ -12,8 +13,9 @@ import time
 import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import quote
 
-from flask import Blueprint, abort, current_app, g, jsonify, request, send_file, session
+from flask import Blueprint, Response, abort, current_app, g, jsonify, request, send_file, session
 from PIL import Image, UnidentifiedImageError
 from werkzeug.utils import secure_filename
 import pymupdf as fitz
@@ -249,17 +251,22 @@ def create_job():
             return response, 429
     tier = resolve_effective_tier(user, current_app)
     entitled = entitled_user(user)
+    plan_enforced = bool(current_app.config.get("PLAN_ENFORCEMENT"))
     tool = TOOL_MAP.get(request.form.get("tool_id", ""))
     if tool is None:
         return jsonify({"error": "Unknown tool."}), 400
     required = required_tier_for_tool(tool["id"])
-    if current_app.config.get("PLAN_ENFORCEMENT") and not has_feature_access(tier, required):
-        return jsonify({"error": f"This tool requires the {required.replace('_', ' ').title()} plan.", "requiredTier": required, "planTier": tier}), 403
+    if plan_enforced and not has_feature_access(tier, required):
+        # The FREE plan includes one daily high-tier tool trial. Higher paid
+        # tiers keep their tool access restricted to their plan level.
+        free_trial = tier == "FREE" and required != "FREE"
+        if not free_trial:
+            return jsonify({"error": f"This tool requires the {required.replace('_', ' ').title()} plan.", "requiredTier": required, "planTier": tier}), 403
     uploads = [item for item in request.files.getlist("files") if item and item.filename]
     if not uploads:
         return jsonify({"error": "Select at least one file."}), 400
     max_files = 10 if tool["multiple"] else 1
-    if current_app.config.get("PLAN_ENFORCEMENT"):
+    if plan_enforced:
         max_files = min(max_files, int(limits_for(entitled, tier=tier)["batch"]))
     if len(uploads) > max_files:
         return jsonify({"error": f"This tool accepts {max_files} file{'s' if max_files > 1 else ''} at a time."}), 400
@@ -312,7 +319,7 @@ def create_job():
     conn = None
     try:
         conn = get_db()
-        if current_app.config.get("PLAN_ENFORCEMENT"):
+        if plan_enforced:
             limits = limits_for(entitled, tier=tier)
             max_pages = limits["maxPages"]
             if max_pages is not None:
@@ -335,18 +342,23 @@ def create_job():
                         413,
                         {"limit": "maxPages", "allowed": max_pages, "plan": limits["name"], "planTier": limits["planTier"]},
                     )
-            check_job_allowed(entitled, conn, list(zip(names, sizes)), len(names), tier=tier)
+            check_job_allowed(
+                entitled, conn, list(zip(names, sizes)), len(names),
+                tier=tier, tool_id=tool["id"],
+            )
         capacity = _pending_capacity_response(conn, user["id"])
         if capacity is not None:
             shutil.rmtree(job_dir, ignore_errors=True)
             return capacity
+        priority = int(limits_for(entitled, tier=tier)["serverPriority"]) if plan_enforced else 0
         conn.execute(
             """INSERT INTO jobs (id,user_id,tool_id,status,source_names,source_count,total_bytes,
-               progress,message,options,created_at,heartbeat_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+               progress,message,options,created_at,heartbeat_at,priority) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (
                 job_id, user["id"], tool["id"], "QUEUED",
                 json.dumps(names), len(names), total_bytes, 15,
                 "Queued for processing.", json.dumps(options), utcnow(), utcnow(),
+                priority,
             ),
         )
         log_event(conn, "job_created", f"{tool['name']} queued with {len(names)} file(s)", user["id"], request.remote_addr)
@@ -405,6 +417,32 @@ def cancel_job(job_id: str):
     return jsonify({"ok": True, "status": "CANCEL_REQUESTED"})
 
 
+def _attachment_disposition(name: str | None) -> str:
+    clean = str(name or "fileora-output").replace("\r", "").replace("\n", "").strip() or "fileora-output"
+    ascii_name = clean.encode("ascii", "ignore").decode("ascii").replace('"', "").strip() or "download"
+    return f'attachment; filename="{ascii_name}"; filename*=UTF-8\'\'{quote(clean, safe="")}'
+
+
+def _paced_download_chunks(path: str, chunk_bytes: int, bytes_per_second: int):
+    """Yield file chunks at a bounded rate so free/starter downloads are throttled."""
+    chunk_size = max(1024, int(chunk_bytes))
+    rate = max(1024, int(bytes_per_second))
+    started = time.monotonic()
+    sent = 0
+    with open(path, "rb") as handle:
+        chunk = handle.read(chunk_size)
+        while chunk:
+            yield chunk
+            sent += len(chunk)
+            chunk = handle.read(chunk_size)
+            if not chunk:
+                break
+            target = sent / rate
+            elapsed = time.monotonic() - started
+            if target > elapsed:
+                time.sleep(target - elapsed)
+
+
 @jobs_bp.route("/api/jobs/<job_id>/download")
 @login_required
 def download_job(job_id: str):
@@ -413,8 +451,27 @@ def download_job(job_id: str):
         abort(404)
     user = current_user()
     log_event(get_db(), "download", f"Downloaded {row['output_name'] or job_id}", user["id"], request.remote_addr)
+    tier = resolve_effective_tier(user, current_app)
+    kbps = limits_for(None, tier=tier).get("downloadKbps")
+    plan_enforced = bool(current_app.config.get("PLAN_ENFORCEMENT"))
     # Release the pooled connection before streaming the file to the client.
     close_db()
+    if plan_enforced and kbps:
+        name = row["output_name"] or "fileora-output"
+        headers = {
+            "Content-Type": mimetypes.guess_type(name)[0] or "application/octet-stream",
+            "Content-Length": str(Path(row["output_path"]).stat().st_size),
+            "Content-Disposition": _attachment_disposition(name),
+            "X-Content-Type-Options": "nosniff",
+            # Private job output must never be stored by browsers or shared caches.
+            "Cache-Control": "private, no-store, max-age=0",
+            "Pragma": "no-cache",
+        }
+        chunk_bytes = int(current_app.config.get("DOWNLOAD_CHUNK_BYTES", 65536))
+        stream = _paced_download_chunks(
+            row["output_path"], chunk_bytes, max(1, int(kbps)) * 1024,
+        )
+        return Response(stream, status=200, headers=headers)
     response = send_file(
         row["output_path"],
         as_attachment=True,
@@ -535,7 +592,7 @@ class JobManager:
                         "message='Validating conversion options…', heartbeat_at=?, "
                         "started_at=COALESCE(started_at, ?), attempts=attempts+1 "
                         "WHERE id = (SELECT id FROM jobs WHERE status='QUEUED' "
-                        "ORDER BY created_at ASC LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id",
+                        "ORDER BY priority DESC, created_at ASC LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id",
                         (now, now),
                     ).fetchone()
                     conn.commit()
@@ -543,7 +600,7 @@ class JobManager:
                 else:
                     # SQLite is single-process (development); a lock covers select+update.
                     with self._claim_lock:
-                        row = query_one(conn, "SELECT id FROM jobs WHERE status='QUEUED' ORDER BY created_at ASC LIMIT 1")
+                        row = query_one(conn, "SELECT id FROM jobs WHERE status='QUEUED' ORDER BY priority DESC, created_at ASC LIMIT 1")
                         if row is None:
                             conn.commit()
                             result = None
@@ -581,6 +638,57 @@ class JobManager:
                         stats.get("pool_size"), stats.get("pool_available"), stats.get("requests_waiting"),
                     )
                 return None
+
+    def _standard_queue_delay_ms(self, priority) -> int:
+        """Deliberate pre-processing delay for FREE jobs when enforcement is on."""
+        if not self.app.config.get("PLAN_ENFORCEMENT"):
+            return 0
+        if int(priority or 0) > 0:
+            return 0
+        plan_delay = int(limits_for(None, tier="FREE")["serverDelayMs"])
+        if plan_delay <= 0:
+            return 0
+        configured = max(0, int(self.app.config.get("FREE_SERVER_DELAY_MS", 2500)))
+        return min(configured, plan_delay) if configured else 0
+
+    def _wait_in_standard_queue(self, job_id: str, delay_ms: int) -> bool:
+        """Wait out the FREE queue delay; False when cancelled or shutting down."""
+        deadline = time.monotonic() + (delay_ms / 1000.0)
+
+        def mark(conn) -> None:
+            conn.execute(
+                "UPDATE jobs SET message=?, progress=?, heartbeat_at=? "
+                "WHERE id=? AND status='VALIDATING' AND cancel_requested=0",
+                ("Waiting in the standard queue…", 28, utcnow(), job_id),
+            )
+            conn.commit()
+
+        self._db(mark, "job:queue-delay")
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            if self.stop_event.wait(min(0.1, remaining)):
+                return False
+            current = self._db(
+                lambda conn: query_one(conn, "SELECT cancel_requested FROM jobs WHERE id=?", (job_id,)),
+                "job:queue-check",
+            )
+            if current is None:
+                return False
+            if current["cancel_requested"]:
+                self._db(lambda conn: self._cancel(conn, job_id, "Cancelled before processing."), "job:cancel")
+                return False
+        current = self._db(
+            lambda conn: query_one(conn, "SELECT status, cancel_requested FROM jobs WHERE id=?", (job_id,)),
+            "job:queue-check",
+        )
+        if current is None or current["status"] != "VALIDATING":
+            return False
+        if current["cancel_requested"]:
+            self._db(lambda conn: self._cancel(conn, job_id, "Cancelled before processing."), "job:cancel")
+            return False
+        return True
 
     def _recover_interrupted_jobs(self) -> None:
         """Requeue jobs whose worker died, instead of leaving them active forever."""
@@ -702,6 +810,13 @@ class JobManager:
         if row["cancel_requested"]:
             self._db(lambda conn: self._cancel(conn, job_id, "Cancelled before processing."), "job:cancel")
             return
+
+        # FREE jobs sit in the standard queue for a short deliberate delay.
+        # Paid tiers store priority > 0 and start immediately.
+        if int(row["attempts"] or 1) <= 1:
+            delay_ms = self._standard_queue_delay_ms(row["priority"])
+            if delay_ms and not self._wait_in_standard_queue(job_id, delay_ms):
+                return
 
         tool = TOOL_MAP.get(row["tool_id"])
         if tool is None:

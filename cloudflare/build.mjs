@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderStaticHeaders } from "./static-headers.mjs";
 import { assertGuestToolParity } from "./validate-config.mjs";
+import { writePagesArtifacts } from "./pages.mjs";
 
 const cloudflareRoot = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(cloudflareRoot, "..");
@@ -79,6 +80,12 @@ if (!pricingHtml.includes("/_next/static/")) {
 rmSync(distRoot, { recursive: true, force: true });
 mkdirSync(distRoot, { recursive: true });
 cpSync(outRoot, distRoot, { recursive: true });
+
+// Cloudflare Pages advanced mode: emit a self-contained bundled _worker.js and
+// a _routes.json that sends every request through it (including /login and
+// /api/session, which Pages would otherwise answer with 404). The same dist
+// also works for the Workers Static Assets deployment in wrangler.jsonc.
+await writePagesArtifacts({ cloudflareRoot, distRoot });
 
 // Cloudflare Static Assets headers (served from the asset directory, never
 // exposed as a public file). Dynamic Worker/backend routes keep their own

@@ -303,6 +303,25 @@ test("M1: rejects malformed/ambiguous tool paths instead of falling through to a
   }
 });
 
+test("P1: blocks direct access to Worker/Pages deployment files", async () => {
+  const { env, assetsCalls } = makeEnv();
+  for (const path of [
+    "/_worker.js",
+    "/_routes.json",
+    "/_headers",
+    "/%5Fworker.js",
+    "/_WORKER.JS",
+    "/_routes.json?download=1",
+    "/_worker.js/nested.js",
+  ]) {
+    const response = await worker.fetch(makeRequest(path), env);
+    assert.equal(response.status, 404, path);
+    assert.match(response.headers.get("Content-Type") || "", /text\/html/, path);
+    assertSecurityHeaders(response.headers);
+  }
+  assert.equal(assetsCalls.length, 0);
+});
+
 test("M1: gates known locked tools with session probe and allows signed-in users", async () => {
   const backendRequests = [];
   globalThis.fetch = async (url, init) => {

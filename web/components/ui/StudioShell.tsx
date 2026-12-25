@@ -153,9 +153,9 @@ export default function StudioShell({ children }: { children: ReactNode }) {
               className="plan-badge"
               data-tier={plan.tier}
               href="/pricing"
-              title={plan.tier === "pro" ? "Pro plan" : "Free plan - see what Pro unlocks"}
+              title={plan.effective === "PRO" ? "Pro plan" : "Free plan - see what Pro unlocks"}
             >
-              {plan.tier === "pro" ? (
+              {plan.effective === "PRO" ? (
                 <>
                   <Zap size={12} aria-hidden="true" /> PRO
                 </>
@@ -295,7 +295,7 @@ export default function StudioShell({ children }: { children: ReactNode }) {
                   </a>
                 ))}
                 <a className="chip" href="/pricing">
-                  {plan.tier === "pro" ? "PRO" : "Free plan"}
+                  {plan.effective === "PRO" ? "PRO" : "Free plan"}
                 </a>
                 <button type="button" className="chip" onClick={() => { setMenuOpen(false); setPaletteOpen(true); }}>
                   <Search size={13} /> Search

@@ -165,9 +165,14 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
   const guestTool = isGuestTool(tool.id);
   const needsSignIn = !guestTool && accountReady && !account;
   const checkingAccess = !guestTool && !accountReady;
-  const myTier: PlanTier = ((studio.plan as any).planTier as PlanTier) || (studio.plan.effective === "PRO" ? "PRO_10" : "FREE");
+  const myTier: PlanTier = (studio.plan.planTier as PlanTier) || (studio.plan.effective === "PRO" ? "PRO_10" : "FREE");
   const requiredTier = requiredTierForTool(tool.id);
-  const tierLocked = studio.plan.enforced && TIER_RANK[requiredTier] > TIER_RANK[myTier];
+  const rankRequired = TIER_RANK[requiredTier];
+  const rankMine = TIER_RANK[myTier];
+  // FREE users may run one high-tier server tool per day as a trial; paid
+  // tiers are restricted to their plan level (has_feature_access).
+  const highToolTrial = myTier === "FREE" && requiredTier !== "FREE" && (studio.plan.highToolsRemaining ?? 0) > 0;
+  const tierLocked = studio.plan.enforced && !highToolTrial && rankRequired > rankMine;
 
   const [files, setFiles] = useState<StagedFile[]>([]);
   const [options, setOptions] = useState<Record<string, string>>(() => {
@@ -285,13 +290,6 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
       return;
     }
     const rawFiles = files.map((item) => item.file);
-    if (tool.pro && studio.plan.enforced && studio.plan.effective !== "PRO") {
-      const message = `${tool.name} is a Pro tool. Upgrade to Pro to unlock it.`;
-      setError(message);
-      setUpgradeReason(message);
-      setUpgradeOpen(true);
-      return;
-    }
     const needsServer = tool.serverOnly || ((tool.id === "protect-sign" || tool.id === "esign-studio") && Boolean(runConfig.protect?.password));
     if (needsServer && studio.plan.enforced) {
       const maxBytes = studio.plan.maxFileMb * 1024 * 1024;
@@ -305,6 +303,15 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
       }
       if (studio.plan.dailyTasks !== null && (studio.plan.remaining ?? 0) <= 0) {
         const message = `You have used all ${studio.plan.dailyTasks} server tasks for today on the ${studio.plan.name} plan.`;
+        setError(message);
+        setUpgradeReason(message);
+        setUpgradeOpen(true);
+        return;
+      }
+      // FREE users get exactly one high-tier server tool run per day as a
+      // trial; when the trial is used up the tool stays locked.
+      if (myTier === "FREE" && requiredTier !== "FREE" && (studio.plan.highToolsRemaining ?? 0) <= 0) {
+        const message = `${tool.name} is a high-tier server tool. Your Free plan includes 1 high-tier server tool run per day.`;
         setError(message);
         setUpgradeReason(message);
         setUpgradeOpen(true);

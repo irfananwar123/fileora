@@ -15,15 +15,31 @@ export type MobileUser = {
   role: string;
   plan: string;
   effectivePlan?: string;
+  planTier?: "FREE" | "STARTER_3" | "PLUS_5" | "PRO_10";
+  planName?: string;
+  subscriptionStatus?: "INACTIVE" | "ACTIVE" | "EXPIRED" | "REVOKED";
+  currentPeriodEnd?: string | null;
   adFree?: boolean;
   admin?: boolean;
   paymentsEnabled?: boolean;
+  enforced?: boolean;
   limits?: {
     dailyTasks: number | null;
     maxFileMb: number;
     maxPages: number | null;
     batch: number;
     historyDays: number;
+    aiCreditsMonth: number | null;
+    priorityQueue: boolean;
+    serverPriority: number;
+    serverDelayMs: number;
+    downloadKbps: number | null;
+    queueLabel: string;
+    highToolsPerDay: number | null;
+    usedToday?: number;
+    remaining?: number | null;
+    highToolsUsedToday?: number;
+    highToolsRemaining?: number | null;
   };
 };
 

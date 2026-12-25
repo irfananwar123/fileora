@@ -3,6 +3,13 @@
 This is the Python source of truth for Fileora plan limits. The API and the job
 worker enforce these values. Usage is derived from the jobs table, so failed or
 cancelled jobs do not consume quota.
+
+Server-tool policy by tier:
+- FREE: 3 server tasks/day, 1 high-tier tool trial/day, standard queue with a
+  deliberate processing delay, and throttled downloads.
+- STARTER_3: 20 tasks/day, priority queue, no processing delay, faster downloads.
+- PLUS_5: unlimited tasks, higher priority queue, no processing delay, faster downloads.
+- PRO_10: unlimited everything, highest priority, no delay, unthrottled downloads.
 """
 
 from __future__ import annotations
@@ -27,6 +34,10 @@ TIER_LIMITS: dict[str, dict[str, Any]] = {
         "historyDays": 1,
         "aiCreditsMonth": 0,
         "priorityQueue": False,
+        "serverPriority": 0,
+        "serverDelayMs": 2500,
+        "downloadKbps": 96,
+        "highToolsPerDay": 1,
     },
     "STARTER_3": {
         "tier": "starter",
@@ -39,7 +50,11 @@ TIER_LIMITS: dict[str, dict[str, Any]] = {
         "batch": 5,
         "historyDays": 7,
         "aiCreditsMonth": 0,
-        "priorityQueue": False,
+        "priorityQueue": True,
+        "serverPriority": 1,
+        "serverDelayMs": 0,
+        "downloadKbps": 1024,
+        "highToolsPerDay": 20,
     },
     "PLUS_5": {
         "tier": "plus",
@@ -52,7 +67,11 @@ TIER_LIMITS: dict[str, dict[str, Any]] = {
         "batch": 25,
         "historyDays": 30,
         "aiCreditsMonth": 30,
-        "priorityQueue": False,
+        "priorityQueue": True,
+        "serverPriority": 2,
+        "serverDelayMs": 0,
+        "downloadKbps": 4096,
+        "highToolsPerDay": None,
     },
     "PRO_10": {
         "tier": "pro",
@@ -66,6 +85,10 @@ TIER_LIMITS: dict[str, dict[str, Any]] = {
         "historyDays": 90,
         "aiCreditsMonth": None,
         "priorityQueue": True,
+        "serverPriority": 3,
+        "serverDelayMs": 0,
+        "downloadKbps": None,
+        "highToolsPerDay": None,
     },
 }
 
@@ -85,6 +108,36 @@ LEGACY_PLAN_TO_TIER = {
 }
 
 PRO_PLAN_NAMES = {"pro", "team", "enterprise", "business", "premium", "plus", "plus_5", "starter", "starter_3", "pro_10"}
+
+TIER_RANK = {"FREE": 0, "STARTER_3": 1, "PLUS_5": 2, "PRO_10": 3}
+
+# Tools above the FREE tier count as "high" server tools and are subject to
+# the tier's daily high-tool allowance. Keep this map in sync with
+# web/lib/plans/ui.ts requiredTierForTool().
+TOOL_TIER_REQUIREMENTS = {
+    # FREE
+    "merge-pdf": "FREE", "split-pdf": "FREE", "compress-pdf": "FREE",
+    "rotate-pdf": "FREE", "extract-pdf-pages": "FREE", "inspect-pdf": "FREE",
+    # STARTER_3
+    "add-page-numbers": "STARTER_3", "pdf-to-png": "STARTER_3", "pdf-to-jpg": "STARTER_3",
+    "pdf-to-text": "STARTER_3", "image-to-pdf": "STARTER_3", "txt-to-pdf": "STARTER_3",
+    "print-studio": "STARTER_3", "scan-enhance": "STARTER_3", "crop-repair": "STARTER_3",
+    "form-filler": "STARTER_3", "bates-number": "STARTER_3",
+    # PLUS_5
+    "pdf-to-docx": "PLUS_5", "docx-to-pdf": "PLUS_5", "pptx-to-pdf": "PLUS_5",
+    "office-convert": "PLUS_5", "convert-pdf": "PLUS_5", "ocr-pdf": "PLUS_5",
+    "edit-pdf": "PLUS_5", "summarize-pdf": "PLUS_5", "ai-pdf": "PLUS_5",
+    "docx-to-text": "PLUS_5", "pptx-to-text": "PLUS_5", "txt-to-docx": "PLUS_5",
+    "csv-to-xlsx": "PLUS_5", "xlsx-to-csv": "PLUS_5", "jpg-to-png": "PLUS_5",
+    "png-to-jpg": "PLUS_5", "webp-to-png": "PLUS_5", "image-to-webp": "PLUS_5",
+    "resize-image": "PLUS_5",
+    # PRO_10
+    "bank-to-excel": "PRO_10", "redact-audit": "PRO_10", "esign-studio": "PRO_10",
+    "protect-sign": "PRO_10", "protect-pdf": "PRO_10", "unlock-pdf": "PRO_10",
+    "mail-merge": "PRO_10", "study-ai": "PRO_10", "translate-pdf": "PRO_10",
+}
+
+SERVER_ONLY_TOOLS = frozenset({"protect-pdf", "unlock-pdf"})
 
 
 def normalize_plan_tier(value: Any) -> str:
@@ -134,11 +187,6 @@ def is_pro(user: dict[str, Any] | None) -> bool:
 def limits_for(user: dict[str, Any] | None, *, tier: str | None = None) -> dict[str, Any]:
     resolved = normalize_plan_tier(tier or tier_from_user(user))
     limits = dict(TIER_LIMITS[resolved])
-    # Preserve legacy name if a non-standard plan name is present.
-    if user and _uval(user, "plan") and not tier:
-        legacy = str(_uval(user, "plan") or "").strip()
-        if legacy and legacy.lower() not in {"free"}:
-            limits["name"] = limits["name"]
     return limits
 
 
@@ -158,15 +206,61 @@ def used_today(conn, user_id: str) -> int:
     return int(row["n"] or 0) if row else 0
 
 
+def required_tier_for_tool(tool_id: str) -> str:
+    """Return the minimum tier for a tool.
+
+    Unknown tool IDs fail closed to the highest tier instead of silently
+    granting FREE access if a catalogue entry is added without updating the map.
+    """
+    key = str(tool_id or "").strip()
+    required = TOOL_TIER_REQUIREMENTS.get(key)
+    if required is None:
+        return "PRO_10"
+    return normalize_plan_tier(required)
+
+
+def is_high_tool(tool_id: str) -> bool:
+    """High server tools are any tools above the FREE tier (including trials)."""
+    return required_tier_for_tool(tool_id) != "FREE"
+
+
+def used_high_tools_today(conn, user_id: str) -> int:
+    if not user_id:
+        return 0
+    rows = conn.execute(
+        "SELECT tool_id FROM jobs WHERE user_id=? AND created_at>=? AND status NOT IN ('FAILED','CANCELLED')",
+        (user_id, day_start_iso()),
+    ).fetchall()
+    return sum(1 for row in rows if is_high_tool(row["tool_id"]))
+
+
+def has_feature_access(tier: str, required_tier: str) -> bool:
+    return TIER_RANK.get(normalize_plan_tier(tier), 0) >= TIER_RANK.get(normalize_plan_tier(required_tier), 0)
+
+
+def queue_label(tier: str) -> str:
+    resolved = normalize_plan_tier(tier)
+    if resolved == "PRO_10":
+        return "pro-priority"
+    if resolved == "FREE":
+        return "standard"
+    return "priority"
+
+
 def plan_payload(user: dict[str, Any] | None = None, conn=None, effective: str | None = None) -> dict[str, Any]:
-    limits = limits_for({"plan_tier": effective} if effective else user, tier=effective)
+    resolved = normalize_plan_tier(effective or tier_from_user(user))
+    limits = limits_for({"plan_tier": resolved}, tier=resolved)
     used = 0
+    used_high = 0
     if user and conn is not None:
         try:
             used = used_today(conn, user["id"])
+            used_high = used_high_tools_today(conn, user["id"])
         except Exception:
             used = 0
+            used_high = 0
     daily = limits["dailyTasks"]
+    high_daily = limits["highToolsPerDay"]
     return {
         "tier": limits["tier"],
         "planTier": limits["planTier"],
@@ -180,6 +274,13 @@ def plan_payload(user: dict[str, Any] | None = None, conn=None, effective: str |
         "historyDays": limits["historyDays"],
         "aiCreditsMonth": limits["aiCreditsMonth"],
         "priorityQueue": limits["priorityQueue"],
+        "serverPriority": limits["serverPriority"],
+        "serverDelayMs": limits["serverDelayMs"],
+        "downloadKbps": limits["downloadKbps"],
+        "queueLabel": queue_label(resolved),
+        "highToolsPerDay": high_daily,
+        "highToolsUsedToday": used_high,
+        "highToolsRemaining": None if high_daily is None else max(0, high_daily - used_high),
         "enforced": False,
     }
 
@@ -192,9 +293,18 @@ class PlanLimitError(Exception):
         self.upgrade = upgrade or {}
 
 
-def check_job_allowed(user, conn, sizes: list[tuple[str, int]], file_count: int, *, tier: str | None = None) -> None:
+def check_job_allowed(
+    user,
+    conn,
+    sizes: list[tuple[str, int]],
+    file_count: int,
+    *,
+    tier: str | None = None,
+    tool_id: str | None = None,
+) -> None:
     """Raise PlanLimitError when this upload would exceed the user's plan."""
-    limits = limits_for(user, tier=tier)
+    resolved = normalize_plan_tier(tier or tier_from_user(user))
+    limits = limits_for(user, tier=resolved)
     max_bytes = int(limits["maxFileMb"]) * 1024 * 1024
     for name, size in sizes:
         if size > max_bytes:
@@ -220,23 +330,29 @@ def check_job_allowed(user, conn, sizes: list[tuple[str, int]], file_count: int,
                 429,
                 {"limit": "dailyTasks", "allowed": daily, "used": used, "plan": limits["name"], "planTier": limits["planTier"]},
             )
-TOOL_TIER_REQUIREMENTS = {
-    # FREE
-    "merge-pdf": "FREE", "split-pdf": "FREE", "compress-pdf": "FREE", "rotate-pdf": "FREE", "extract-pdf-pages": "FREE", "inspect-pdf": "FREE",
-    # STARTER_3
-    "print-studio": "STARTER_3", "scan-enhance": "STARTER_3", "crop-repair": "STARTER_3", "form-filler": "STARTER_3", "bates-number": "STARTER_3", "add-page-numbers": "STARTER_3",
-    # PLUS_5
-    "pdf-to-docx": "PLUS_5", "docx-to-pdf": "PLUS_5", "pptx-to-pdf": "PLUS_5", "office-convert": "PLUS_5", "convert-pdf": "PLUS_5", "ocr-pdf": "PLUS_5", "edit-pdf": "PLUS_5", "summarize-pdf": "PLUS_5", "ai-pdf": "PLUS_5",
-    # PRO_10
-    "bank-to-excel": "PRO_10", "redact-audit": "PRO_10", "esign-studio": "PRO_10", "protect-sign": "PRO_10", "protect-pdf": "PRO_10", "unlock-pdf": "PRO_10", "mail-merge": "PRO_10", "study-ai": "PRO_10", "translate-pdf": "PRO_10",
-}
-
-TIER_RANK = {"FREE": 0, "STARTER_3": 1, "PLUS_5": 2, "PRO_10": 3}
-
-
-def required_tier_for_tool(tool_id: str) -> str:
-    return normalize_plan_tier(TOOL_TIER_REQUIREMENTS.get(str(tool_id or ""), "FREE"))
-
-
-def has_feature_access(tier: str, required_tier: str) -> bool:
-    return TIER_RANK.get(normalize_plan_tier(tier), 0) >= TIER_RANK.get(normalize_plan_tier(required_tier), 0)
+    if tool_id and is_high_tool(tool_id):
+        high_daily = limits["highToolsPerDay"]
+        if high_daily is not None:
+            high_used = used_high_tools_today(conn, user["id"])
+            if high_used >= high_daily:
+                if resolved == "FREE":
+                    message = (
+                        "The Free plan includes 1 high-tier server tool run per day. "
+                        "Upgrade for more high-tier runs and faster priority processing."
+                    )
+                else:
+                    message = (
+                        f"You have used all {high_daily} high-tier server tool runs for today "
+                        f"on the {limits['name']} plan. Upgrade for more capacity."
+                    )
+                raise PlanLimitError(
+                    message,
+                    429,
+                    {
+                        "limit": "highToolsPerDay",
+                        "allowed": high_daily,
+                        "used": high_used,
+                        "plan": limits["name"],
+                        "planTier": limits["planTier"],
+                    },
+                )

@@ -343,6 +343,21 @@ function isApiPath(pathname) {
   return pathname === "/api" || pathname.startsWith("/api/");
 }
 
+// Deployment files must never be served from the static asset bundle. Pages
+// consumes _worker.js/_routes.json itself, but the same dist is also deployed
+// as Workers Static Assets, where ASSETS could otherwise expose them.
+function isPrivateWorkerAssetPath(pathname) {
+  const lowered = pathname.toLowerCase();
+  return (
+    lowered === "/_worker.js" ||
+    lowered.startsWith("/_worker.js/") ||
+    lowered === "/_routes.json" ||
+    lowered.startsWith("/_routes.json/") ||
+    lowered === "/_headers" ||
+    lowered.startsWith("/_headers/")
+  );
+}
+
 function canonicalPathname(rawPathname) {
   let decoded;
   try {
@@ -732,6 +747,10 @@ export default {
 
     if (pathname === null) {
       if (isApiPath(incoming.pathname)) return jsonError("Not found.", 404);
+      return pageError("We couldn't find that page or file.", 404);
+    }
+
+    if (isPrivateWorkerAssetPath(pathname)) {
       return pageError("We couldn't find that page or file.", 404);
     }
 

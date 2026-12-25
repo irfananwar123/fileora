@@ -83,7 +83,28 @@ def session_info():
     plan["enforced"] = bool(current_app.config.get("PLAN_ENFORCEMENT"))
     return jsonify(
         {
-            "user": {key: user.get(key) for key in ("id", "name", "email", "role", "plan")} if user else None,
+            "user": (
+                {key: value for key, value in user.items() if key != "password_hash"}
+                | {
+                    "planTier": entitlements_payload["planTier"],
+                    "planName": entitlements_payload["planName"],
+                    "effectivePlan": entitlements_payload["plan"],
+                    "subscriptionStatus": entitlements_payload["subscriptionStatus"],
+                    "currentPeriodEnd": entitlements_payload["currentPeriodEnd"],
+                    "adFree": entitlements_payload["adFree"],
+                    "admin": entitlements_payload["admin"],
+                    "paymentsEnabled": entitlements_payload["paymentsEnabled"],
+                    "enforced": bool(current_app.config.get("PLAN_ENFORCEMENT")),
+                    "limits": {
+                        **entitlements_payload["limits"],
+                        "usedToday": int(plan.get("usedToday", 0) or 0),
+                        "remaining": plan.get("remaining"),
+                        "highToolsUsedToday": int(plan.get("highToolsUsedToday", 0) or 0),
+                        "highToolsRemaining": plan.get("highToolsRemaining"),
+                    },
+                }
+                if user else None
+            ),
             "csrfToken": csrf_token(),
             "plan": plan,
             "entitlements": entitlements_payload,

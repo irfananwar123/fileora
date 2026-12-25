@@ -17,6 +17,7 @@ from flask import Blueprint, current_app, jsonify, request
 from .db import connect_db, log_event, query_one, utcnow
 from .demo import is_legacy_demo_account
 from .entitlements import entitlements
+from .plans import used_high_tools_today, used_today
 from .rate_limit import clear_scope_key, limiter, retry_after_for, sleep_auth_delay
 from .security import (
     bearer_token,
@@ -37,6 +38,26 @@ INVALID_SESSION = "The session has expired. Sign in again."
 RATE_LIMITED = "Too many attempts. Try again later."
 MAX_TOKEN_LENGTH = 512
 USER_FIELDS = ("id", "name", "email", "role", "plan")
+# Full account projection for token/me payloads (never includes password_hash).
+USER_COLUMNS = (
+    "id",
+    "name",
+    "email",
+    "role",
+    "plan",
+    "plan_tier",
+    "subscription_status",
+    "current_period_start",
+    "current_period_end",
+    "auto_renew",
+    "cancel_at_period_end",
+    "provider_subscription_id",
+    "next_billing_at",
+    "pro_expires_at",
+    "created_at",
+    "last_login_at",
+)
+USER_SELECT = ",".join(USER_COLUMNS)
 
 
 def reset_rate_limits() -> None:
@@ -84,26 +105,49 @@ def _seconds_until(value: str | None) -> int:
     return max(0, int((moment - datetime.now(timezone.utc)).total_seconds()))
 
 
-def _user_payload(user) -> dict:
+def _user_payload(user, conn=None) -> dict:
     raw = {key: user[key] for key in user.keys()}
     payload = {field: raw[field] for field in USER_FIELDS if field in raw}
     ent = entitlements(raw, current_app)
+    limits = dict(ent["limits"])
+    used = 0
+    used_high = 0
+    if conn is not None and raw.get("id"):
+        try:
+            used = used_today(conn, raw["id"])
+            used_high = used_high_tools_today(conn, raw["id"])
+        except Exception:
+            used = 0
+            used_high = 0
+    daily = limits.get("dailyTasks")
+    high_daily = limits.get("highToolsPerDay")
+    limits["usedToday"] = used
+    limits["remaining"] = None if daily is None else max(0, int(daily) - used)
+    limits["highToolsUsedToday"] = used_high
+    limits["highToolsRemaining"] = (
+        None if high_daily is None else max(0, int(high_daily) - used_high)
+    )
+    payload["planTier"] = ent["planTier"]
+    payload["planName"] = ent["planName"]
+    payload["enforced"] = bool(current_app.config.get("PLAN_ENFORCEMENT"))
     payload["effectivePlan"] = ent["plan"]
+    payload["subscriptionStatus"] = ent["subscriptionStatus"]
+    payload["currentPeriodEnd"] = ent["currentPeriodEnd"]
     payload["adFree"] = ent["adFree"]
     payload["admin"] = ent["admin"]
     payload["paymentsEnabled"] = ent["paymentsEnabled"]
-    payload["limits"] = ent["limits"]
+    payload["limits"] = limits
     return payload
 
 
-def _token_payload(user, access: str, refresh: str, refresh_seconds: int) -> dict:
+def _token_payload(user, access: str, refresh: str, refresh_seconds: int, conn=None) -> dict:
     return {
         "tokenType": "Bearer",
         "accessToken": access,
         "refreshToken": refresh,
         "expiresIn": int(current_app.config.get("MOBILE_ACCESS_TTL", 900)),
         "refreshExpiresIn": max(0, int(refresh_seconds)),
-        "user": _user_payload(user),
+        "user": _user_payload(user, conn),
     }
 
 
@@ -163,6 +207,7 @@ def login():
             _token_payload(
                 row, access, refresh,
                 int(current_app.config.get("MOBILE_REFRESH_TTL", 2592000)),
+                conn,
             )
         )
     finally:
@@ -238,7 +283,7 @@ def refresh():
 
         user = query_one(
             conn,
-            "SELECT id,name,email,role,plan,pro_expires_at FROM users WHERE id=?",
+            f"SELECT {USER_SELECT} FROM users WHERE id=?",
             (row["user_id"],),
         )
         if user is None:
@@ -252,7 +297,7 @@ def refresh():
         access = issue_mobile_access_token(row["id"], user["id"])
         log_event(conn, "mobile_refresh", "Mobile session refreshed", user["id"], request.remote_addr)
         return jsonify(
-            _token_payload(user, access, new_refresh, _seconds_until(row["expires_at"]))
+            _token_payload(user, access, new_refresh, _seconds_until(row["expires_at"]), conn)
         )
     finally:
         conn.close()
@@ -305,4 +350,13 @@ def logout():
 @mobile_login_required
 def me():
     user = mobile_user() or {}
-    return jsonify({"user": _user_payload(user)})
+    conn = None
+    try:
+        conn = connect_db()
+        payload = _user_payload(user, conn)
+    except Exception:
+        payload = _user_payload(user)
+    finally:
+        if conn is not None:
+            conn.close()
+    return jsonify({"user": payload})

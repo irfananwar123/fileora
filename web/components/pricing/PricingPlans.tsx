@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowRight, Check, Lock, Sparkles, Zap } from "lucide-react";
+import { ArrowRight, Check, Lock, Sparkles } from "lucide-react";
 import { useStudio } from "@/components/providers/StudioProvider";
 import { mobileFetch } from "@/lib/client/mobileAuth";
 import { clearServerSessionCache, getServerSession } from "@/lib/client/serverJobs";
+import { COMPARISON_ROWS, PLAN_TIERS } from "@/lib/plans/ui";
 
 type CashfreeCheckout = {
   checkout: (options: { paymentSessionId: string; redirectTarget?: string }) => void;
@@ -25,37 +26,6 @@ type CheckoutResponse = {
   error?: string;
   adminOnly?: boolean;
 };
-
-const FREE_FEATURES = [
-  "Free account unlocks all 32 tools",
-  "Guests can try Merge, Split & Compress",
-  "3 secure-server tasks per day",
-  "15 MB per file · 25 pages per PDF",
-  "Batches of 2 · 24 h history",
-  "Standard compression",
-  "1 OCR / office-convert trial per day",
-  "Ads in the workspace",
-];
-
-const PRO_FEATURES = [
-  "Unlimited secure-server tasks",
-  "250 MB per file · unlimited pages",
-  "Batches up to 50 files + ZIP download",
-  "Priority queue · 90-day cloud history",
-  "Extreme shrink + before/after lab",
-  "Full multi-page OCR & AI chat",
-];
-
-const MATRIX: { label: string; free: string; pro: string }[] = [
-  { label: "Daily server tasks", free: "3 / day", pro: "Unlimited" },
-  { label: "Max file size", free: "15 MB", pro: "250 MB (500 MB Enterprise)" },
-  { label: "Max pages", free: "25", pro: "Unlimited" },
-  { label: "Batch processing", free: "2 files", pro: "50 files + ZIP" },
-  { label: "Compression", free: "Standard", pro: "Extreme + Before/After lab" },
-  { label: "OCR & office convert", free: "1 trial/day · 3 pages", pro: "Full multi-page · 100+ languages" },
-  { label: "AI PDF chat", free: "3 summaries / month", pro: "Unlimited + table-to-CSV" },
-  { label: "Security", free: "Standard queue · 24 h history", pro: "Priority · AES-256 · 90-day history" },
-];
 
 export default function PricingPlans() {
   const { account, plan, toast, nativeApp, openAuth, refreshAccount } = useStudio();
@@ -144,7 +114,7 @@ export default function PricingPlans() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const upgrade = async (provider: "cashfree" | "stripe" | "razorpay") => {
+  const upgrade = async (provider: "cashfree" | "stripe" | "razorpay", planTier?: string) => {
     setBusy(true);
     setNotice(null);
     try {
@@ -159,7 +129,7 @@ export default function PricingPlans() {
       const response = await mobileFetch("/api/billing/checkout", {
         method: "POST",
         headers,
-        body: JSON.stringify({ provider }),
+        body: JSON.stringify({ provider, planTier }),
       });
       const data = (await response.json().catch(() => ({}))) as CheckoutResponse;
       if (!response.ok) throw new Error(data.error || "Billing is not configured on this deployment yet.");
@@ -196,107 +166,96 @@ export default function PricingPlans() {
   return (
     <div className="pricing-wrap">
       <div className="pricing-grid">
-        <article className="price-card" data-current={plan.tier === "free"}>
-          <div className="price-card__head">
-            <span className="badge">Free forever</span>
-            {plan.tier === "free" ? <span className="badge badge--green">Current plan</span> : null}
-          </div>
-          <h2 className="price-card__name">Studio Free</h2>
-          <div className="price-card__amount">
-            <strong>₹0</strong>
-            <span>forever</span>
-          </div>
-          <p className="price-card__desc">Create a free account to unlock all 32 tools. Guests can try three starter tools.</p>
-          <ul className="summary-list">
-            {FREE_FEATURES.map((feature) => (
-              <li key={feature}>
-                <Check size={14} aria-hidden="true" />
-                <span>{feature}</span>
-              </li>
-            ))}
-          </ul>
-          <a className="btn btn--block" href={account ? "/tools" : "/register"}>
-            {account ? "Browse all tools" : "Create free account"}
-          </a>
-        </article>
-
-        <article className="price-card price-card--pro" data-current={plan.tier === "pro"}>
-          <div className="price-card__head">
-            <span className="badge badge--green">
-              <Zap size={11} aria-hidden="true" /> Pro
-            </span>
-            {plan.tier === "pro" ? <span className="badge">Current plan</span> : null}
-          </div>
-          <h2 className="price-card__name">Studio Pro</h2>
-          <div className="price-card__amount">
-            <strong>₹999</strong>
-            <span>/ month</span>
-          </div>
-          <p className="price-card__desc">For heavy documents, big batches and the secure server.</p>
-          <ul className="summary-list">
-            {PRO_FEATURES.map((feature) => (
-              <li key={feature}>
-                <Check size={14} aria-hidden="true" />
-                <span>{feature}</span>
-              </li>
-            ))}
-          </ul>
-          <button
-            type="button"
-            className="btn btn--primary btn--block"
-            disabled={busy || !plan.paymentsEnabled || plan.tier === "pro"}
-            onClick={() => void upgrade("cashfree")}
-          >
-            {plan.paymentsEnabled ? <Sparkles size={15} aria-hidden="true" /> : <Lock size={15} aria-hidden="true" />}
-            {!plan.paymentsEnabled
-              ? plan.admin
-                ? "Pro active (admin)"
-                : "Pro is admin-only for now"
-              : plan.tier === "pro"
-                ? "Pro active"
-                : "Upgrade to Pro"}
-          </button>
-          <span className="field-hint" style={{ textAlign: "center" }}>
-            {plan.paymentsEnabled ? "Secure checkout by Cashfree · UPI, cards and netbanking." : "Payments are not connected yet."}
-          </span>
-          {paymentNotice ? (
-            <div className="notice notice--info" role="status" aria-live="polite">
-              <div>
-                <strong>{paymentNotice.title}</strong> {paymentNotice.text}
-                {orderState === "pending" && orderId ? (
-                  <div style={{ marginTop: 10 }}>
-                    <button
-                      type="button"
-                      className="btn btn--secondary btn--block"
-                      disabled={busy}
-                      onClick={() => void checkOrderStatus(orderId)}
-                    >
-                      Check payment status again
-                    </button>
-                  </div>
-                ) : null}
+        {PLAN_TIERS.map((tier) => {
+          const current = (plan.planTier ?? "FREE") === tier.id;
+          return (
+            <article
+              key={tier.id}
+              className={`price-card${tier.power ? " price-card--pro" : ""}`}
+              data-current={current}
+            >
+              <div className="price-card__head">
+                <span className="badge">{tier.id === "FREE" ? "Free forever" : tier.name}</span>
+                {current ? <span className="badge badge--green">Current plan</span> : null}
               </div>
-            </div>
-          ) : null}
-          {!plan.paymentsEnabled ? (
-            <div className="notice notice--info">
-              <div>
-                <strong>Admin-only Pro for now.</strong> Administrator accounts automatically get full Pro access and
-                an ad-free workspace. Connect Cashfree (<code>ENABLE_PAYMENTS</code>) to sell Pro to everyone.
+              <h2 className="price-card__name">{tier.id === "FREE" ? "Studio Free" : `Studio ${tier.name}`}</h2>
+              <div className="price-card__amount">
+                <strong>{tier.id === "FREE" ? "₹0" : tier.inrApprox}</strong>
+                <span>{tier.id === "FREE" ? "forever" : "/ month"}</span>
               </div>
-            </div>
-          ) : null}
-          {notice ? (
-            <div className="notice notice--info">
-              <div>
-                <strong>{notice}</strong> An administrator can grant Pro from the admin console while billing is
-                offline.
-              </div>
-            </div>
-          ) : null}
-          {!account ? <span className="field-hint">Sign in first to upgrade - your account keeps the plan.</span> : null}
-        </article>
+              <p className="price-card__desc">{tier.idealFor}</p>
+              <ul className="summary-list">
+                {tier.limits.map((feature) => (
+                  <li key={feature}>
+                    <Check size={14} aria-hidden="true" />
+                    <span>{feature}</span>
+                  </li>
+                ))}
+              </ul>
+              {tier.id === "FREE" ? (
+                <a className="btn btn--block" href={account ? "/tools" : "/register"}>
+                  {account ? "Browse all tools" : "Create free account"}
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn--primary btn--block"
+                  disabled={busy || !plan.paymentsEnabled || current}
+                  onClick={() => void upgrade("cashfree", tier.id)}
+                >
+                  {plan.paymentsEnabled ? <Sparkles size={15} aria-hidden="true" /> : <Lock size={15} aria-hidden="true" />}
+                  {!plan.paymentsEnabled
+                    ? plan.admin
+                      ? `${tier.name} active (admin)`
+                      : "Checkout launching soon (Cashfree)"
+                    : current
+                      ? `${tier.name} active`
+                      : `Upgrade to ${tier.name}`}
+                </button>
+              )}
+              <span className="field-hint" style={{ textAlign: "center" }}>
+                {plan.paymentsEnabled ? "Secure checkout by Cashfree · UPI, cards and netbanking." : "Payments are not connected yet."}
+              </span>
+            </article>
+          );
+        })}
       </div>
+      {paymentNotice ? (
+        <div className="notice notice--info" role="status" aria-live="polite">
+          <div>
+            <strong>{paymentNotice.title}</strong> {paymentNotice.text}
+            {orderState === "pending" && orderId ? (
+              <div style={{ marginTop: 10 }}>
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--block"
+                  disabled={busy}
+                  onClick={() => void checkOrderStatus(orderId)}
+                >
+                  Check payment status again
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+      {!plan.paymentsEnabled ? (
+        <div className="notice notice--info">
+          <div>
+            <strong>Admin-only Pro for now.</strong> Administrator accounts automatically get full Pro access and
+            an ad-free workspace. Connect Cashfree (<code>ENABLE_PAYMENTS</code>) to sell Pro to everyone.
+          </div>
+        </div>
+      ) : null}
+      {notice ? (
+        <div className="notice notice--info">
+          <div>
+            <strong>{notice}</strong> An administrator can grant Pro from the admin console while billing is
+            offline.
+          </div>
+        </div>
+      ) : null}
+      {!account ? <span className="field-hint">Sign in first to upgrade - your account keeps the plan.</span> : null}
 
       <div className="history-card" style={{ marginTop: 28 }}>
         <div className="history-card__head">
@@ -310,18 +269,18 @@ export default function PricingPlans() {
             <thead>
               <tr>
                 <th>Feature</th>
-                <th>Free</th>
-                <th>Pro</th>
+                {PLAN_TIERS.map((tier) => <th key={tier.id}>{tier.name}</th>)}
               </tr>
             </thead>
             <tbody>
-              {MATRIX.map((row) => (
+              {COMPARISON_ROWS.map((row) => (
                 <tr key={row.label}>
                   <td>{row.label}</td>
-                  <td>{row.free}</td>
-                  <td>
-                    <strong>{row.pro}</strong>
-                  </td>
+                  {row.values.map((value, index) => (
+                    <td key={index}>
+                      {index === row.values.length - 1 ? <strong>{value}</strong> : value}
+                    </td>
+                  ))}
                 </tr>
               ))}
             </tbody>
