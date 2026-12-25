@@ -37,6 +37,14 @@ CASHFREE_ORDER_PREFIX = "fileora_"
 CASHFREE_DEFAULT_PHONE = "9999999999"
 PRO_DURATION_DAYS = 30
 
+# Restricted private production test offer (server-side only). Never trust
+# client-supplied identity, amount, plan, tier, or duration.
+TEST_OFFER_CODE = "starter_test_10_30d"
+TEST_OFFER_AMOUNT_PAISE = 1000  # ₹10.00
+TEST_OFFER_PLAN = "Starter"
+TEST_OFFER_TIER = "STARTER_3"
+TEST_OFFER_DURATION_DAYS = 30
+
 
 class BillingConfigError(RuntimeError):
     """Safe configuration/validation problem that can be shown to the user."""
@@ -93,6 +101,31 @@ def cashfree_webhook_secret(config) -> str:
     if override:
         return override
     return str(_setting(config, "CASHFREE_SECRET_KEY", "") or "").strip()
+
+
+def test_offer_user_ids(config) -> set[str]:
+    raw = str(_setting(config, "FILEORA_TEST_OFFER_USER_IDS", "") or "")
+    parts = [p.strip() for p in raw.replace(",", " ").split() if p.strip()]
+    return set(parts)
+
+
+def is_test_offer_eligible(config, user_id: str | None) -> bool:
+    uid = str(user_id or "").strip()
+    return bool(uid) and uid in test_offer_user_ids(config)
+
+
+def test_offer_one_time(config) -> bool:
+    return bool(_setting(config, "FILEORA_TEST_OFFER_ONE_TIME", True))
+
+
+def test_offer_already_used(conn, user_id: str) -> bool:
+    row = query_one(
+        conn,
+        "SELECT order_id FROM billing_orders "
+        "WHERE provider='cashfree' AND user_id=? AND offer_code=? AND status='PAID' LIMIT 1",
+        (str(user_id), TEST_OFFER_CODE),
+    )
+    return bool(row)
 
 
 def resolve_public_base_url(config, request) -> str:
@@ -219,7 +252,7 @@ def create_cashfree_order(
         "order_meta": {
             "return_url": f"{public_base_url.rstrip('/')}/pricing?order_id={quote(order_id, safe='')}",
         },
-        "order_note": "Fileora Studio Pro - 30 days",
+        "order_note": "Fileora subscription purchase",
     }
     response = _request_json(
         "POST",
@@ -295,13 +328,13 @@ def cashfree_event_key(body: bytes, idempotency_key: str = "") -> str:
     return hashlib.sha256(b"cashfree|" + material).hexdigest()
 
 
-def insert_order(conn, *, order_id: str, user_id: str, amount_paise: int, duration_days: int = PRO_DURATION_DAYS, plan: str = "Pro", plan_tier: str = "PRO_10") -> None:
+def insert_order(conn, *, order_id: str, user_id: str, amount_paise: int, duration_days: int = PRO_DURATION_DAYS, plan: str = "Pro", plan_tier: str = "PRO_10", offer_code: str | None = None) -> None:
     now = utcnow()
     conn.execute(
         "INSERT INTO billing_orders "
-        "(order_id,provider,user_id,plan,amount_paise,currency,duration_days,status,created_at,updated_at) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?)",
-        (order_id, "cashfree", user_id, plan, int(amount_paise), "INR", int(duration_days), "CREATED", now, now),
+        "(order_id,provider,user_id,plan,amount_paise,currency,duration_days,status,created_at,updated_at,offer_code) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        (order_id, "cashfree", user_id, plan, int(amount_paise), "INR", int(duration_days), "CREATED", now, now, offer_code),
     )
     conn.commit()
 
@@ -377,7 +410,10 @@ def activate_paid_order(
     # Map known plan names to tiers (backward compatible default PRO_10).
     try:
         from .plans import normalize_plan_tier
-        plan_tier = normalize_plan_tier(order.get("plan") or plan_name) if "plan_tier" not in order.keys() else normalize_plan_tier(order.get("plan_tier"))
+        if hasattr(order, "keys") and "plan_tier" in order.keys() and order["plan_tier"]:
+            plan_tier = normalize_plan_tier(order["plan_tier"])
+        else:
+            plan_tier = normalize_plan_tier(plan_name)
     except Exception:
         plan_tier = "PRO_10"
     conn.execute(

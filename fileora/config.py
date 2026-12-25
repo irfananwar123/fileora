@@ -120,6 +120,11 @@ class Config:
     CASHFREE_WEBHOOK_MAX_AGE_SECONDS = max(
         0, int(os.environ.get("CASHFREE_WEBHOOK_MAX_AGE_SECONDS", "3600"))
     )
+    # Restricted private test offer (server-side only). Comma/space-separated
+    # Fileora user IDs allowed to purchase the fixed ₹10 Starter-30-day test.
+    # Never trust client-supplied identity/amount/plan/duration.
+    FILEORA_TEST_OFFER_USER_IDS = os.environ.get("FILEORA_TEST_OFFER_USER_IDS", "").strip()
+    FILEORA_TEST_OFFER_ONE_TIME = os.environ.get("FILEORA_TEST_OFFER_ONE_TIME", "1").strip().lower() not in {"0", "false", "no", "off"}
     PRO_PRICE_INR = max(1, int(os.environ.get("PRO_PRICE_INR", "999")))
     STARTER_PRICE_INR = max(1, int(os.environ.get("STARTER_PRICE_INR", "249")))
     PLUS_PRICE_INR = max(1, int(os.environ.get("PLUS_PRICE_INR", "449")))

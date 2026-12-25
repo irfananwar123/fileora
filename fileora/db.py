@@ -262,7 +262,8 @@ CREATE TABLE IF NOT EXISTS billing_orders (
     provider_payment_id TEXT,
     paid_at TEXT,
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    offer_code TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_billing_orders_user_created ON billing_orders(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_billing_orders_provider_payment ON billing_orders(provider, provider_payment_id);
@@ -774,6 +775,7 @@ def ensure_schema_upgrades() -> None:
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS cancel_at_period_end INTEGER NOT NULL DEFAULT 0",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS provider_subscription_id TEXT",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS next_billing_at TEXT",
+                "ALTER TABLE billing_orders ADD COLUMN IF NOT EXISTS offer_code TEXT",
                 "CREATE INDEX IF NOT EXISTS idx_jobs_queue ON jobs(status, priority, created_at)",
             ]
             for statement in upgrade_statements:
@@ -817,6 +819,9 @@ def ensure_schema_upgrades() -> None:
             conn.execute("ALTER TABLE users ADD COLUMN provider_subscription_id TEXT")
         if "next_billing_at" not in user_columns:
             conn.execute("ALTER TABLE users ADD COLUMN next_billing_at TEXT")
+        order_columns = {row["name"] for row in conn.execute("PRAGMA table_info(billing_orders)").fetchall()}
+        if "offer_code" not in order_columns:
+            conn.execute("ALTER TABLE billing_orders ADD COLUMN offer_code TEXT")
         conn.commit()
 
 

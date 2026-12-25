@@ -27,6 +27,7 @@ import {
   planForUser,
   type PlanInfo,
   type ServerUser,
+  type TestOffer,
 } from "@/lib/client/serverJobs";
 import { mobileLogin, mobileLogout } from "@/lib/client/mobileAuth";
 import { isNativeApp, navigateTo } from "@/lib/client/runtime";
@@ -79,6 +80,7 @@ type StudioContextValue = {
   account: ServerUser;
   accountReady: boolean;
   plan: PlanInfo;
+  testOffer: TestOffer | null;
   refreshAccount: () => void;
   signOut: () => void;
   nativeApp: boolean;
@@ -115,6 +117,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState<ServerUser>(null);
   const [accountReady, setAccountReady] = useState(false);
   const [plan, setPlan] = useState<PlanInfo>(FREE_PLAN);
+  const [testOffer, setTestOffer] = useState<TestOffer | null>(null);
   const [csrfToken, setCsrfToken] = useState("");
   const [authOpen, setAuthOpen] = useState(false);
   // Start false so the Android WebView hydrates exactly like the prerendered
@@ -239,6 +242,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     void getServerSession(true).then((session) => {
       setAccount(session.user);
       setPlan(session.plan ?? FREE_PLAN);
+      setTestOffer(session.testOffer ?? null);
       setCsrfToken(session.csrfToken);
       setAccountReady(true);
     });
@@ -254,6 +258,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       void mobileLogout().then(() => {
         setAccount(null);
         setPlan(FREE_PLAN);
+        setTestOffer(null);
         setAccountReady(true);
         toast("Signed out.");
       });
@@ -285,6 +290,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     setCsrfToken("");
     setAccountReady(true);
     setAuthOpen(false);
+    void getServerSession(true).then((session) => setTestOffer(session.testOffer ?? null)).catch(() => setTestOffer(null));
   }, []);
 
   /* ------------------------------ auto-routing ------------------------------ */
@@ -404,6 +410,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       account,
       accountReady,
       plan,
+      testOffer,
       refreshAccount,
       signOut,
       nativeApp,
@@ -416,7 +423,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       theme, toggleTheme, paletteOpen, drawerOpen, isDragging, queue, queueStart, queueUpdate,
       queueComplete, queueFail, removeQueueItem, clearFinishedQueue, toasts, toast, recent,
       refreshRecent, rememberFile, clearRecent, routeFiles, setPageDropHandler, consumePending, downloadResult,
-      account, accountReady, plan, refreshAccount, signOut, nativeApp, authOpen, openAuth, closeAuth, signIn,
+      account, accountReady, plan, testOffer, refreshAccount, signOut, nativeApp, authOpen, openAuth, closeAuth, signIn,
     ],
   );
 

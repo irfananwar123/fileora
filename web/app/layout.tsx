@@ -34,6 +34,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        <meta name="google-adsense-account" content="ca-pub-9399625968173273" />
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body>
