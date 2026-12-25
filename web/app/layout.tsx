@@ -19,7 +19,8 @@ export const metadata: Metadata = {
     "Free online PDF tools on Fileora. Merge, split, compress, convert, OCR, edit, protect, and summarize PDFs with fast, secure workflows.",
   applicationName: "Fileora",
   alternates: { canonical: "/" },
-  icons: { icon: "/static/assets/logo-mark.svg" },
+  icons: { icon: "/static/assets/logo-mark.svg", apple: "/static/assets/logo-mark.svg" },
+  manifest: "/manifest.json",
   openGraph: {
     title: "Fileora - Free Online PDF Tools",
     description: "Merge, split, compress, convert, OCR, edit, and secure PDFs online with Fileora.",

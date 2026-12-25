@@ -10,6 +10,7 @@ import {
   FileText,
   QrCode,
   RotateCcw,
+  Share2,
   ShieldCheck,
 } from "lucide-react";
 import Confetti from "@/components/mascots/Confetti";
@@ -174,6 +175,26 @@ export default function ResultCard({
     }
   };
 
+  const shareFile = async () => {
+    try {
+      const file = new File([result.blob], result.name, { type: result.mime || "application/octet-stream" });
+      const nav = navigator as Navigator & { canShare?: (data: ShareData) => boolean; share?: (data: ShareData) => Promise<void> };
+      if (nav.share && (!nav.canShare || nav.canShare({ files: [file] }))) {
+        await nav.share({ files: [file], title: result.name, text: `Processed with Fileora: ${result.name}` });
+        return;
+      }
+      if (nav.share) {
+        await nav.share({ title: result.name, text: "Processed with Fileora", url: toolUrl() });
+        return;
+      }
+      await copyWithFallback(toolUrl());
+      toast("Sharing is not supported on this browser. Link copied instead.", "default");
+    } catch (error) {
+      if ((error as DOMException)?.name === "AbortError") return;
+      toast("Could not share this file on this device.", "error");
+    }
+  };
+
   return (
     <div className="result-card" data-result-card="true">
       <Confetti active={celebrate} />
@@ -237,6 +258,9 @@ export default function ResultCard({
             <div className="result-actions">
               <button type="button" className="btn btn--primary" onClick={download}>
                 <Download size={16} aria-hidden="true" /> Download
+              </button>
+              <button type="button" className="btn" onClick={() => void shareFile()}>
+                <Share2 size={15} aria-hidden="true" /> Share file
               </button>
               <button type="button" className="btn" onClick={openFile}>
                 <ExternalLink size={15} aria-hidden="true" /> Open

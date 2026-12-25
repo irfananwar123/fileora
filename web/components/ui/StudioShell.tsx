@@ -27,6 +27,8 @@ import CommandPalette from "./CommandPalette";
 import BatchQueueDock from "./BatchQueueDock";
 import RecentDrawer from "./RecentDrawer";
 import MascotCrew from "@/components/mascots/MascotCrew";
+import AllToolsDropdown from "@/components/layout/AllToolsDropdown";
+import MobileBottomDock from "@/components/layout/MobileBottomDock";
 import { ALL_TOOLS } from "@/lib/tools";
 
 const NAV = [
@@ -150,6 +152,7 @@ export default function StudioShell({ children }: { children: ReactNode }) {
             ))}
           </nav>
           <div className="header-actions">
+            <AllToolsDropdown />
             <a
               className="plan-badge"
               data-tier={plan.tier}
@@ -440,6 +443,7 @@ export default function StudioShell({ children }: { children: ReactNode }) {
       <RecentDrawer />
       <BatchQueueDock />
       <MobileAuthDialog />
+      <MobileBottomDock />
 
       {isDragging ? (
         <div className="drag-overlay" aria-hidden="true">
