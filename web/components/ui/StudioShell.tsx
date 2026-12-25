@@ -143,12 +143,12 @@ export default function StudioShell({ children }: { children: ReactNode }) {
           <nav className="nav" aria-label="Primary">
             {NAV.map((item) => (
               item.href === "/tools" ? (
-                <button
+                <a
                   key={item.href}
-                  type="button"
-                  className="nav__link nav__link--button"
+                  href={item.href}
+                  className="nav__link"
                   data-active={isActive(item.href) ? "true" : "false"}
-                  onClick={openToolsMenu}
+                  onClick={() => { setMenuOpen(false); }}
                 >
                   {isActive(item.href) ? (
                     <motion.span
@@ -158,7 +158,7 @@ export default function StudioShell({ children }: { children: ReactNode }) {
                     />
                   ) : null}
                   <span className="nav__label">{item.label}</span>
-                </button>
+                </a>
               ) : (
               <a
                 key={item.href}
