@@ -443,6 +443,67 @@ def _paced_download_chunks(path: str, chunk_bytes: int, bytes_per_second: int):
                 time.sleep(target - elapsed)
 
 
+@jobs_bp.route("/api/jobs/purge-all", methods=["POST", "DELETE"])
+@login_required
+def purge_all_jobs():
+    user = current_user()
+    conn = get_db("api:purge-all-jobs")
+    rows = query_all(conn, "SELECT id FROM jobs WHERE user_id=?", (user["id"],))
+    uploads = Path(current_app.config["UPLOADS_DIR"]).resolve()
+    deleted = 0
+    for row in rows:
+        job_dir = (uploads / "jobs" / row["id"]).resolve()
+        if job_dir.exists() and str(job_dir).startswith(str(uploads)):
+            for f in job_dir.rglob("*"):
+                if f.is_file():
+                    try:
+                        f.unlink()
+                        deleted += 1
+                    except OSError:
+                        pass
+            shutil.rmtree(job_dir, ignore_errors=True)
+    conn.execute(
+        """UPDATE jobs SET output_path=NULL, output_name=NULL, output_bytes=NULL,
+                  error=NULL, message='Files deleted from server by user.', heartbeat_at=?
+           WHERE user_id=?""",
+        (utcnow(), user["id"]),
+    )
+    conn.commit()
+    log_event(conn, "jobs_purged_all", f"User deleted server files for {len(rows)} jobs", user["id"], request.remote_addr)
+    return jsonify({"purged": True, "jobs": len(rows), "deletedFiles": deleted, "message": "Server files deleted."})
+
+
+@jobs_bp.route("/api/jobs/<job_id>/purge", methods=["POST", "DELETE"])
+@login_required
+def purge_job(job_id: str):
+    row = _load_job(job_id)
+    # Ownership already enforced by _load_job.
+    uploads = Path(current_app.config["UPLOADS_DIR"])
+    job_dir = (uploads / "jobs" / job_id).resolve()
+    uploads_root = uploads.resolve()
+    deleted = 0
+    # Only delete inside uploads/jobs/<job_id>.
+    if job_dir.exists() and str(job_dir).startswith(str(uploads_root)):
+        for f in job_dir.rglob("*"):
+            if f.is_file():
+                try:
+                    f.unlink()
+                    deleted += 1
+                except OSError:
+                    pass
+        shutil.rmtree(job_dir, ignore_errors=True)
+    conn = get_db()
+    conn.execute(
+        """UPDATE jobs SET output_path=NULL, output_name=NULL, output_bytes=NULL,
+                  error=NULL, message='Files deleted from server by user.', heartbeat_at=?
+           WHERE id=?""",
+        (utcnow(), job_id),
+    )
+    conn.commit()
+    log_event(conn, "job_purged", f"User deleted server files for job {job_id}", current_user()["id"], request.remote_addr)
+    return jsonify({"purged": True, "deletedFiles": deleted, "jobId": job_id, "message": "Files deleted from server."})
+
+
 @jobs_bp.route("/api/jobs/<job_id>/download")
 @login_required
 def download_job(job_id: str):

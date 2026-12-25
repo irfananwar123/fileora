@@ -756,9 +756,8 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
                     </strong>
                     <span>
                       {tool.serverOnly
-                        ? "Encrypted upload · sign in required"
-                        : "Processed in your browser · nothing uploaded"}
-                    </span>
+                        ? "Encrypted upload for processing. You can delete server files from History."
+                        : "Processed in your browser — your file stays on your device."}                    </span>
                   </div>
                   <div className="run-bar__actions">
                     {tierLocked ? (

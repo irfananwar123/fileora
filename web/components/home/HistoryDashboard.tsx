@@ -327,6 +327,24 @@ export default function HistoryDashboard() {
     toast("Removed from history.");
   };
 
+  const purgeServer = async (row: HistoryRow) => {
+    if (row.source !== "server" || !row.serverId) return;
+    try {
+      const res = await mobileFetch(`/api/jobs/${row.serverId}/purge`, { method: "POST" });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error || "Could not delete server files.");
+      toast("Server files deleted for this job.", "success");
+      // refresh server jobs
+      const r = await mobileFetch("/api/jobs?limit=20");
+      if (r.ok) {
+        const d = (await r.json()) as { jobs?: ServerJob[] };
+        setServerJobs(d.jobs ?? []);
+      }
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not delete server files.", "error");
+    }
+  };
+
   return (
     <section className="section" id="history" data-live-panel aria-labelledby="history-title">
       <div className="shell">
@@ -476,7 +494,17 @@ export default function HistoryDashboard() {
                           >
                             <Trash2 size={14} />
                           </button>
-                        ) : null}
+                        ) : (
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            title="Delete server files"
+                            aria-label={`Delete server files for ${row.name}`}
+                            onClick={() => void purgeServer(row)}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
                       </span>
                     </li>
                   );
