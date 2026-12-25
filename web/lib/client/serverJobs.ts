@@ -1,4 +1,6 @@
 import type { ProgressFn, } from "@/lib/pdf/engine";
+import { apiFetch } from "@/lib/client/apiClient";
+import { ALL_SERVERS_FAILED_MESSAGE } from "@/lib/client/backendConfig";
 import { fetchAuthorizedBlob, mobileFetch, mobileMe } from "@/lib/client/mobileAuth";
 import { isNativeApp } from "@/lib/client/runtime";
 
@@ -127,24 +129,34 @@ export class AuthRequiredError extends Error {
 }
 
 let cached: { value: ServerSession; at: number } | null = null;
+let lastSessionFailure: string | null = null;
 
 export async function getServerSession(force = false): Promise<ServerSession> {
   if (!force && cached && Date.now() - cached.at < 20_000) return cached.value;
+  lastSessionFailure = null;
   if (isNativeApp()) {
     try {
       const user = await mobileMe(force);
       const normalized: ServerSession = { user, csrfToken: "", plan: planForUser(user) };
       cached = { value: normalized, at: Date.now() };
       return normalized;
-    } catch {
+    } catch (error) {
+      lastSessionFailure = error instanceof Error ? error.message : ALL_SERVERS_FAILED_MESSAGE;
       const fallback: ServerSession = { user: null, csrfToken: "", plan: FREE_PLAN };
       cached = { value: fallback, at: Date.now() };
       return fallback;
     }
   }
   try {
-    const response = await fetch("/api/session", { credentials: "same-origin", cache: "no-store" });
-    if (!response.ok) throw new Error("session unavailable");
+    const response = await apiFetch("/api/session", { cache: "no-store" });
+    if (!response.ok) {
+      const message = response.status >= 500
+        ? await readError(response, ALL_SERVERS_FAILED_MESSAGE)
+        : "session unavailable";
+      if (response.status >= 500) lastSessionFailure = message;
+      throw new Error(message);
+    }
+    lastSessionFailure = null;
     const data = (await response.json()) as ServerSession;
     const normalized: ServerSession = { user: data.user ?? null, csrfToken: data.csrfToken ?? "", plan: data.plan ?? FREE_PLAN };
     cached = { value: normalized, at: Date.now() };
@@ -158,6 +170,7 @@ export async function getServerSession(force = false): Promise<ServerSession> {
 
 export function clearServerSessionCache(): void {
   cached = null;
+  lastSessionFailure = null;
 }
 
 async function readError(response: Response, fallback: string): Promise<string> {
@@ -192,6 +205,7 @@ export async function runServerJob(
 ): Promise<ServerJobResult> {
   const session = await getServerSession(true);
   if (!session.user) {
+    if (lastSessionFailure) throw new Error(lastSessionFailure);
     throw new AuthRequiredError("Sign in to use this secure server-side tool. Your files are only sent after you sign in.");
   }
   report?.(4, "Securing upload channel", "Session verified");
@@ -212,7 +226,7 @@ export async function runServerJob(
     if (response.status === 401) throw new AuthRequiredError(message);
     throw new Error(message || "Security token expired. Reload the page and try again.");
   }
-  if (!response.ok) throw new Error(await readError(response, "The server could not accept this job."));
+  if (!response.ok) throw new Error(await readError(response, ALL_SERVERS_FAILED_MESSAGE));
   const accepted = (await response.json()) as { id: string };
   const jobId = accepted.id;
   report?.(10, "Queued on secure worker", `Job ${jobId.slice(0, 8)}`);
@@ -222,6 +236,7 @@ export async function runServerJob(
     await new Promise((resolve) => setTimeout(resolve, 650));
     const poll = await mobileFetch(`/api/jobs/${jobId}`, { cache: "no-store" });
     if (poll.status === 401) throw new AuthRequiredError("Your session expired while the job was running. Sign in again.");
+    if (poll.status >= 500) throw new Error(await readError(poll, ALL_SERVERS_FAILED_MESSAGE));
     if (!poll.ok) continue;
     const job = (await poll.json()) as {
       status: string;

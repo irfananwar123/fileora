@@ -79,6 +79,33 @@ def csrf_token() -> str:
     return session["csrf_token"]
 
 
+# API routes the bundled Android app calls with its mobile Bearer token. They
+# need current_user() to resolve the token while the website's cookie-session
+# probe (/api/me) and other website-only routes stay cookie/cookie-CSRF based.
+_NATIVE_BEARER_API_PATHS = {
+    "/api/jobs",
+    "/api/files/inspect",
+    "/api/me/jobs",
+    "/api/me/stats",
+    "/api/billing/checkout",
+    "/api/billing/orders",
+    "/api/billing/cancel-renewal",
+}
+_NATIVE_BEARER_API_PREFIXES = (
+    "/api/jobs/",
+    "/api/billing/orders/",
+    "/api/admin/",
+)
+
+
+def native_bearer_api_path(path: str) -> bool:
+    """True when a native app Bearer token may authenticate this API path."""
+    return bool(path) and (
+        path in _NATIVE_BEARER_API_PATHS
+        or path.startswith(_NATIVE_BEARER_API_PREFIXES)
+    )
+
+
 def current_user() -> dict | None:
     if hasattr(g, "_current_user"):
         return g._current_user
@@ -102,6 +129,12 @@ def current_user() -> dict | None:
             # Temporary database failure: continue anonymously, never authenticated.
             current_app.logger.exception("Could not load the signed-in user")
             user = None
+    elif native_bearer_api_path(request.path or ""):
+        # The native app never shares the website cookie session; it sends its
+        # short-lived mobile Bearer token on server-job and billing routes.
+        # Cookie sessions keep precedence and website-only routes (/api/me,
+        # /api/session, account, ...) never accept a Bearer header.
+        user = mobile_user()
     g._current_user = user
     return user
 

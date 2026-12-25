@@ -1,4 +1,11 @@
-import { apiUrl, isNativeApp } from "./runtime";
+import {
+  ApiUnavailableError,
+  apiFetch,
+  apiUrlForOrigin,
+  withBackendFailover,
+} from "./apiClient";
+import { ALL_SERVERS_FAILED_MESSAGE, API_REQUEST_TIMEOUT_MS } from "./backendConfig";
+import { isNativeApp } from "./runtime";
 import { readSecureToken, removeSecureToken, writeSecureToken } from "./secureTokens";
 
 export type MobileUser = {
@@ -33,6 +40,7 @@ let accessToken: string | null = null;
 let accessExpiresAt = 0;
 let cachedUser: MobileUser | null = null;
 let refreshInFlight: Promise<string | null> | null = null;
+let refreshUnavailable = false;
 
 export function cachedMobileUser(): MobileUser | null {
   return cachedUser;
@@ -69,10 +77,11 @@ function platformName(): string {
 }
 
 async function performRefresh(): Promise<string | null> {
+  refreshUnavailable = false;
   const refreshToken = await readSecureToken().catch(() => null);
   if (!refreshToken) return null;
   try {
-    const response = await fetch(apiUrl("/api/mobile/auth/refresh"), {
+    const response = await apiFetch("/api/mobile/auth/refresh", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refreshToken }),
@@ -82,11 +91,16 @@ async function performRefresh(): Promise<string | null> {
       await clearMobileSession();
       return null;
     }
+    if (response.status >= 500) {
+      refreshUnavailable = true;
+      return null;
+    }
     if (!response.ok) return null; // rate-limited or temporary outage: keep the token
     const payload = (await response.json()) as TokenPayload;
     await applyTokens(payload);
     return payload.accessToken;
   } catch {
+    refreshUnavailable = true;
     return null;
   }
 }
@@ -103,7 +117,7 @@ export function refreshAccessToken(force = false): Promise<string | null> {
 }
 
 export async function mobileLogin(email: string, password: string): Promise<MobileUser | null> {
-  const response = await fetch(apiUrl("/api/mobile/auth/login"), {
+  const response = await apiFetch("/api/mobile/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password, deviceName: platformName() }),
@@ -128,7 +142,7 @@ export async function mobileLogout(): Promise<void> {
     if (refreshToken) headers["Content-Type"] = "application/json";
     if (token) headers.Authorization = `Bearer ${token}`;
     try {
-      await fetch(apiUrl("/api/mobile/auth/logout"), {
+      await apiFetch("/api/mobile/auth/logout", {
         method: "POST",
         headers,
         body: refreshToken ? JSON.stringify({ refreshToken }) : "{}",
@@ -144,19 +158,26 @@ export async function mobileLogout(): Promise<void> {
 export async function mobileMe(force = false): Promise<MobileUser | null> {
   if (!force && cachedUser && hasMobileAccessToken()) return cachedUser;
   let token = await refreshAccessToken(force);
-  if (!token) return null;
-  let response = await fetch(apiUrl("/api/mobile/auth/me"), {
+  if (!token) {
+    if (refreshUnavailable) throw new Error(ALL_SERVERS_FAILED_MESSAGE);
+    return null;
+  }
+  let response = await apiFetch("/api/mobile/auth/me", {
     headers: { Authorization: `Bearer ${token}` },
     cache: "no-store",
   });
   if (response.status === 401) {
     token = await refreshAccessToken(true);
-    if (!token) return null;
-    response = await fetch(apiUrl("/api/mobile/auth/me"), {
+    if (!token) {
+      if (refreshUnavailable) throw new Error(ALL_SERVERS_FAILED_MESSAGE);
+      return null;
+    }
+    response = await apiFetch("/api/mobile/auth/me", {
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
     });
   }
+  if (response.status >= 500) throw new Error(ALL_SERVERS_FAILED_MESSAGE);
   if (!response.ok) return cachedUser;
   const data = (await response.json()) as { user?: MobileUser | null };
   cachedUser = data.user ?? null;
@@ -169,7 +190,7 @@ async function nativeAuthorizedFetch(path: string, init: RequestInit = {}): Prom
   const send = (value: string) => {
     const headers = new Headers(init.headers);
     headers.set("Authorization", `Bearer ${value}`);
-    return fetch(apiUrl(path), { ...init, headers, credentials: "omit" });
+    return apiFetch(path, { ...init, headers, credentials: "omit" });
   };
   let response = await send(token);
   if (response.status === 401) {
@@ -184,9 +205,9 @@ export async function mobileFetch(
   init: RequestInit = {},
   options: { authenticated?: boolean } = {},
 ): Promise<Response> {
-  if (!isNativeApp()) return fetch(path, { credentials: "same-origin", ...init });
+  if (!isNativeApp()) return apiFetch(path, init);
   if (options.authenticated === false) {
-    return fetch(apiUrl(path), { ...init, credentials: "omit" });
+    return apiFetch(path, { ...init, credentials: "omit" });
   }
   return nativeAuthorizedFetch(path, init);
 }
@@ -205,21 +226,33 @@ function base64ToBlob(value: string, type: string): Blob {
  */
 export async function fetchAuthorizedBlob(path: string): Promise<Blob> {
   if (!isNativeApp()) {
-    const response = await fetch(path, { credentials: "same-origin", cache: "no-store" });
-    if (!response.ok) throw new Error("The finished file could not be downloaded.");
+    const response = await apiFetch(path, { cache: "no-store" });
+    if (!response.ok) throw new Error(await readDownloadError(response));
     return response.blob();
   }
 
   const { CapacitorHttp } = await import("@capacitor/core");
   let token = await refreshAccessToken();
   if (!token) throw new Error("Sign in to continue.");
-  const request = (value: string) =>
-    CapacitorHttp.request({
-      url: apiUrl(path),
-      method: "GET",
-      headers: { Authorization: `Bearer ${value}` },
-      responseType: "blob",
-    });
+  const request = async (value: string) => {
+    try {
+      return await withBackendFailover(
+        (origin) =>
+          CapacitorHttp.request({
+            url: apiUrlForOrigin(origin, path),
+            method: "GET",
+            headers: { Authorization: `Bearer ${value}` },
+            responseType: "blob",
+            connectTimeout: API_REQUEST_TIMEOUT_MS,
+            readTimeout: API_REQUEST_TIMEOUT_MS,
+          }),
+        (result) => result.status,
+      );
+    } catch (error) {
+      if (error instanceof ApiUnavailableError) throw new Error(error.message);
+      throw error;
+    }
+  };
   let result = await request(token);
   if (result.status === 401) {
     token = await refreshAccessToken(true);
@@ -231,4 +264,21 @@ export async function fetchAuthorizedBlob(path: string): Promise<Blob> {
   const contentType =
     result.headers["Content-Type"] || result.headers["content-type"] || "application/octet-stream";
   return base64ToBlob(String(result.data ?? ""), String(contentType));
+}
+
+async function readDownloadError(response: Response): Promise<string> {
+  const fallback = "The finished file could not be downloaded. Please try again.";
+  try {
+    const text = await response.text();
+    try {
+      const data = JSON.parse(text) as { error?: string; message?: string };
+      if (data.error) return data.error;
+      if (data.message) return data.message;
+    } catch {
+      /* non-JSON error response */
+    }
+  } catch {
+    /* unreadable error response */
+  }
+  return fallback;
 }

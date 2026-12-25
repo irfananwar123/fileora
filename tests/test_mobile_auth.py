@@ -220,6 +220,33 @@ class MobileAuthTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIsNone(response.get_json()["user"])
 
+    def test_mobile_bearer_authenticates_server_job_and_billing_apis(self):
+        data = self.login_tokens()
+        headers = {"Authorization": f"Bearer {data['accessToken']}"}
+
+        # Website-session payloads stay cookie based.
+        session = self.client.get("/api/session", headers=headers)
+        self.assertEqual(session.status_code, 200)
+        self.assertIsNone(session.get_json()["user"])
+
+        # Native server jobs and billing authenticate with the Bearer token and
+        # do not need a cookie CSRF token.
+        jobs = self.client.get("/api/me/jobs", headers=headers)
+        self.assertEqual(jobs.status_code, 200)
+        orders = self.client.get("/api/billing/orders", headers=headers)
+        self.assertEqual(orders.status_code, 200)
+        created = self.client.post(
+            "/api/jobs", headers=headers, data={"tool_id": "merge-pdf"}
+        )
+        self.assertEqual(created.status_code, 400)
+        self.assertIn("Select at least one file.", created.get_json()["error"])
+
+        # Invalid tokens still fail authentication.
+        rejected = self.client.get(
+            "/api/me/jobs", headers={"Authorization": "Bearer invalid"}
+        )
+        self.assertEqual(rejected.status_code, 401)
+
     def test_website_csrf_is_unchanged(self):
         self.assertEqual(self.client.post("/logout").status_code, 403)
 
@@ -360,6 +387,34 @@ class MobileAuthTests(unittest.TestCase):
 
         health = self.client.get("/health", headers={"Origin": "https://localhost"})
         self.assertNotIn("Access-Control-Allow-Origin", health.headers)
+
+    def test_cors_covers_server_tool_api_routes_without_credentials(self):
+        preflight = self.client.options(
+            "/api/jobs",
+            headers={
+                "Origin": "https://localhost",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "authorization,content-type",
+            },
+        )
+        self.assertEqual(preflight.status_code, 204)
+        self.assertEqual(preflight.headers["Access-Control-Allow-Origin"], "https://localhost")
+        self.assertNotIn("Access-Control-Allow-Credentials", preflight.headers)
+        self.assertIn("POST", preflight.headers["Access-Control-Allow-Methods"])
+        self.assertIn("Authorization", preflight.headers["Access-Control-Allow-Headers"])
+        self.assertIn("X-CSRF-Token", preflight.headers["Access-Control-Allow-Headers"])
+
+        session = self.client.get("/api/session", headers={"Origin": "https://localhost"})
+        self.assertEqual(session.status_code, 200)
+        self.assertEqual(session.headers["Access-Control-Allow-Origin"], "https://localhost")
+        self.assertNotIn("Access-Control-Allow-Credentials", session.headers)
+
+        blocked = self.client.options(
+            "/api/jobs",
+            headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"},
+        )
+        self.assertEqual(blocked.status_code, 403)
+        self.assertNotIn("Access-Control-Allow-Origin", blocked.headers)
 
     def test_native_requests_without_origin_still_work(self):
         self.assertEqual(self.login().status_code, 200)

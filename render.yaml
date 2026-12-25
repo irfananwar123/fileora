@@ -22,6 +22,8 @@ services:
         value: /tmp/fileora-files
       - key: FILEORA_PUBLIC_URL
         sync: false # e.g. https://your-whitelisted-fileora-domain
+      - key: FILEORA_CORS_ALLOWED_ORIGINS
+        sync: false # comma-separated exact origins; https://localhost and FILEORA_PUBLIC_URL are always included
       - key: ENABLE_PAYMENTS
         value: "false" # flip to true only after Cashfree domain approval
       - key: CASHFREE_APP_ID

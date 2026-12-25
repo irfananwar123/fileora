@@ -18,9 +18,13 @@ therefore:
    server: `/api/*`, `/login`, `/register`, `/logout`, `/dashboard`, `/admin`,
    `/health`, and the legacy `/static/css/*`, `/static/js/*` assets used by the
    Flask login/admin templates.
-3. Keep the browser on the Cloudflare origin and proxy to the existing Render
-   backend (`https://fileora-backend.onrender.com`). Flask session cookies stay
-   first-party to the Cloudflare host, and no CORS changes are needed.
+3. Keep the browser on the Cloudflare origin and proxy to both Render
+   backends. The NEW backend (`https://fileora-backend-4sw7.onrender.com`) is
+   primary and the OLD backend (`https://fileora-backend.onrender.com`) is the
+   backup. Both URLs and the 90-second timeout live in
+   `web/lib/client/backendConfig.json`, shared by the Worker and frontend.
+   Flask session cookies stay first-party to the Cloudflare host, and no CORS
+   changes are needed for normal website requests.
 
 OpenNext Cloudflare is not used. It transforms the Next.js build into a Worker
 runtime for server rendering, which this statically exported app does not need
@@ -30,8 +34,9 @@ and which would add a larger compatibility surface without adding functionality.
 
 | File | Purpose |
 | --- | --- |
-| `wrangler.jsonc` | Worker config: static assets binding, `run_worker_first` routes, `BACKEND_ORIGIN`, guest tool allowlist |
-| `src/worker.mjs` | Reverse proxy, CSRF-origin rewrite, cookie preservation, guest gate for locked tool pages |
+| `wrangler.jsonc` | Worker config: static assets binding, `run_worker_first` routes, guest tool allowlist |
+| `src/backend-config.mjs` | Re-exports the shared backend list/timeout from `web/lib/client/backendConfig.json` |
+| `src/worker.mjs` | Reverse proxy with backend failover, CSRF-origin rewrite, cookie preservation, guest gate for locked tool pages |
 | `build.mjs` | Builds the Next static export with `CLOUDFLARE_BUILD=1`, copies backend static assets, writes `dist/_headers`, validates output |
 | `static-headers.mjs` | Shared static asset security-header definitions used by `build.mjs` |
 | `validate-config.mjs` | Validates `GUEST_TOOL_IDS` parity across Flask, web, Wrangler, and Worker |
@@ -49,8 +54,8 @@ untouched. `cloudflare/dist`, `cloudflare/node_modules`, and
 | `/`, `/tools`, `/pricing`, `/workflows`, `/api-docs`, `/404` | Static Assets | Root-relative `/_next/static/...` assets, immutable caching via `_headers` |
 | `/tools/<id>` (guest allowlist: `merge-pdf`, `split-pdf`, `compress-pdf`) | Static Assets | Public pages, same as Render |
 | `/tools/<id>` (other known tools) | Worker gate -> Static Assets | Redirects guests to `/login?next=...&locked=1`; unknown tools return 404 |
-| `/api/*`, `/api` | Worker proxy -> Render | Streaming request/response bodies; `Set-Cookie` preserved; `Origin` rewritten only when it matches the Cloudflare origin |
-| `/login`, `/register`, `/logout`, `/dashboard`, `/admin`, `/health` | Worker proxy -> Render | Flask templates, CSRF tokens, cookies and redirects unchanged |
+| `/api/*`, `/api` | Worker proxy -> primary/backup Render | Streaming responses; replayable uploads; `Set-Cookie` preserved; `Origin` rewritten only when it matches the Cloudflare origin |
+| `/login`, `/register`, `/logout`, `/dashboard`, `/admin`, `/health` | Worker proxy -> primary/backup Render | Flask templates, CSRF tokens, cookies and redirects unchanged |
 | `/static/css/*`, `/static/js/*` | Worker proxy -> Render | Used by Flask-rendered pages |
 | `/static/assets/*`, `/static/samples/*`, `/static/studio/*` | Static Assets | Copied from `fileora/static` during the Cloudflare build (PDF.js worker, fonts/cmaps, Tesseract, samples) |
 | Other paths | Static Assets | Worker fallback only when no asset matches (404 handling via `404.html`) |
@@ -63,7 +68,7 @@ where payment behavior remains under Render's existing configuration.
 
 - Node.js 20+ (tested with Node 26.13.0) and npm
 - Cloudflare account with Workers enabled
-- Existing Render backend reachable at `BACKEND_ORIGIN`
+- Existing Render backend(s) reachable; override the defaults with Worker `BACKEND_ORIGINS` (comma-separated or JSON array) or `BACKEND_ORIGIN` (single local/dev backend)
 - For commands below, run from `C:\fileora` (Windows PowerShell: use `npm.cmd`
   if `npm` is blocked by execution policy)
 
@@ -74,8 +79,11 @@ where payment behavior remains under Render's existing configuration.
 - Optional `CLOUDFLARE_CLIENT_IP_MAX_AGE_SECONDS` (default `120`) controls how old a signed client IP may be.
 - The Worker strips client-supplied forwarding headers and signs the Cloudflare-verified client IP with HMAC-SHA256; Flask trusts only a valid signature. Direct Render requests keep the direct peer IP.
 - API/private routes and PDF downloads are `private, no-store, max-age=0`. Locked tool pages are gated across `.txt`, nested RSC payloads, encoded paths, case variants, and trailing slashes.
-- Upstream requests have bounded timeouts; only idempotent `GET`/`HEAD` are retried on transient network errors and retryable statuses. `POST`, checkout, upload, and webhook requests are never retried.
-- Upload bodies are bounded. Declared `Content-Length` is checked before forwarding; chunked request bodies are read and bounded before the upstream request is created.
+- Every proxied request is tried against the NEW backend first, then the OLD backup. Failover happens on a network/CORS error, timeout, or HTTP status `>= 500`. Each attempt gets the full `UPSTREAM_TIMEOUT_MS` (default 90 seconds from `backendConfig.json`); slow responses within 90 seconds do not trigger failover. If both fail, JSON APIs and pages return a clear user-facing error (`"Fileora couldn't reach either server..."` or `"Both Fileora servers took too long..."`).
+- Redirects (`3xx`) and `4xx` responses are returned to the client without failover, so auth/validation/rate-limit behavior is unchanged.
+- Optional `UPSTREAM_RETRIES` (default `0`) retries `GET`/`HEAD` on the same backend before moving on; optional `UPSTREAM_RETRY_DELAY_MS` (default `150`) sets the backoff. `POST` requests are not retried on the same backend, but they do move to the backup on a network/CORS failure, timeout, or `5xx`.
+- Upload bodies are bounded. Declared `Content-Length` is checked before forwarding; when failover is active, bodies are buffered up to the limit so the same upload can be replayed to the backup. Chunked request bodies are read and bounded before the upstream request is created. Downloads stream back without buffering, and the timer is cleared once headers arrive so long transfers are not cut off mid-stream.
+- Backend CORS (`FILEORA_CORS_ALLOWED_ORIGINS`, plus `FILEORA_PUBLIC_URL` automatically) allows exact configured origins on `/api/*` including server-tool uploads/downloads. The Android WebView origin `https://localhost` is allowed by default. No wildcard and no `Access-Control-Allow-Credentials` are used.
 - Static assets and Worker responses include the standard security headers, including HSTS.
 - `GUEST_TOOL_IDS` parity across `fileora/tools.py`, `web/lib/tools.ts`, `cloudflare/wrangler.jsonc`, and `cloudflare/src/worker.mjs` is validated by `node validate-config.mjs` and during `npm run build`.
 
@@ -115,7 +123,8 @@ cd C:\fileora\cloudflare
 npm.cmd run dev
 ```
 
-`npm run dev` overrides `BACKEND_ORIGIN` to `http://127.0.0.1:5000`. To preview
+`npm run dev` overrides `BACKEND_ORIGIN` to `http://127.0.0.1:5000`, which
+supplies a single local backend instead of the primary/backup Render list. To preview
 against the Render origin without mutating production data, browser-test only
 public read-only pages (`/`, `/pricing`, `/tools`, guest tools); sign-in,
 PDF jobs, registration, and account actions write to the production database
@@ -165,7 +174,11 @@ Adding a custom domain is a DNS change and requires separate approval. When
 approved, attach the domain as a Workers Custom Domain (or a route) in the
 Cloudflare dashboard for the `fileora-frontend` Worker. Use a new hostname such
 as `studio.<your-domain>`; do not move or replace the existing Render hostname.
-Keep `BACKEND_ORIGIN` pointing to the existing Render service.
+Keep the shared backend list in `web/lib/client/backendConfig.json` pointing to
+the NEW Render service first and the OLD service as backup. If a browser calls
+the Flask API directly from the custom domain instead of through the Worker,
+add that exact origin to Render's `FILEORA_CORS_ALLOWED_ORIGINS` (or set
+`FILEORA_PUBLIC_URL` to it).
 
 ## Caveats and follow-ups
 
@@ -173,8 +186,15 @@ Keep `BACKEND_ORIGIN` pointing to the existing Render service.
   active, per-IP limits use the HMAC-verified client IP; direct Render requests
   keep the direct peer IP. Without the shared secret, proxied requests fail
   closed and direct Render behavior is unchanged.
-- **Render cold starts:** if the Render service spins down, the first request
-  through the Worker may be slower or fail with 502/503 until Render wakes.
+- **Render cold starts:** free Render services can take a long time to wake.
+  Each backend is allowed 90 seconds before the Worker moves to the next one;
+  the second backend also gets its own 90 seconds. If both are unavailable or
+  time out, the Worker returns a clear 502/504 JSON or HTML message.
+- **Android / bundled app:** native requests try the same primary/backup list
+  through the shared client in `web/lib/client/apiClient.ts`; browser requests
+  stay same-origin through the Worker. Backend `FILEORA_CORS_ALLOWED_ORIGINS`
+  defaults to `https://localhost` and also includes `FILEORA_PUBLIC_URL`.
+  `NEXT_PUBLIC_API_BASE` can still point a dev build at a local backend.
 - **Upload sizing:** the Worker enforces the configured request byte limit
   (default 60 MB) before forwarding; declared `Content-Length` is checked
   first, and chunked request bodies are read and bounded before the upstream
@@ -184,10 +204,11 @@ Keep `BACKEND_ORIGIN` pointing to the existing Render service.
   `cloudflare/src/worker.mjs`. Locked pages are gated in the Worker (with a
   HEAD existence check against static assets); `/api/jobs` authorization and
   job processing remain enforced by Flask.
-- **Origin rewriting:** the Worker rewrites `Origin` to the Render origin only
-  when it exactly matches the incoming Cloudflare origin. Cross-site origins are
-  forwarded unchanged and rejected by Flask's CSRF check. Client-supplied
-  `Forwarded` / `X-Forwarded-*` headers are stripped before proxying.
+- **Origin rewriting:** the Worker rewrites `Origin` to the selected Render
+  backend origin only when the incoming `Origin` exactly matches the incoming
+  Cloudflare origin. Cross-site origins are forwarded unchanged and rejected by
+  Flask's CSRF check. Client-supplied `Forwarded` / `X-Forwarded-*` headers are
+  stripped before proxying.
 - **Direct Render origin remains reachable:** Render is unchanged, so existing
   Render URLs continue to work. DNS/canonical redirects are out of scope until
   approved.

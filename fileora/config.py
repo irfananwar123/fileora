@@ -75,10 +75,28 @@ class Config:
     MOBILE_REFRESH_TTL = max(60, int(os.environ.get("FILEORA_MOBILE_REFRESH_TTL", "2592000")))
     MOBILE_AUTH_RATE_LIMIT = max(1, int(os.environ.get("FILEORA_MOBILE_AUTH_RATE_LIMIT", "10")))
     MOBILE_AUTH_RATE_WINDOW = max(1, int(os.environ.get("FILEORA_MOBILE_AUTH_RATE_WINDOW", "300")))
+    # Public site origin used to build provider return URLs (for example
+    # https://fileora.example). Required for HTTPS return URLs in production.
+    PUBLIC_BASE_URL = os.environ.get("FILEORA_PUBLIC_URL", "").strip().rstrip("/")
+    # Mobile API CORS uses exact origins only. Always allow the Android
+    # WebView origin (https://localhost) plus any configured origins. The
+    # public website origin (FILEORA_PUBLIC_URL) is included automatically so
+    # a site calling the mobile API directly from its own domain is accepted.
     CORS_ALLOWED_ORIGINS = tuple(
-        origin.strip().rstrip("/")
-        for origin in os.environ.get("FILEORA_CORS_ALLOWED_ORIGINS", "https://localhost").split(",")
-        if origin.strip()
+        dict.fromkeys(
+            [
+                origin.strip().rstrip("/")
+                for origin in os.environ.get(
+                    "FILEORA_CORS_ALLOWED_ORIGINS", "https://localhost"
+                ).split(",")
+                if origin.strip()
+            ]
+            + (
+                [PUBLIC_BASE_URL]
+                if PUBLIC_BASE_URL.startswith(("https://", "http://"))
+                else []
+            )
+        )
     )
 
     # Plan enforcement is always on in production; development and tests stay
@@ -87,9 +105,6 @@ class Config:
     # Legacy setting kept for deployment compatibility. It never grants admin
     # rights: only the database `role='admin'` column does.
     ADMIN_EMAILS = os.environ.get("ADMIN_EMAILS", "").strip()
-    # Public site origin used to build provider return URLs (for example
-    # https://fileora.example). Required for HTTPS return URLs in production.
-    PUBLIC_BASE_URL = os.environ.get("FILEORA_PUBLIC_URL", "").strip().rstrip("/")
     ENABLE_PAYMENTS = _flag("ENABLE_PAYMENTS")
     CASHFREE_APP_ID = os.environ.get("CASHFREE_APP_ID", "").strip()
     CASHFREE_SECRET_KEY = os.environ.get("CASHFREE_SECRET_KEY", "").strip()

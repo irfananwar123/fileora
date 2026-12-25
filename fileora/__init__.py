@@ -20,7 +20,7 @@ from .db import close_db, connect_db, init_db, init_pool, is_postgres, query_one
 from .demo import DEMO_ACCOUNTS
 from .jobs import JobManager
 from .rate_limit import retry_after_for
-from .security import csrf_token
+from .security import bearer_token, csrf_token, native_bearer_api_path
 
 logger = logging.getLogger(__name__)
 DEV_SECRET = "fileora-dev-secret-change-me"
@@ -145,6 +145,15 @@ def create_app(config_object=None) -> Flask:
             # cookie, so there is no CSRF surface. The website's CSRF check is
             # unchanged for every other path.
             return None
+        if (
+            native_bearer_api_path(request.path or "")
+            and not session.get("uid")
+            and bearer_token()
+        ):
+            # Native app server-job/billing calls use a non-ambient Bearer
+            # token and send no session cookie, so there is no cookie-CSRF
+            # surface. Invalid tokens still reach login_required and get 401.
+            return None
         if request.endpoint == "static" or request.path.startswith("/static/"):
             return None
         csrf_token()  # Ensure every session has a token for meta tags/forms.
@@ -172,23 +181,39 @@ def create_app(config_object=None) -> Flask:
         if str(origin).strip()
     }
 
+    def is_api_path() -> bool:
+        return request.path == "/api" or request.path.startswith("/api/")
+
     def is_mobile_path() -> bool:
         return request.path == "/api/mobile" or request.path.startswith("/api/mobile/")
 
     @app.before_request
-    def mobile_cors():
-        """Exact-origin CORS for the Android app only; no wildcard, no credentials."""
-        if not is_mobile_path():
+    def api_cors():
+        """Exact-origin CORS for API routes; no wildcard, no credentials.
+
+        Mobile auth keeps rejecting unknown origins on every request. Other
+        API routes reject unknown origins on preflight and simply omit the
+        CORS header on normal responses, so the browser blocks cross-origin
+        reads while webhooks and server-to-server calls without Origin keep
+        working unchanged.
+        """
+        if not is_api_path():
             return None
         origin = request.headers.get("Origin")
         if origin and origin not in allowed_origins:
-            return jsonify({"error": "Origin not allowed."}), 403
+            if is_mobile_path() or request.method == "OPTIONS":
+                return jsonify({"error": "Origin not allowed."}), 403
+            return None
         if request.method == "OPTIONS":
             response = app.response_class(status=204)
             if origin:
                 response.headers["Access-Control-Allow-Origin"] = origin
-                response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
-                response.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type"
+                response.headers["Access-Control-Allow-Methods"] = (
+                    "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+                )
+                response.headers["Access-Control-Allow-Headers"] = (
+                    "Authorization, Content-Type, X-CSRF-Token"
+                )
                 response.headers["Access-Control-Max-Age"] = "600"
                 response.headers["Vary"] = "Origin"
             return response
@@ -223,15 +248,16 @@ def create_app(config_object=None) -> Flask:
         return response
 
     @app.after_request
-    def mobile_cors_headers(response):
-        if is_mobile_path():
+    def api_cors_headers(response):
+        if is_api_path():
             origin = request.headers.get("Origin")
             if origin in allowed_origins:
                 response.headers["Access-Control-Allow-Origin"] = origin
                 vary = [part.strip() for part in response.headers.get("Vary", "").split(",")]
                 if "Origin" not in vary:
                     response.headers.add("Vary", "Origin")
-                # Deliberately no Access-Control-Allow-Credentials: mobile uses Bearer tokens.
+                # Deliberately no Access-Control-Allow-Credentials: bearer
+                # tokens are explicit and website cookies stay same-origin.
         return response
 
     compressible = {

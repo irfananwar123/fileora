@@ -1,7 +1,8 @@
 import { Capacitor } from "@capacitor/core";
+import { BACKEND_ORIGINS } from "./backendConfig";
 
-/** Production Flask backend used by the bundled Android app. */
-export const DEFAULT_NATIVE_API_BASE = "https://fileora-backend.onrender.com";
+/** Primary Flask backend used by the bundled Android app (backup is in backendConfig). */
+export const DEFAULT_NATIVE_API_BASE = BACKEND_ORIGINS[0];
 
 export function isNativeApp(): boolean {
   if (typeof window === "undefined") return false;

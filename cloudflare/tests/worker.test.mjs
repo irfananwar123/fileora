@@ -739,3 +739,153 @@ test("L2: failed /api exact request returns JSON, not an HTML page", async () =>
     restore();
   }
 });
+
+test("F1: uses the NEW backend first and fails over to the OLD backup on network errors", async () => {
+  const PRIMARY = "https://fileora-backend-4sw7.onrender.com";
+  const BACKUP = "https://fileora-backend.onrender.com";
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    if (String(url).startsWith(PRIMARY)) throw new TypeError("Failed to fetch");
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+  const { env } = makeEnv({
+    BACKEND_ORIGIN: "",
+    BACKEND_ORIGINS: `${PRIMARY},${BACKUP}`,
+  });
+  const response = await worker.fetch(makeRequest("/api/session"), env);
+  assert.equal(response.status, 200);
+  assert.deepEqual(calls, [`${PRIMARY}/api/session`, `${BACKUP}/api/session`]);
+  await response.body.cancel();
+});
+
+test("F2: fails over on any HTTP 5xx, including uploads and downloads", async () => {
+  const PRIMARY = "https://fileora-backend-4sw7.onrender.com";
+  const BACKUP = "https://fileora-backend.onrender.com";
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), init });
+    if (String(url).startsWith(PRIMARY)) {
+      return new Response("upstream boom", { status: 500 });
+    }
+    if (String(url).endsWith("/api/jobs") && init.method === "POST") {
+      const body = await init.body.arrayBuffer();
+      return new Response(
+        JSON.stringify({ id: "job-1", received: new TextDecoder().decode(body) }),
+        { status: 202, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    return new Response("%PDF-1.4 backup download", {
+      status: 200,
+      headers: { "Content-Type": "application/pdf" },
+    });
+  };
+  const { env } = makeEnv({
+    BACKEND_ORIGIN: "",
+    BACKEND_ORIGINS: `${PRIMARY},${BACKUP}`,
+  });
+
+  const upload = await worker.fetch(
+    makeRequest("/api/jobs", {
+      method: "POST",
+      headers: { "Content-Type": "text/plain", "Content-Length": "5" },
+      body: "hello",
+    }),
+    env,
+  );
+  assert.equal(upload.status, 202);
+  assert.equal((await upload.json()).received, "hello");
+
+  const download = await worker.fetch(makeRequest("/api/jobs/job-1/download"), env);
+  assert.equal(download.status, 200);
+  assert.equal(await download.text(), "%PDF-1.4 backup download");
+
+  assert.deepEqual(
+    calls.map((call) => call.url),
+    [
+      `${PRIMARY}/api/jobs`,
+      `${BACKUP}/api/jobs`,
+      `${PRIMARY}/api/jobs/job-1/download`,
+      `${BACKUP}/api/jobs/job-1/download`,
+    ],
+  );
+});
+
+test("F3: uses a full independent timeout per backend and shows a clear error if both fail", async () => {
+  const FIRST = "https://first.fileora.test";
+  const SECOND = "https://second.fileora.test";
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    throw new TypeError("network or CORS failure");
+  };
+  const { env } = makeEnv({
+    BACKEND_ORIGIN: "",
+    BACKEND_ORIGINS: `${FIRST},${SECOND}`,
+    UPSTREAM_TIMEOUT_MS: "25",
+  });
+  const restore = silenceConsoleError();
+  let response;
+  try {
+    response = await worker.fetch(makeRequest("/api/session"), env);
+  } finally {
+    restore();
+  }
+  assert.equal(calls, 2);
+  assert.equal(response.status, 502);
+  const data = await response.json();
+  assert.match(data.error, /either server|two servers|both servers/i);
+  assert.equal(response.headers.get("retry-after"), "5");
+
+  const timeouts = [];
+  globalThis.fetch = async (url, init) => {
+    timeouts.push(String(url));
+    return new Promise((_resolve, reject) => {
+      if (init.signal.aborted) {
+        reject(init.signal.reason);
+        return;
+      }
+      init.signal.addEventListener(
+        "abort",
+        () => reject(init.signal.reason ?? new DOMException("Timeout", "TimeoutError")),
+        { once: true },
+      );
+    });
+  };
+  const restore2 = silenceConsoleError();
+  let timedOut;
+  try {
+    timedOut = await worker.fetch(makeRequest("/api/session"), env);
+  } finally {
+    restore2();
+  }
+  assert.equal(timeouts.length, 2);
+  assert.equal(timedOut.status, 504);
+  assert.match((await timedOut.json()).error, /took too long/i);
+});
+
+test("F4: does not fail over on 4xx responses or on slow responses within the timeout", async () => {
+  const FIRST = "https://first.fileora.test";
+  const SECOND = "https://second.fileora.test";
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return new Response(JSON.stringify({ error: "unauthorized" }), {
+      status: 401,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+  const { env } = makeEnv({
+    BACKEND_ORIGIN: "",
+    BACKEND_ORIGINS: `${FIRST},${SECOND}`,
+    UPSTREAM_TIMEOUT_MS: "200",
+  });
+  const response = await worker.fetch(makeRequest("/api/session"), env);
+  assert.equal(response.status, 401);
+  assert.deepEqual(calls, [`${FIRST}/api/session`]);
+  await response.body.cancel();
+});

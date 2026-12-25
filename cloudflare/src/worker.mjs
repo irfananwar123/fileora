@@ -17,14 +17,21 @@
  *   checkout and webhooks stay exclusively on the Render backend.
  */
 
-const DEFAULT_BACKEND_ORIGIN = "https://fileora-backend.onrender.com";
+import {
+  ALL_SERVERS_FAILED_MESSAGE,
+  ALL_SERVERS_TIMED_OUT_MESSAGE,
+  BACKEND_ORIGINS,
+  REQUEST_TIMEOUT_MS,
+} from "./backend-config.mjs";
+
+const DEFAULT_BACKEND_ORIGIN = BACKEND_ORIGINS[0];
 const DEFAULT_GUEST_TOOL_IDS = "merge-pdf,split-pdf,compress-pdf";
 const TOOL_SLUG = /^[a-z0-9-]{1,64}$/;
 const TOOL_EXTENSION = /\.(?:html|txt|rsc|json)$/i;
 
 const DEFAULT_MAX_REQUEST_BYTES = 60 * 1024 * 1024;
-const DEFAULT_UPSTREAM_TIMEOUT_MS = 30_000;
-const DEFAULT_UPSTREAM_RETRIES = 1;
+const DEFAULT_UPSTREAM_TIMEOUT_MS = REQUEST_TIMEOUT_MS;
+const DEFAULT_UPSTREAM_RETRIES = 0;
 const MAX_UPSTREAM_RETRIES = 2;
 const DEFAULT_UPSTREAM_RETRY_DELAY_MS = 150;
 const MIN_PROXY_SECRET_BYTES = 32;
@@ -33,7 +40,6 @@ const CLIENT_IP_HEADER = "X-Fileora-Client-IP";
 const CLIENT_IP_TIMESTAMP_HEADER = "X-Fileora-Client-IP-Timestamp";
 const CLIENT_IP_SIGNATURE_HEADER = "X-Fileora-Client-IP-Signature";
 const CLIENT_IP_SIGNATURE_VERSION = "fileora-client-ip-v1";
-const RETRYABLE_UPSTREAM_STATUSES = new Set([502, 503, 504]);
 const RATE_LIMIT_UPSTREAM_STATUSES = new Set([429, 503, 504]);
 
 const SECURITY_HEADERS = {
@@ -106,6 +112,14 @@ class UpstreamTimeoutError extends Error {
   }
 }
 
+class AllBackendsFailedError extends Error {
+  constructor(message, status = 502, cause) {
+    super(message, cause ? { cause } : undefined);
+    this.name = "AllBackendsFailedError";
+    this.status = status;
+  }
+}
+
 class RequestBodyTooLargeError extends Error {
   constructor(message = "Request body exceeds the configured limit") {
     super(message);
@@ -119,8 +133,51 @@ function parseInteger(value, fallback, { min = 0, max = Number.MAX_SAFE_INTEGER 
   return Math.max(min, Math.min(max, parsed));
 }
 
+function normalizeBackendOrigin(value) {
+  const raw = String(value ?? "").trim();
+  if (!raw) return "";
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
+    return parsed.origin;
+  } catch {
+    return "";
+  }
+}
+
+function parseBackendOrigins(value) {
+  if (Array.isArray(value)) {
+    return value.map(normalizeBackendOrigin).filter(Boolean);
+  }
+  const raw = String(value ?? "").trim();
+  if (!raw) return [];
+  let values = raw.split(",");
+  if (raw.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) values = parsed;
+    } catch {
+      // Fall back to comma parsing below.
+    }
+  }
+  return values.map(normalizeBackendOrigin).filter(Boolean);
+}
+
+/**
+ * Backends are tried in order: NEW first, OLD backup (see backend-config.mjs).
+ * BACKEND_ORIGINS can override the list (comma-separated or JSON array), and
+ * the single BACKEND_ORIGIN variable is kept for local development/back-compat.
+ */
+function backendOrigins(env) {
+  const configured = parseBackendOrigins(env.BACKEND_ORIGINS);
+  if (configured.length) return Array.from(new Set(configured));
+  const single = normalizeBackendOrigin(env.BACKEND_ORIGIN);
+  if (single) return [single];
+  return Array.from(new Set(BACKEND_ORIGINS.map(normalizeBackendOrigin).filter(Boolean)));
+}
+
 function backendOrigin(env) {
-  return (env.BACKEND_ORIGIN || DEFAULT_BACKEND_ORIGIN).trim().replace(/\/+$/, "");
+  return backendOrigins(env)[0] || DEFAULT_BACKEND_ORIGIN;
 }
 
 function isLocalBackend(env) {
@@ -392,43 +449,82 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function fetchUpstream(url, init, env) {
-  const method = String(init.method || "GET").toUpperCase();
-  const idempotent = method === "GET" || method === "HEAD";
-  const retries = idempotent ? upstreamRetries(env) : 0;
+/**
+ * One shared upstream request path: try the NEW backend first, then the OLD
+ * backup. A backend is skipped only for a network/CORS failure, a timeout, or
+ * an HTTP status of 500 or higher. Each attempt gets the full timeout window.
+ */
+async function fetchUpstreamFailover(env, buildAttempt) {
+  const origins = backendOrigins(env);
   const timeoutMs = upstreamTimeoutMs(env);
   const retryDelayMs = upstreamRetryDelayMs(env);
-  let lastError;
+  let lastError = null;
+  let lastStatus = null;
+  let sawTimeout = false;
 
-  for (let attempt = 0; attempt <= retries; attempt += 1) {
-    const signal = AbortSignal.timeout(timeoutMs);
-    try {
-      const response = await fetch(url, { ...init, signal });
-      if (
-        idempotent &&
-        attempt < retries &&
-        RETRYABLE_UPSTREAM_STATUSES.has(response.status)
-      ) {
-        try {
-          await response.body?.cancel();
-        } catch {
-          // Ignore cancellation failure while retrying a safe GET/HEAD.
+  for (let originIndex = 0; originIndex < origins.length; originIndex += 1) {
+    const origin = origins[originIndex];
+    const backendUrl = new URL(origin);
+    const isLastOrigin = originIndex === origins.length - 1;
+
+    for (let attempt = 0; ; attempt += 1) {
+      const { url, init } = await buildAttempt(origin, backendUrl, originIndex);
+      const method = String(init?.method || "GET").toUpperCase();
+      const idempotent = method === "GET" || method === "HEAD";
+      const retries = idempotent ? upstreamRetries(env) : 0;
+      const controller = new AbortController();
+      const timeoutTimer = setTimeout(
+        () => controller.abort(new UpstreamTimeoutError()),
+        timeoutMs,
+      );
+
+      try {
+        const response = await fetch(url, { ...init, signal: controller.signal });
+        // Headers have arrived; do not cut off a long streaming upload or
+        // download mid-transfer. The timeout only bounds the wait for start.
+        clearTimeout(timeoutTimer);
+        if (response.status >= 500) {
+          lastStatus = response.status;
+          try {
+            await response.body?.cancel();
+          } catch {
+            // Ignore cancellation failure while trying the next backend.
+          }
+          if (attempt < retries) {
+            if (retryDelayMs > 0) await sleep(retryDelayMs * (attempt + 1));
+            continue;
+          }
+          lastError = new Error(`Backend returned HTTP ${response.status}`);
+          if (!isLastOrigin) break;
+          throw new AllBackendsFailedError(ALL_SERVERS_FAILED_MESSAGE, response.status);
         }
-        if (retryDelayMs > 0) await sleep(retryDelayMs * (attempt + 1));
-        continue;
+        return { response, backendUrl };
+      } catch (error) {
+        clearTimeout(timeoutTimer);
+        if (error instanceof AllBackendsFailedError) throw error;
+        if (isRequestBodyTooLarge(error)) throw new RequestBodyTooLargeError();
+        const timedOut =
+          controller.signal.aborted ||
+          error?.name === "TimeoutError" ||
+          error?.name === "AbortError";
+        if (timedOut) sawTimeout = true;
+        lastError = timedOut ? new UpstreamTimeoutError() : error;
+        if (attempt < retries) {
+          if (retryDelayMs > 0) await sleep(retryDelayMs * (attempt + 1));
+          continue;
+        }
+        break;
       }
-      return response;
-    } catch (error) {
-      if (isRequestBodyTooLarge(error)) throw new RequestBodyTooLargeError();
-      const timedOut =
-        error?.name === "TimeoutError" ||
-        (error?.name === "AbortError" && signal.aborted);
-      lastError = timedOut ? new UpstreamTimeoutError() : error;
-      if (!idempotent || attempt >= retries) throw lastError;
-      if (retryDelayMs > 0) await sleep(retryDelayMs * (attempt + 1));
     }
   }
-  throw lastError;
+
+  if (lastStatus !== null) {
+    throw new AllBackendsFailedError(ALL_SERVERS_FAILED_MESSAGE, lastStatus, lastError);
+  }
+  if (sawTimeout) {
+    throw new AllBackendsFailedError(ALL_SERVERS_TIMED_OUT_MESSAGE, 504, lastError);
+  }
+  throw new AllBackendsFailedError(ALL_SERVERS_FAILED_MESSAGE, 502, lastError);
 }
 
 async function toolPageExists(request, env, slug) {
@@ -448,18 +544,18 @@ async function toolPageExists(request, env, slug) {
 async function hasSignedInSession(request, env) {
   const cookie = request.headers.get("Cookie");
   if (!cookie) return false;
-  const signedHeaders = await signedClientIpHeaders(request, env);
-  const headers = new Headers({
-    Accept: "application/json",
-    Cookie: cookie,
+  const { response } = await fetchUpstreamFailover(env, async (origin) => {
+    const signedHeaders = await signedClientIpHeaders(request, env);
+    const headers = new Headers({
+      Accept: "application/json",
+      Cookie: cookie,
+    });
+    for (const [name, value] of Object.entries(signedHeaders)) headers.set(name, value);
+    return {
+      url: new URL("/api/session", origin).toString(),
+      init: { method: "GET", headers, redirect: "manual" },
+    };
   });
-  for (const [name, value] of Object.entries(signedHeaders)) headers.set(name, value);
-  const target = new URL("/api/session", backendOrigin(env));
-  const response = await fetchUpstream(
-    target.toString(),
-    { method: "GET", headers, redirect: "manual" },
-    env,
-  );
   if (!response.ok) {
     try {
       await response.body?.cancel();
@@ -490,9 +586,7 @@ async function proxyToBackend(request, env, incoming, pathname, method) {
   }
 
   try {
-    const backend = backendOrigin(env);
-    const backendUrl = new URL(backend);
-    const target = new URL(`${pathname}${incoming.search}`, backendUrl);
+    const origins = backendOrigins(env);
     const headers = new Headers(request.headers);
     for (const name of HOP_BY_HOP) headers.delete(name);
     for (const name of CLIENT_FORWARDING_HEADERS) headers.delete(name);
@@ -501,41 +595,57 @@ async function proxyToBackend(request, env, incoming, pathname, method) {
 
     const hasBody = method !== "GET" && method !== "HEAD";
     let body;
+    let bodyLength = null;
     if (hasBody && request.body) {
-      if (contentLength.present) {
+      if (contentLength.present && origins.length === 1) {
+        // Single backend: keep streaming the upload directly.
         body = request.body;
-        headers.set("content-length", String(contentLength.value));
+        bodyLength = contentLength.value;
       } else {
-        // Chunked request bodies are read and bounded before the upstream
-        // request is created, so an oversized stream is rejected without
-        // letting the upstream respond first.
+        // With failover the body must be reusable by the backup backend, so
+        // bounded buffering lets uploads be replayed safely. Chunked bodies
+        // are bounded before any upstream request is created.
         const result = await readRequestBody(request.body, requestLimit);
         body = result.blob;
-        headers.set("content-length", String(result.totalLength));
+        bodyLength = result.totalLength;
       }
     }
 
-    const signedHeaders = await signedClientIpHeaders(request, env);
-    for (const [name, value] of Object.entries(signedHeaders)) headers.set(name, value);
-
-    // Flask's CSRF guard compares Origin with request.host_url. Browsers send
-    // the public Cloudflare origin for same-origin POSTs, so rewrite only an
-    // exact same-origin value to the Render origin. Cross-site origins stay
-    // unchanged and are rejected by Flask as before.
-    const origin = request.headers.get("Origin");
-    if (origin && origin.replace(/\/+$/, "") === incoming.origin) {
-      headers.set("Origin", backendUrl.origin);
-    }
-
-    const upstream = await fetchUpstream(
-      target.toString(),
-      {
-        method,
-        headers,
-        body: hasBody ? body : undefined,
-        redirect: "manual",
-      },
+    const incomingOrigin = request.headers.get("Origin");
+    const { response: upstream, backendUrl } = await fetchUpstreamFailover(
       env,
+      async (origin) => {
+        const attemptHeaders = new Headers(headers);
+        if (body !== undefined && bodyLength !== null) {
+          attemptHeaders.set("content-length", String(bodyLength));
+        }
+        const signedHeaders = await signedClientIpHeaders(request, env);
+        for (const [name, value] of Object.entries(signedHeaders)) {
+          attemptHeaders.set(name, value);
+        }
+
+        // Flask's CSRF guard compares Origin with request.host_url. Browsers
+        // send the public Cloudflare origin for same-origin POSTs, so rewrite
+        // only an exact same-origin value to the selected Render origin.
+        // Cross-site origins stay unchanged and are rejected by Flask.
+        if (
+          incomingOrigin &&
+          incomingOrigin.replace(/\/+$/, "") === incoming.origin
+        ) {
+          attemptHeaders.set("Origin", new URL(origin).origin);
+        }
+
+        const target = new URL(`${pathname}${incoming.search}`, origin);
+        return {
+          url: target.toString(),
+          init: {
+            method,
+            headers: attemptHeaders,
+            body: hasBody ? body : undefined,
+            redirect: "manual",
+          },
+        };
+      },
     );
 
     const responseHeaders = new Headers();
@@ -558,7 +668,7 @@ async function proxyToBackend(request, env, incoming, pathname, method) {
     const location = upstream.headers.get("Location");
     if (location) {
       try {
-        const resolved = new URL(location, target);
+        const resolved = new URL(location, backendUrl);
         if (resolved.origin === backendUrl.origin) {
           responseHeaders.set("Location", `${resolved.pathname}${resolved.search}${resolved.hash}`);
         } else {
@@ -598,12 +708,14 @@ async function proxyToBackend(request, env, incoming, pathname, method) {
     });
   } catch (error) {
     if (isRequestBodyTooLarge(error)) return tooLargeResponse(pathname);
-    const timedOut = error instanceof UpstreamTimeoutError;
     const configurationError = error instanceof ProxyConfigurationError;
-    const status = timedOut ? 504 : configurationError ? 503 : 502;
-    const message = timedOut
-      ? "The Fileora service took too long to respond. Please try again."
-      : "The Fileora service is temporarily unavailable. Please try again.";
+    const allFailed = error instanceof AllBackendsFailedError;
+    const status = allFailed ? error.status : configurationError ? 503 : 502;
+    const message = allFailed
+      ? error.message
+      : configurationError
+        ? "The Fileora service is temporarily unavailable. Please try again."
+        : "Fileora couldn't reach either server. Both servers are unavailable right now. Please try again in a moment.";
     const detail = error instanceof Error ? error.message : "network error";
     console.error("Fileora backend proxy failure:", detail);
     const extraHeaders = { "Retry-After": "5" };
@@ -656,11 +768,17 @@ export default {
       if (isRequestBodyTooLarge(error)) return tooLargeResponse(pathname);
       const message = error instanceof Error ? error.message : "unexpected error";
       console.error("Fileora Cloudflare Worker failure:", message);
-      const status = error instanceof UpstreamTimeoutError ? 504 : 503;
-      const userMessage =
-        status === 504
-          ? "The Fileora service took too long to respond. Please try again."
-          : "The Fileora service is temporarily unavailable. Please try again.";
+      const allFailed = error instanceof AllBackendsFailedError;
+      const status = allFailed
+        ? error.status
+        : error instanceof ProxyConfigurationError
+          ? 503
+          : 503;
+      const userMessage = allFailed
+        ? error.message
+        : error instanceof ProxyConfigurationError
+          ? "The Fileora service is temporarily unavailable. Please try again."
+          : "Fileora couldn't reach either server. Both servers are unavailable right now. Please try again in a moment.";
       const extraHeaders = { "Retry-After": "5" };
       if (isApiPath(pathname)) return jsonError(userMessage, status, extraHeaders);
       return pageError(userMessage, status, extraHeaders);

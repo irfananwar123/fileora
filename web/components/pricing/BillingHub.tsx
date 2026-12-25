@@ -23,7 +23,7 @@ export default function BillingHub() {
 
   useEffect(() => {
     if (!account) { setOrders([]); return; }
-    fetch("/api/billing/orders", { credentials: "same-origin" })
+    mobileFetch("/api/billing/orders", { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => setOrders(Array.isArray(d?.orders) ? d.orders : []))
       .catch(() => setOrders([]));
@@ -32,9 +32,8 @@ export default function BillingHub() {
   async function applySim(next: PlanTier | "") {
     setSimTier((next || "FREE") as PlanTier);
     try {
-      await fetch("/api/admin/simulate-tier", {
+      await mobileFetch("/api/admin/simulate-tier", {
         method: "POST",
-        credentials: "same-origin",
         headers: { "Content-Type": "application/json", "X-CSRF-Token": (window as any).__CSRF__ || "" },
         body: JSON.stringify({ planTier: next }),
       });
@@ -55,7 +54,7 @@ export default function BillingHub() {
   }
 
   async function cancelRenewal() {
-    const res = await fetch("/api/billing/cancel-renewal", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" } });
+    const res = await mobileFetch("/api/billing/cancel-renewal", { method: "POST", headers: { "Content-Type": "application/json" } });
     const data = await res.json().catch(() => ({} as any));
     alert((data as any).message || (data as any).error || "Done.");
   }
