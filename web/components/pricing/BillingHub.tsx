@@ -24,7 +24,7 @@ type BillingOrder = {
 const TIER_PRICES: Record<string, string> = { FREE: "₹0", STARTER_3: "₹249", PLUS_5: "₹449", PRO_10: "₹999" };
 
 export default function BillingHub() {
-  const { account, plan, refreshAccount, nativeApp, openAuth, toast, testOffer } = useStudio() as any;
+  const { account, plan, refreshAccount, nativeApp, openAuth, toast } = useStudio() as any;
   const [currency, setCurrency] = useState<"USD" | "INR">("INR");
   const [compareOpen, setCompareOpen] = useState(true);
   const [simTier, setSimTier] = useState<PlanTier>((plan.planTier as PlanTier) || "FREE");
@@ -73,26 +73,6 @@ export default function BillingHub() {
     }
   }
 
-  async function buyTestOffer() {
-    if (busyTier || !testOffer?.code) return;
-    setBusyTier("TEST_OFFER");
-    try {
-      const result = await startPlanCheckout({ offerCode: testOffer.code, nativeApp });
-      if (!result.ok) {
-        if (result.requiresAuth) {
-          if (nativeApp) openAuth();
-          else window.location.href = `/login?next=${encodeURIComponent("/billing")}`;
-          return;
-        }
-        toast?.(result.error, "error");
-      }
-    } catch (e) {
-      toast?.(e instanceof Error ? e.message : "Checkout could not be started.", "error");
-    } finally {
-      setBusyTier(null);
-    }
-  }
-
   const effectiveTier: PlanTier = (plan.planTier as PlanTier) || (plan.effective === "PRO" ? "PRO_10" : "FREE");
   const activeTier = isAdmin ? simTier : effectiveTier;
   const activePlan = PLAN_TIERS.find((p) => p.id === activeTier) ?? PLAN_TIERS[0];
@@ -122,33 +102,6 @@ export default function BillingHub() {
             <button type="button" className="chip" onClick={() => void applySim("")}>Reset</button>
           </div>
         </div>
-      ) : null}
-
-      {testOffer?.eligible ? (
-        <section className="panel billing-card" aria-label="Private test offer">
-          <div className="panel__head">
-            <span className="panel__title"><ShieldCheck size={16} /> Private test purchase</span>
-            <span className="panel__sub">Server-restricted</span>
-          </div>
-          <div className="panel__body">
-            <p style={{ marginTop: 0 }}>
-              Eligible for a one-time production test: <strong>₹{testOffer.amountInr} Starter</strong> for <strong>{testOffer.durationDays} days</strong>.
-              Normal public pricing remains unchanged.
-            </p>
-            {testOffer.used ? (
-              <button type="button" className="btn btn--secondary" disabled>Test offer already used</button>
-            ) : !plan.paymentsEnabled ? (
-              <button type="button" className="btn btn--secondary" disabled>Checkout unavailable</button>
-            ) : (
-              <button type="button" className="btn btn--primary" disabled={Boolean(busyTier)} onClick={() => void buyTestOffer()}>
-                {busyTier === "TEST_OFFER" ? "Starting checkout..." : `Pay ₹${testOffer.amountInr} (test)` }
-              </button>
-            )}
-            <p className="policy-note" style={{ marginTop: 10 }}>
-              This option is only shown to this allowlisted account. It creates a real ₹{testOffer.amountInr} Cashfree order and activates Starter only after verified payment.
-            </p>
-          </div>
-        </section>
       ) : null}
 
       <div className="billing-grid">

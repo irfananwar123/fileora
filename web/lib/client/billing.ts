@@ -34,8 +34,7 @@ async function loadCashfreeSdk(): Promise<void> {
 }
 
 export async function startPlanCheckout(opts: {
-  planTier?: string;
-  offerCode?: string;
+  planTier: string;
   nativeApp: boolean;
 }): Promise<CheckoutResult> {
   const session = await getServerSession(true);
@@ -48,13 +47,10 @@ export async function startPlanCheckout(opts: {
 
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (!opts.nativeApp) headers["X-CSRF-Token"] = session.csrfToken;
-  const payload = opts.offerCode
-    ? { provider: "cashfree", offerCode: opts.offerCode }
-    : { provider: "cashfree", planTier: opts.planTier };
   const response = await mobileFetch("/api/billing/checkout", {
     method: "POST",
     headers,
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ provider: "cashfree", planTier: opts.planTier }),
   });
   const data = (await response.json().catch(() => ({}))) as {
     url?: string; paymentSessionId?: string; mode?: string; error?: string;

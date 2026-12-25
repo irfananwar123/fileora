@@ -113,21 +113,10 @@ export const FREE_PLAN: PlanInfo = {
   highToolsRemaining: 1,
 };
 
-export type TestOffer = {
-  code: string;
-  eligible: boolean;
-  used: boolean;
-  amountInr: number;
-  plan: string;
-  planTier: "STARTER_3";
-  durationDays: number;
-};
-
 export type ServerSession = {
   user: ServerUser;
   csrfToken: string;
   plan: PlanInfo;
-  testOffer?: TestOffer | null;
 };
 
 function defaultPlan(tier: PlanTier): PlanInfo {
@@ -314,7 +303,6 @@ export async function getServerSession(force = false): Promise<ServerSession> {
       user: data.user ?? null,
       csrfToken: data.csrfToken ?? "",
       plan: data.plan ?? FREE_PLAN,
-      testOffer: data.testOffer ?? null,
     };
     cached = { value: normalized, at: Date.now() };
     return normalized;

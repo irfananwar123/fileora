@@ -1,6 +1,6 @@
-:HL["/static/studio_app/_next/static/chunks/2ckm4rs6gogdn.css","style"]
-:HL["/static/studio_app/_next/static/chunks/3qvialsr0h775.css","style"]
+:HL["/_next/static/chunks/2ckm4rs6gogdn.css","style"]
+:HL["/_next/static/chunks/3qvialsr0h775.css","style"]
 :HC["/",""]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"api-docs","h":96,"c":"$Q2"}]]
-0:{"b":"xo5DkY7BCfKxW-o8yeQZ9","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"7bvtKXX5E3CocydOIUXyK","t":{"t":{"s":"","h":80,"c":"$Q1"}}}

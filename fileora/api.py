@@ -23,22 +23,14 @@ from .billing import (
     create_cashfree_order,
     fetch_cashfree_order,
     insert_order,
-    is_test_offer_eligible,
     mark_order_failed,
     new_cashfree_order_id,
     refund_paid_order,
     resolve_public_base_url,
     set_order_checkout,
-    test_offer_already_used,
-    test_offer_one_time,
     verify_cashfree_signature,
     cashfree_mode,
     PRO_DURATION_DAYS,
-    TEST_OFFER_AMOUNT_PAISE,
-    TEST_OFFER_CODE,
-    TEST_OFFER_DURATION_DAYS,
-    TEST_OFFER_PLAN,
-    TEST_OFFER_TIER,
 )
 from .db import get_db, log_event, query_all, query_one, setting, utcnow
 from .entitlements import entitlements
@@ -90,24 +82,6 @@ def session_info():
     plan["paymentsEnabled"] = entitlements_payload["paymentsEnabled"]
     plan["enforced"] = bool(current_app.config.get("PLAN_ENFORCEMENT"))
 
-    test_offer = None
-    if user and is_test_offer_eligible(current_app.config, user["id"]):
-        used = False
-        if conn is not None and test_offer_one_time(current_app.config):
-            try:
-                used = test_offer_already_used(conn, user["id"])
-            except Exception:
-                used = False
-        test_offer = {
-            "code": TEST_OFFER_CODE,
-            "eligible": True,
-            "used": used,
-            "amountInr": TEST_OFFER_AMOUNT_PAISE // 100,
-            "plan": TEST_OFFER_PLAN,
-            "planTier": TEST_OFFER_TIER,
-            "durationDays": TEST_OFFER_DURATION_DAYS,
-        }
-
     return jsonify(
         {
             "user": (
@@ -135,7 +109,6 @@ def session_info():
             "csrfToken": csrf_token(),
             "plan": plan,
             "entitlements": entitlements_payload,
-            "testOffer": test_offer,
             "guestTools": sorted(GUEST_TOOL_IDS),
         }
     )
@@ -492,10 +465,18 @@ def change_plan(user_id: str):
         return jsonify({"error": "User not found."}), 404
     plan = {"free": "Free", "pro": "Pro", "team": "Team"}[requested]
     if plan == "Free":
-        conn.execute("UPDATE users SET plan=?, pro_expires_at=NULL WHERE id=?", (plan, user_id))
+        conn.execute(
+            "UPDATE users SET plan=?, pro_expires_at=NULL, plan_tier='FREE', subscription_status='INACTIVE', current_period_start=NULL, current_period_end=NULL WHERE id=?",
+            (plan, user_id),
+        )
     else:
-        expires = (datetime.now(timezone.utc) + timedelta(days=365)).isoformat(timespec="seconds")
-        conn.execute("UPDATE users SET plan=?, pro_expires_at=? WHERE id=?", (plan, expires, user_id))
+        now = datetime.now(timezone.utc)
+        expires = (now + timedelta(days=365)).isoformat(timespec="seconds")
+        starts = now.isoformat(timespec="seconds")
+        conn.execute(
+            "UPDATE users SET plan=?, pro_expires_at=?, plan_tier='PRO_10', subscription_status='ACTIVE', current_period_start=?, current_period_end=? WHERE id=?",
+            (plan, expires, starts, expires, user_id),
+        )
     log_event(conn, "plan_changed", f"Plan changed to {plan}", current_user()["id"], request.remote_addr)
     return jsonify({"ok": True, "plan": plan})
 
@@ -528,34 +509,19 @@ def billing_checkout():
         except BillingConfigError as exc:
             return jsonify({"error": exc.message}), exc.status
 
-        requested_offer = str(data.get("offerCode") or data.get("offer") or "").strip()
+        if str(data.get("offerCode") or data.get("offer") or "").strip():
+            return jsonify({"error": "Unsupported offer."}), 400
         requested_tier = str(data.get("planTier") or data.get("tier") or "PRO_10").strip().upper()
-        offer_code = None
-        if requested_offer:
-            # Private server-side test offer. Fixed params only; no client overrides.
-            if requested_offer != TEST_OFFER_CODE:
-                return jsonify({"error": "Unsupported offer."}), 400
-            if not is_test_offer_eligible(config, user["id"]):
-                return jsonify({"error": "Offer not available."}), 404
-            if test_offer_one_time(config) and test_offer_already_used(conn, user["id"]):
-                return jsonify({"error": "This test offer has already been used for this account."}), 409
-            plan_name = TEST_OFFER_PLAN
-            requested_tier = TEST_OFFER_TIER
-            amount_paise = TEST_OFFER_AMOUNT_PAISE
-            duration_days = TEST_OFFER_DURATION_DAYS
-            offer_code = TEST_OFFER_CODE
-            price_inr = TEST_OFFER_AMOUNT_PAISE // 100
-        else:
-            tier_map = {
-                "STARTER_3": ("Starter", max(1, int(config.get("STARTER_PRICE_INR", 249)))),
-                "PLUS_5": ("Plus", max(1, int(config.get("PLUS_PRICE_INR", 449)))),
-                "PRO_10": ("Pro", max(1, int(config.get("PRO10_PRICE_INR", config.get("PRO_PRICE_INR", 999))))),
-            }
-            if requested_tier not in tier_map:
-                return jsonify({"error": "Unsupported plan tier."}), 400
-            plan_name, price_inr = tier_map[requested_tier]
-            amount_paise = price_inr * 100
-            duration_days = PRO_DURATION_DAYS
+        tier_map = {
+            "STARTER_3": ("Starter", max(1, int(config.get("STARTER_PRICE_INR", 249)))),
+            "PLUS_5": ("Plus", max(1, int(config.get("PLUS_PRICE_INR", 449)))),
+            "PRO_10": ("Pro", max(1, int(config.get("PRO10_PRICE_INR", config.get("PRO_PRICE_INR", 999))))),
+        }
+        if requested_tier not in tier_map:
+            return jsonify({"error": "Unsupported plan tier."}), 400
+        plan_name, price_inr = tier_map[requested_tier]
+        amount_paise = price_inr * 100
+        duration_days = PRO_DURATION_DAYS
         order_id = new_cashfree_order_id()
         try:
             insert_order(
@@ -566,7 +532,6 @@ def billing_checkout():
                 duration_days=duration_days,
                 plan=plan_name,
                 plan_tier=requested_tier,
-                offer_code=offer_code,
             )
         except Exception:
             try:
@@ -741,10 +706,17 @@ def _verify_stripe_signature(body: bytes, header: str, secret: str) -> bool:
 
 def _apply_plan(conn, user_id: str, plan: str, provider: str, remote_addr) -> None:
     if plan == "Pro":
-        expires = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(timespec="seconds")
-        conn.execute("UPDATE users SET plan=?, pro_expires_at=? WHERE id=?", ("Pro", expires, user_id))
+        now = datetime.now(timezone.utc)
+        expires = (now + timedelta(days=30)).isoformat(timespec="seconds")
+        conn.execute(
+            "UPDATE users SET plan=?, pro_expires_at=?, plan_tier='PRO_10', subscription_status='ACTIVE', current_period_start=?, current_period_end=? WHERE id=?",
+            ("Pro", expires, now.isoformat(timespec="seconds"), expires, user_id),
+        )
     else:
-        conn.execute("UPDATE users SET plan=?, pro_expires_at=NULL WHERE id=?", ("Free", user_id))
+        conn.execute(
+            "UPDATE users SET plan=?, pro_expires_at=NULL, plan_tier='FREE', subscription_status='INACTIVE', current_period_start=NULL, current_period_end=NULL WHERE id=?",
+            ("Free", user_id),
+        )
     log_event(conn, "plan_updated", f"{provider} webhook set plan to {plan}", user_id, remote_addr)
 
 
