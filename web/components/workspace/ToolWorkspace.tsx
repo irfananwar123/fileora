@@ -14,6 +14,7 @@ import { Mascot } from "@/components/mascots/Mascot";
 import Dropzone, { matchesAccept } from "./Dropzone";
 import OptionControls from "./OptionControls";
 import ProcessingStage from "./ProcessingStage";
+import FocusModeToggle from "./FocusModeToggle";
 import ResultCard from "./ResultCard";
 import PrivacyInspector from "./PrivacyInspector";
 import MergeDeck from "./controls/MergeDeck";
@@ -546,7 +547,8 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
             </div>
             <div className="tool-hero__art" aria-hidden="true">
               <div className="tool-hero__media tool-hero__media--preview">
-                <ToolVisualPreview tool={tool} />
+                <div style={{display:"flex",justifyContent:"flex-end",marginBottom:10}}><FocusModeToggle /></div>
+          <ToolVisualPreview tool={tool} />
               </div>
               <div className="tool-hero__mascot">
                 <Mascot id={tool.mascot} size={82} mood={mascotMood} showName />

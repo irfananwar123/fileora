@@ -27,6 +27,7 @@ import CommandPalette from "./CommandPalette";
 import RecentDrawer from "./RecentDrawer";
 import MascotCrew from "@/components/mascots/MascotCrew";
 import AllToolsDropdown from "@/components/layout/AllToolsDropdown";
+import PiPJobMonitor from "@/components/workspace/PiPJobMonitor";
 import MobileBottomDock from "@/components/layout/MobileBottomDock";
 import { ALL_TOOLS } from "@/lib/tools";
 
@@ -449,6 +450,7 @@ export default function StudioShell({ children }: { children: ReactNode }) {
       <RecentDrawer />
       <MobileAuthDialog />
       <MobileBottomDock />
+      <PiPJobMonitor />
 
       {isDragging ? (
         <div className="drag-overlay" aria-hidden="true">

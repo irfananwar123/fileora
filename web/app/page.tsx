@@ -7,6 +7,7 @@ import ToolDirectory from "@/components/home/ToolDirectory";
 import AllToolsMenu from "@/components/home/AllToolsMenu";
 import MobileToolsRedirect from "@/components/home/MobileToolsRedirect";
 import AdSlot from "@/components/ads/AdSlot";
+import HeroFloatingDocsClient from "@/components/3d/HeroFloatingDocsClient";
 import {
   accentStyle,
   categoryName,
@@ -46,6 +47,9 @@ export default function HomePage() {
               <a className="btn btn--large btn--glass" href="/pricing">
                 Explore Pro Plans
               </a>
+            </div>
+            <div className="hero-3d-wrap">
+              <HeroFloatingDocsClient />
             </div>
             <FloatingWidgets />
           </div>
