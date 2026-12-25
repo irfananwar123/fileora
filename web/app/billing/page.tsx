@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import BillingHub from "@/components/pricing/BillingHub";
 
 export const metadata: Metadata = {
-  title: "Billing & Plans",
-  description: "Compare Fileora plans, see usage limits, and manage your subscription lifecycle.",
+  title: "My Subscription",
+  description: "View your Fileora plan, usage limits, and billing history.",
   alternates: { canonical: "/billing" },
 };
 
@@ -12,13 +12,12 @@ export default function BillingPage() {
     <main className="page page--billing">
       <section className="page-hero">
         <div className="shell">
-          <span className="eyebrow eyebrow--violet">Subscription &amp; usage</span>
+          <span className="eyebrow eyebrow--violet">Account &amp; subscription</span>
           <h1 className="page-hero__title">
-            Plans that scale with your <span className="hl hl--violet">real workflow</span>.
+            Your plan, <span className="hl hl--violet">limits</span>, and billing.
           </h1>
           <p className="page-hero__sub">
-            Compare tiers, track limits, and manage your plan. Public checkout stays in “Launching soon” mode until
-            payments are enabled.
+            See your current plan, usage, and verified payment history. Paid plans are one-time 30-day purchases in INR (no auto-renew).
           </p>
         </div>
       </section>

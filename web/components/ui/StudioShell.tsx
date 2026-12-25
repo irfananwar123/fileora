@@ -7,6 +7,7 @@ import {
   Check,
   ChevronDown,
   CircleAlert,
+  Crown,
   History,
   LayoutDashboard,
   LogOut,
@@ -233,6 +234,14 @@ export default function StudioShell({ children }: { children: ReactNode }) {
                         <LayoutDashboard size={16} aria-hidden="true" /> Profile &amp; history
                       </a>
                     )}
+                    <a
+                      className="account__item"
+                      role="menuitem"
+                      href="/billing"
+                      onClick={() => setAccountOpen(false)}
+                    >
+                      <Crown size={16} aria-hidden="true" /> Subscription
+                    </a>
                     <button
                       className="account__item"
                       role="menuitem"
