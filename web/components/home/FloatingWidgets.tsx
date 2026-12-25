@@ -8,11 +8,11 @@ import { useStudio } from "@/components/providers/StudioProvider";
 import { formatBytes, ALL_TOOLS } from "@/lib/tools";
 
 const QUICK_CHIPS = [
-  { label: "Merge", href: "/tools/merge-pdf", color: "#050505" },
-  { label: "Compress", href: "/tools/compress-pdf", color: "#98849F" },
-  { label: "AI Summary", href: "/tools/ai-pdf", color: "#B2B3CD" },
-  { label: "OCR", href: "/tools/ocr-pdf", color: "#CABAC3" },
-  { label: "Protect", href: "/tools/protect-sign", color: "#585657" },
+  { label: "Merge", href: "/merge-pdf", color: "#050505" },
+  { label: "Compress", href: "/compress-pdf", color: "#98849F" },
+  { label: "AI Summary", href: "/ai-pdf", color: "#B2B3CD" },
+  { label: "OCR", href: "/ocr-pdf", color: "#CABAC3" },
+  { label: "Protect", href: "/protect-sign", color: "#585657" },
 ];
 
 export default function FloatingWidgets() {
@@ -99,7 +99,7 @@ export default function FloatingWidgets() {
         <div className="widget__feed">
           {activity.length ? (
             activity.map((item) => (
-              <a key={item.id} className="widget__feed-row" href={`/tools/${item.toolId}`}>
+              <a key={item.id} className="widget__feed-row" href={`/${item.toolId}`}>
                 <span className="widget__feed-dot" aria-hidden="true" />
                 <span className="widget__feed-name">{item.name}</span>
                 <span className="widget__feed-meta num">{formatBytes(item.size)}</span>

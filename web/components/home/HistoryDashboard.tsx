@@ -313,7 +313,7 @@ export default function HistoryDashboard() {
       if (!file) throw new Error("This entry has no downloadable file.");
       stashPendingFiles([file]);
       window.setTimeout(() => {
-        navigateTo(`/tools/${target}`);
+        navigateTo(`/${target}`);
       }, 200);
     } catch (error) {
       toast(error instanceof Error ? error.message : "Could not open that file.", "error");

@@ -1,0 +1,2 @@
+/tools/:slug /:slug 301
+/tools/:slug/ /:slug 301

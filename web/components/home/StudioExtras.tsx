@@ -28,7 +28,7 @@ export default function StudioExtras({ compact = false }: { compact?: boolean })
           <a
             key={tool.id}
             className={`studio-tool-card${guestLocked ? " studio-tool-card--locked" : ""}`}
-            href={`/tools/${tool.id}`}
+            href={`/${tool.id}`}
             data-locked={guestLocked ? "true" : undefined}
             style={accentStyle(tool)}
           >

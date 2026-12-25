@@ -144,7 +144,7 @@ export default function ResultCard({
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   };
 
-  const toolUrl = () => webUrl(`/tools/${tool.id}`);
+  const toolUrl = () => webUrl(`/${tool.id}`);
 
   const showQr = async () => {
     if (qr) {

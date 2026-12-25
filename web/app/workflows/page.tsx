@@ -61,12 +61,12 @@ export default function WorkflowsPage() {
                 <p>{workflow.description}</p>
                 <div className="chain-bar__pills" style={{ marginTop: 4 }}>
                   {workflow.steps.map((slug) => (
-                    <a key={slug} className="chain-pill" href={`/tools/${slug}`}>
+                    <a key={slug} className="chain-pill" href={`/${slug}`}>
                       {slug.replace(/-/g, " ")} <ArrowRight size={12} aria-hidden="true" />
                     </a>
                   ))}
                 </div>
-                <a className="btn btn--small btn--primary" href={`/tools/${workflow.steps[0]}`} style={{ marginTop: 6, justifySelf: "start" }}>
+                <a className="btn btn--small btn--primary" href={`/${workflow.steps[0]}`} style={{ marginTop: 6, justifySelf: "start" }}>
                   Start workflow
                 </a>
               </article>

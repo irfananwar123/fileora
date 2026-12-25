@@ -7,19 +7,34 @@ import { StudioProvider } from "@/components/providers/StudioProvider";
 import StudioShell from "@/components/ui/StudioShell";
 import AutoAds from "@/components/ads/AutoAds";
 
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://filetopdf.in";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: {
-    default: "Fileora Studio — friendly PDF tools",
-    template: "%s · Fileora Studio",
+    default: "Fileora - Free Online PDF Tools",
+    template: "%s | Fileora",
   },
   description:
-    "32 fast, friendly PDF tools with a mascot crew. Merge, split, compress, convert, OCR, summarize and sign documents on your device by default.",
-  applicationName: "Fileora Studio",
+    "Free online PDF tools on Fileora. Merge, split, compress, convert, OCR, edit, protect, and summarize PDFs with fast, secure workflows.",
+  applicationName: "Fileora",
+  alternates: { canonical: "/" },
   icons: { icon: "/static/assets/logo-mark.svg" },
   openGraph: {
-    title: "Fileora Studio",
-    description: "Playful, private, fast PDF tools with a mascot crew.",
+    title: "Fileora - Free Online PDF Tools",
+    description: "Merge, split, compress, convert, OCR, edit, and secure PDFs online with Fileora.",
+    url: siteUrl,
+    siteName: "Fileora",
     type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Fileora - Free Online PDF Tools",
+    description: "Fast, secure PDF tools for merge, compress, convert, OCR, and more.",
+  },
+  robots: {
+    index: true,
+    follow: true,
   },
 };
 

@@ -71,7 +71,7 @@ export default function RecentDrawer() {
                             stashPendingFiles([item.file]);
                             setDrawerOpen(false);
                             window.setTimeout(() => {
-                              navigateTo(`/tools/${item.toolId}`);
+                              navigateTo(`/${item.toolId}`);
                             }, 220);
                           }}
                         >
@@ -91,7 +91,7 @@ export default function RecentDrawer() {
                         className="icon-btn"
                         title="Open tool"
                         aria-label={`Open ${tool?.name ?? item.toolId}`}
-                        href={`/tools/${item.toolId}`}
+                        href={`/${item.toolId}`}
                         onClick={() => setDrawerOpen(false)}
                       >
                         <ExternalLink size={15} />

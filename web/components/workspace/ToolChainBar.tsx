@@ -37,7 +37,7 @@ export default function ToolChainBar({ tool, result }: { tool: Tool; result: Res
     stashPendingFiles([file]);
     // Give IndexedDB a beat to persist the handoff before the full navigation.
     window.setTimeout(() => {
-      navigateTo(`/tools/${target.id}`);
+      navigateTo(`/${target.id}`);
     }, 220);
   };
 

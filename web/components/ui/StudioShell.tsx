@@ -38,21 +38,21 @@ const NAV = [
 ];
 
 const FOOTER_POPULAR = [
-  ["/tools/merge-pdf", "Merge PDF"],
-  ["/tools/compress-pdf", "Compress PDF"],
-  ["/tools/split-pdf", "Split PDF"],
-  ["/tools/ai-pdf", "AI PDF Chat"],
-  ["/tools/ocr-pdf", "OCR PDF"],
-  ["/tools/protect-sign", "Protect & Sign"],
+  ["/merge-pdf", "Merge PDF"],
+  ["/compress-pdf", "Compress PDF"],
+  ["/split-pdf", "Split PDF"],
+  ["/ai-pdf", "AI PDF Chat"],
+  ["/ocr-pdf", "OCR PDF"],
+  ["/protect-sign", "Protect & Sign"],
 ];
 
 const FOOTER_CONVERT = [
-  ["/tools/convert-pdf", "Convert PDF"],
-  ["/tools/pdf-to-docx", "PDF to DOCX"],
-  ["/tools/pdf-to-png", "PDF to PNG"],
-  ["/tools/image-to-pdf", "Image to PDF"],
-  ["/tools/docx-to-pdf", "DOCX to PDF"],
-  ["/tools/csv-to-xlsx", "CSV to XLSX"],
+  ["/convert-pdf", "Convert PDF"],
+  ["/pdf-to-docx", "PDF to DOCX"],
+  ["/pdf-to-png", "PDF to PNG"],
+  ["/image-to-pdf", "Image to PDF"],
+  ["/docx-to-pdf", "DOCX to PDF"],
+  ["/csv-to-xlsx", "CSV to XLSX"],
 ];
 
 export default function StudioShell({ children }: { children: ReactNode }) {

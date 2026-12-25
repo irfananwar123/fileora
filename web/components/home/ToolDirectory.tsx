@@ -137,7 +137,7 @@ export default function ToolDirectory() {
           <a
             key={tool.id}
             className={`tool-card${locked || tierLocked ? " tool-card--locked" : ""}`}
-            href={`/tools/${tool.id}`}
+            href={`/${tool.id}`}
             data-tool-card="true"
             data-select-tool={tool.id}
             data-locked={locked ? "true" : undefined}

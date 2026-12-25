@@ -294,7 +294,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     if (navigate && typeof window !== "undefined") {
       if (navigateTimer.current) window.clearTimeout(navigateTimer.current);
       navigateTimer.current = window.setTimeout(() => {
-        navigateTo(`/tools/${route.toolId}`);
+        navigateTo(`/${route.toolId}`);
       }, 420);
     }
     return route;

@@ -64,7 +64,7 @@ export default function CommandPalette() {
     if (!row) return;
     if (row.kind === "tool") {
       setPaletteOpen(false);
-      navigateTo(`/tools/${row.toolId}`);
+      navigateTo(`/${row.toolId}`);
       return;
     }
     if (row.action === "theme") {

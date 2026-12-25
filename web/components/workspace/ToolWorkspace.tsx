@@ -217,7 +217,7 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
       if (!guestTool && !studio.account) {
         toast("Sign in to unlock this tool.", "error");
         if (studio.nativeApp) studio.openAuth();
-        else window.location.href = `/login?next=${encodeURIComponent(`/tools/${tool.id}`)}&locked=1`;
+        else window.location.href = `/login?next=${encodeURIComponent(`/${tool.id}`)}&locked=1`;
         return;
       }
       const accepted = incoming.filter((file) => matchesAccept(file, tool.accept));
@@ -275,7 +275,7 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
       setError(message);
       toast(message, "error");
       if (studio.nativeApp) studio.openAuth();
-      else window.location.href = `/login?next=${encodeURIComponent(`/tools/${tool.id}`)}&locked=1`;
+      else window.location.href = `/login?next=${encodeURIComponent(`/${tool.id}`)}&locked=1`;
       return;
     }
     if (!files.length) {
@@ -574,12 +574,12 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
                         Sign in
                       </button>
                     ) : (
-                      <a className="btn btn--primary" href={`/login?next=${encodeURIComponent(`/tools/${tool.id}`)}&locked=1`}>
+                      <a className="btn btn--primary" href={`/login?next=${encodeURIComponent(`/${tool.id}`)}&locked=1`}>
                         Sign in
                       </a>
                     )}
                     {nativeApp ? null : (
-                      <a className="btn" href={`/register?next=${encodeURIComponent(`/tools/${tool.id}`)}`}>
+                      <a className="btn" href={`/register?next=${encodeURIComponent(`/${tool.id}`)}`}>
                         Create free account
                       </a>
                     )}
@@ -804,7 +804,7 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
               </div>
               <div className="related-list">
                 {related.map((next) => (
-                  <a key={next.id} className="related-item" href={`/tools/${next.id}`}>
+                  <a key={next.id} className="related-item" href={`/${next.id}`}>
                     <img src={coverSrc(next.id)} alt="" loading="lazy" />
                     <span>{next.name}</span>
                     <ArrowRight size={13} aria-hidden="true" />
