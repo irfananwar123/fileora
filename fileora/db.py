@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -674,6 +675,21 @@ def _statements(schema: str) -> list[str]:
     return [part.strip() for part in schema.split(";") if part.strip()]
 
 
+def _pg_upgrade_statement(statement: str) -> str:
+    """Translate SQLite-only DDL to PostgreSQL-safe DDL for additive upgrades.
+
+    Existing tables/data are never dropped or rewritten; this only makes CREATE
+    TABLE/INDEX upgrade statements executable on PostgreSQL.
+    """
+    translated = re.sub(
+        r"\binteger\s+primary\s+key\s+autoincrement\b",
+        "BIGSERIAL PRIMARY KEY",
+        statement,
+        flags=re.IGNORECASE,
+    )
+    return translated
+
+
 def init_db() -> None:
     deferred_indexes: list[str] = []
     with closing(connect_db()) as conn:
@@ -761,6 +777,7 @@ def ensure_schema_upgrades() -> None:
                 "CREATE INDEX IF NOT EXISTS idx_jobs_queue ON jobs(status, priority, created_at)",
             ]
             for statement in upgrade_statements:
+                statement = _pg_upgrade_statement(statement)
                 try:
                     conn.execute(statement)
                     conn.commit()
