@@ -14,7 +14,7 @@ type BillingOrder = { order_id: string; plan: string; amount_paise: number; curr
 
 export default function BillingHub() {
   const { account, plan, refreshAccount } = useStudio() as any;
-  const [currency, setCurrency] = useState<"USD" | "INR">("USD");
+  const [currency, setCurrency] = useState<"USD" | "INR">("INR");
   const [compareOpen, setCompareOpen] = useState(true);
   const [simTier, setSimTier] = useState<PlanTier>((plan.planTier as PlanTier) || "FREE");
   const [orders, setOrders] = useState<BillingOrder[]>([]);
@@ -174,16 +174,16 @@ export default function BillingHub() {
       <div className="billing-tiers">
         {PLAN_TIERS.map((tier) => (
           <article key={tier.id} className={`billing-tier ${tier.featured ? "is-featured" : ""} ${tier.power ? "is-power" : ""}`}>
-            {tier.featured ? <div className="billing-tier__pill">Most Popular ($5 Plus)</div> : null}
-            {tier.power ? <div className="billing-tier__pill billing-tier__pill--power">Maximum Power ($10 Pro)</div> : null}
+            {tier.featured ? <div className="billing-tier__pill">Most Popular (Plus ₹449)</div> : null}
+            {tier.power ? <div className="billing-tier__pill billing-tier__pill--power">Maximum Power (Pro ₹999)</div> : null}
             <div className="billing-tier__head">
               <div>
                 <div className="billing-tier__name">{tier.name}</div>
                 <div className="billing-tier__ideal">{tier.idealFor}</div>
               </div>
               <div className="billing-tier__price">
-                <strong>{currency === "USD" ? tier.priceLabel : tier.inrApprox}</strong>
-                <span>/month</span>
+                <strong>{currency === "USD" ? tier.priceLabel : tier.inrLabel}</strong>
+                <span>{tier.id === "FREE" ? "forever" : "/ 30 days"}</span>
               </div>
             </div>
             <ul className="billing-tier__list">

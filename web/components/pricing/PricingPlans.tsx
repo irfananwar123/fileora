@@ -180,8 +180,8 @@ export default function PricingPlans() {
               </div>
               <h2 className="price-card__name">{tier.id === "FREE" ? "Studio Free" : `Studio ${tier.name}`}</h2>
               <div className="price-card__amount">
-                <strong>{tier.id === "FREE" ? "₹0" : tier.inrApprox}</strong>
-                <span>{tier.id === "FREE" ? "forever" : "/ month"}</span>
+                <strong>{tier.inrLabel}</strong>
+                <span>{tier.id === "FREE" ? "forever" : "/ 30 days"}</span>
               </div>
               <p className="price-card__desc">{tier.idealFor}</p>
               <ul className="summary-list">
@@ -210,11 +210,11 @@ export default function PricingPlans() {
                       : "Checkout launching soon (Cashfree)"
                     : current
                       ? `${tier.name} active`
-                      : `Upgrade to ${tier.name}`}
+                      : `Buy ${tier.name} — ${tier.inrLabel}`}
                 </button>
               )}
               <span className="field-hint" style={{ textAlign: "center" }}>
-                {plan.paymentsEnabled ? "Secure checkout by Cashfree · UPI, cards and netbanking." : "Payments are not connected yet."}
+                {plan.paymentsEnabled ? "Secure checkout by Cashfree · UPI, cards & netbanking. One-time 30-day plan (no auto-renew)." : "Payments are not connected yet. Prices shown in INR (₹)."}
               </span>
             </article>
           );

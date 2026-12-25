@@ -394,6 +394,7 @@ export default function StudioShell({ children }: { children: ReactNode }) {
                 <li><a href="/workflows">Workflows</a></li>
                 <li><a href="/api-docs">API docs</a></li>
                 <li><a href="/pricing">Pricing</a></li>
+                <li><a href="/contact">Contact Us</a></li>
                 {nativeApp ? (
                   <li><button type="button" className="footer-link-button" onClick={openAuth}>Sign in</button></li>
                 ) : (
@@ -404,10 +405,24 @@ export default function StudioShell({ children }: { children: ReactNode }) {
                 )}
               </ul>
             </div>
+            <div className="footer-col">
+              <h4>Company &amp; Legal</h4>
+              <ul>
+                <li><a href="/pricing">Pricing</a></li>
+                <li><a href="/contact">Contact Us</a></li>
+                <li><a href="/terms">Terms &amp; Conditions</a></li>
+                <li><a href="/refunds-cancellations">Refunds &amp; Cancellations</a></li>
+              </ul>
+            </div>
           </div>
           <div className="footer-bottom">
-            <span>© 2026 Fileora Studio · Crafted with the mascot crew</span>
-            <span>On-device PDF engine · Web Workers · Zero tracking</span>
+            <span>© 2026 Fileora. All rights reserved.</span>
+            <span className="footer-bottom__links">
+              <a href="/contact">Contact</a>
+              <a href="/terms">Terms</a>
+              <a href="/refunds-cancellations">Refunds &amp; Cancellations</a>
+              <a href="/pricing">Pricing</a>
+            </span>
           </div>
         </div>
       </footer>

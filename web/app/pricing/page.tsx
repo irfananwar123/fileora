@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import BillingHub from "@/components/pricing/BillingHub";
+import { TOOLS, CATEGORIES } from "@/lib/tools";
 
 export const metadata: Metadata = {
   title: "Pricing",
-  description: "Fileora plans - Free, $3 Starter, $5 Plus, $10 Pro. Compare limits and manage your subscription.",
+  description: "Fileora pricing in INR. Free ₹0, Starter ₹249, Plus ₹449, Pro ₹999 (30-day one-time plans). Compare features and limits.",
   alternates: { canonical: "/pricing" },
 };
 
@@ -17,13 +18,40 @@ export default function PricingPage() {
             Plans that scale with your <span className="hl hl--violet">real workflow</span>.
           </h1>
           <p className="page-hero__sub">
-            Start free. Upgrade when you need more power. Paid plans are one-time 30-day purchases (no auto-renew) and revert to Free after expiry unless you buy again.
+            Start free. Upgrade when you need more power. Paid plans are shown in INR (₹) and are one-time 30-day purchases (no auto-renew). After expiry, your account reverts to Free unless you purchase again.
           </p>
         </div>
       </section>
       <section className="section" aria-labelledby="billing-plans-heading">
         <div className="shell">
           <BillingHub />
+        </div>
+      </section>
+
+      <section className="section section--tight" aria-labelledby="pricing-services">
+        <div className="shell" style={{ display: "grid", gap: 20 }}>
+          <div className="history-card">
+            <div className="history-card__head">
+              <span className="history-card__title" id="pricing-services">Actual services included</span>
+              <span className="badge">{TOOLS.length} tools</span>
+            </div>
+            <div className="panel__body policy-prose">
+              <p>Fileora provides the following PDF and file-processing services (availability depends on your plan and the tool’s processing mode):</p>
+              <div style={{ display: "grid", gap: 14 }}>
+                {CATEGORIES.filter((c) => c.id !== "all").map((cat) => {
+                  const items = TOOLS.filter((t) => t.category === cat.id);
+                  if (!items.length) return null;
+                  return (
+                    <div key={cat.id}>
+                      <h3>{cat.name}</h3>
+                      <p>{items.map((t) => t.name).join(", ")}.</p>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="policy-note"><strong>Plan notes:</strong> Free plan is ₹0. Paid plans (Starter ₹249, Plus ₹449, Pro ₹999) are one-time 30-day purchases in INR with no auto-renew. Feature/limit access is shown in the plan cards above and may depend on the selected plan. For payment issues, see <a href="/refunds-cancellations">Refunds &amp; Cancellations</a>.</p>
+            </div>
+          </div>
         </div>
       </section>
     </main>

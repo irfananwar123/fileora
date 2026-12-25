@@ -3757,3 +3757,22 @@ button.chip:hover { background: var(--paper); color: var(--ink); transform: tran
 .billing-compare__group { display:block; font-size:10px; font-weight:800; color:#98849F; text-transform:uppercase; letter-spacing:.04em; margin-bottom:4px; }
 @media (max-width: 1100px) { .billing-tiers { grid-template-columns:repeat(2,1fr); } .billing-grid { grid-template-columns:1fr; } }
 @media (max-width: 700px) { .billing-tiers { grid-template-columns:1fr; } .billing-meters { grid-template-columns:1fr; } .billing-planline, .billing-toolbar, .billing-sim { flex-direction:column; } }
+
+/* Policy / contact pages */
+.contact-form { display: grid; gap: 14px; }
+.contact-form__grid { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.contact-form__textarea { min-height: 140px; resize: vertical; }
+.contact-form__actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.contact-form__status { padding: 12px 14px; border-radius: 12px; font-size: 14px; }
+.contact-form__status--success { background: #ecfdf3; color: #166534; border: 1px solid #bbf7d0; }
+.contact-form__status--error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+.field__label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.field__error { display: block; color: #b91c1c; font-size: 12px; margin-top: 6px; }
+.policy-prose { display: grid; gap: 18px; }
+.policy-prose h2 { font-size: 1.15rem; margin: 0 0 8px; }
+.policy-prose h3 { font-size: 1rem; margin: 0 0 6px; }
+.policy-prose p, .policy-prose li { color: var(--muted, #475569); line-height: 1.7; }
+.policy-prose ul { padding-left: 20px; display: grid; gap: 6px; }
+.policy-prose .policy-meta { font-size: 13px; color: var(--muted, #64748b); }
+.policy-note { padding: 14px 16px; border-radius: 14px; background: #f8fafc; border: 1px solid #e2e8f0; }
+@media (max-width: 720px) { .contact-form__grid { grid-template-columns: 1fr; } }

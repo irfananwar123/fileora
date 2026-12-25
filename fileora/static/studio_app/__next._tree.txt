@@ -1,7 +1,7 @@
 :HL["/static/studio_app/_next/static/chunks/2ckm4rs6gogdn.css","style"]
-:HL["/static/studio_app/_next/static/chunks/2x6pm4uoe8q9z.css","style"]
+:HL["/static/studio_app/_next/static/chunks/3qvialsr0h775.css","style"]
 :HC["/",""]
 :HL["/static/studio_app/_next/static/chunks/3hcmr4br3uhgp.css","style"]
 :HL["/static/assets/logo-mark.svg","image"]
 1:[["children",{"s":"__PAGE__","h":160}]]
-0:{"b":"eFXkl3wlGX29mSjQszXTd","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"WJHHdY9IN5dTeCCTQdeUH","t":{"t":{"s":"","h":80,"c":"$Q1"}}}

@@ -5,7 +5,9 @@ export type PlanUi = {
   name: string;
   priceUsd: number;
   priceLabel: string;
-  inrApprox: string;
+  inrPrice: number;
+  inrLabel: string;
+  periodLabel: string;
   idealFor: string;
   cta: string;
   featured?: boolean;
@@ -20,7 +22,9 @@ export const PLAN_TIERS: PlanUi[] = [
     name: "Free",
     priceUsd: 0,
     priceLabel: "$0",
-    inrApprox: "₹0",
+    inrPrice: 0,
+    inrLabel: "₹0",
+    periodLabel: "forever",
     idealFor: "Casual single tasks",
     cta: "Use Free",
     limits: [
@@ -36,9 +40,11 @@ export const PLAN_TIERS: PlanUi[] = [
     name: "Starter",
     priceUsd: 3,
     priceLabel: "$3",
-    inrApprox: "₹249 approx.",
+    inrPrice: 249,
+    inrLabel: "₹249",
+    periodLabel: "30 days (one-time)",
     idealFor: "Students & daily users",
-    cta: "Join Starter waitlist",
+    cta: "Get Starter",
     limits: [
       "100% ad-free workspace",
       "Max 50 MB file, 20 tasks/day, 20 high-tier tool runs/day",
@@ -52,9 +58,11 @@ export const PLAN_TIERS: PlanUi[] = [
     name: "Plus",
     priceUsd: 5,
     priceLabel: "$5",
-    inrApprox: "₹449 approx.",
+    inrPrice: 449,
+    inrLabel: "₹449",
+    periodLabel: "30 days (one-time)",
     idealFor: "Office & professionals",
-    cta: "Join Plus waitlist",
+    cta: "Get Plus",
     featured: true,
     limits: [
       "100% ad-free workspace",
@@ -69,9 +77,11 @@ export const PLAN_TIERS: PlanUi[] = [
     name: "Pro",
     priceUsd: 10,
     priceLabel: "$10",
-    inrApprox: "₹899 approx.",
+    inrPrice: 999,
+    inrLabel: "₹999",
+    periodLabel: "30 days (one-time)",
     idealFor: "Power users, CAs, teams",
-    cta: "Join Pro waitlist",
+    cta: "Get Pro",
     power: true,
     limits: [
       "100% ad-free + highest-priority queue lane",
@@ -115,5 +125,5 @@ export function requiredTierForTool(toolId: string): PlanTier {
 }
 
 export function tierLabel(tier: PlanTier): string {
-  return tier === "FREE" ? "Free" : tier === "STARTER_3" ? "Starter $3" : tier === "PLUS_5" ? "Plus $5" : "Pro $10";
+  return tier === "FREE" ? "Free" : tier === "STARTER_3" ? "Starter ₹249" : tier === "PLUS_5" ? "Plus ₹449" : "Pro ₹999";
 }

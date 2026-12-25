@@ -133,6 +133,30 @@ def pricing():
     return render_template("pricing.html", section="pricing")
 
 
+@routes_bp.get("/contact")
+def contact():
+    studio = render_studio("contact.html")
+    if studio is not None:
+        return studio
+    return render_template("contact.html", section="contact")
+
+
+@routes_bp.get("/terms")
+def terms():
+    studio = render_studio("terms.html")
+    if studio is not None:
+        return studio
+    return render_template("terms.html", section="terms")
+
+
+@routes_bp.get("/refunds-cancellations")
+def refunds_cancellations():
+    studio = render_studio("refunds-cancellations.html")
+    if studio is not None:
+        return studio
+    return render_template("refunds-cancellations.html", section="refunds")
+
+
 @routes_bp.get("/workflows")
 def workflows():
     studio = render_studio("workflows.html")
