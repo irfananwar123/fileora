@@ -5,6 +5,7 @@ import "@fontsource-variable/plus-jakarta-sans";
 import "./globals.css";
 import { StudioProvider } from "@/components/providers/StudioProvider";
 import StudioShell from "@/components/ui/StudioShell";
+import AutoAds from "@/components/ads/AutoAds";
 
 export const metadata: Metadata = {
   title: {
@@ -39,6 +40,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body>
         <StudioProvider>
+          <AutoAds />
           <StudioShell>{children}</StudioShell>
         </StudioProvider>
       </body>
