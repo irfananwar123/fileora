@@ -20,6 +20,7 @@ export default function MobileBottomDock() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
+  const [scrollHidden, setScrollHidden] = useState(false);
   const [q, setQ] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const camRef = useRef<HTMLInputElement>(null);
@@ -34,6 +35,20 @@ export default function MobileBottomDock() {
       window.removeEventListener("fileora:tools-menu-open", onOpen as EventListener);
       window.removeEventListener("fileora:tools-menu-close", onClose as EventListener);
     };
+  }, []);
+
+  useEffect(() => {
+    let lastY = window.scrollY;
+    let timer: number | null = null;
+    const onScroll = () => {
+      const y = window.scrollY;
+      const d = y - lastY;
+      if (Math.abs(d) > 8) { setScrollHidden(d > 0 && y > 80); lastY = y; }
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(() => setScrollHidden(false), 220);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => { window.removeEventListener("scroll", onScroll); if (timer) window.clearTimeout(timer); };
   }, []);
 
   useEffect(() => {
@@ -72,7 +87,7 @@ export default function MobileBottomDock() {
       <input ref={fileRef} type="file" accept="application/pdf,image/*,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.txt" multiple hidden onChange={(e) => { handleFiles(e.target.files); e.currentTarget.value = ""; }} />
       <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { handleFiles(e.target.files); e.currentTarget.value = ""; }} />
 
-      <div className={`mobile-dock ${hidden ? "is-hidden" : ""}`} aria-label="Mobile navigation">
+      <div className={`mobile-dock ${(hidden || (scrollHidden && !sheetOpen && !quickOpen)) ? "is-hidden" : ""}`} aria-label="Mobile navigation">
         <a className={`mobile-dock__item ${pathname === "/" ? "is-active" : ""}`} href="/" aria-label="Home">
           <Home size={18} />
           <span>Home</span>

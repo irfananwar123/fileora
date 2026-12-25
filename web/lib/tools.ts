@@ -245,6 +245,22 @@ export const TOOLS: Tool[] = [
     popular: true,
   }),
   makeTool({
+    id: "id-card-maker",
+    name: "ID Card Maker",
+    category: "image",
+    description: "Create a printable ID card PDF from a photo and your details (local).",
+    accept: [".jpg", ".jpeg", ".png", ".webp"],
+    multiple: false,
+    output: ".pdf",
+    popular: true,
+    options: [
+      { key: "full_name", label: "Full name", type: "text", default: "", placeholder: "Your name" },
+      { key: "id_number", label: "ID number", type: "text", default: "", placeholder: "ID-12345" },
+      { key: "role", label: "Role / Title", type: "text", default: "", placeholder: "Student / Staff" },
+      { key: "org", label: "Organization", type: "text", default: "Fileora", placeholder: "Company / School" },
+    ],
+  }),
+  makeTool({
     id: "extract-pdf-pages",
     name: "Extract PDF Pages",
     category: "organize",

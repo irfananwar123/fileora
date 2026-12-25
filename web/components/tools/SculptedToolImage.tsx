@@ -9,6 +9,7 @@ const META: Record<string, { badge: string; eyebrow: string; title: string; subt
   "split-pdf": { badge:"1–5 | 6–12", eyebrow:"Extract or cut pages", title:"Split PDF", subtitle:"Cut & extract pages" },
   "split-pdf-by-size": { badge:"< 2 MB parts", eyebrow:"Split by file size", title:"Split by Size", subtitle:"Make portal-ready PDF parts" },
   "remove-blank-pages": { badge:"Auto clean", eyebrow:"Remove empty pages", title:"Remove Blank Pages", subtitle:"Delete blank scanned pages" },
+  "id-card-maker": { badge:"Photo + details", eyebrow:"Make ID card", title:"ID Card Maker", subtitle:"Printable ID card PDF" },
   "extract-pdf-pages": { badge:"Pick pages", eyebrow:"Pull pages out", title:"Extract Pages", subtitle:"Pull pages you need" },
   "rotate-pdf": { badge:"90° turn", eyebrow:"Fix page orientation", title:"Rotate PDF", subtitle:"Fix page orientation" },
   "add-page-numbers": { badge:"# 1 2 3", eyebrow:"Number every page", title:"Page Numbers", subtitle:"Add clean page labels" },

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="750" viewBox="0 0 1200 750" role="img" aria-label="ID card maker">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#1E3A8A"/><stop offset="55%" stop-color="#3B82F6"/><stop offset="100%" stop-color="#A5F3FC"/></linearGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="rgba(255,255,255,0.08)"/></pattern>
+    <filter id="shadow" x="-10%" y="-10%" width="140%" height="160%"><feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#000" flood-opacity="0.25"/></filter>
+  </defs>
+  <rect width="1200" height="750" fill="url(#bg)"/><rect width="1200" height="750" fill="url(#grid)"/>
+  <g filter="url(#shadow)">
+    <rect x="280" y="170" rx="28" width="640" height="390" fill="#F8FAFC"/>
+    <rect x="280" y="170" rx="28" width="640" height="110" fill="#1E40AF"/>
+    <text x="330" y="238" font-family="Arial" font-size="40" font-weight="700" fill="#FFFFFF">FILEORA</text>
+    <text x="760" y="238" font-family="Arial" font-size="26" font-weight="700" fill="#BFDBFE">ID CARD</text>
+    <rect x="340" y="320" rx="18" width="170" height="190" fill="#E2E8F0"/>
+    <circle cx="425" cy="390" r="44" fill="#94A3B8"/><rect x="382" y="442" rx="20" width="86" height="50" fill="#94A3B8"/>
+    <text x="560" y="360" font-family="Arial" font-size="34" font-weight="700" fill="#0F172A">Your Name</text>
+    <text x="560" y="405" font-family="Arial" font-size="22" fill="#475569">ID: 12345</text>
+    <text x="560" y="445" font-family="Arial" font-size="22" fill="#475569">Role: Student</text>
+  </g>
+  <text x="72" y="700" font-family="Arial, Helvetica, sans-serif" font-size="44" font-weight="700" fill="#FFFFFF">ID Card Maker</text>
+  <text x="72" y="735" font-family="Arial, Helvetica, sans-serif" font-size="24" fill="rgba(255,255,255,0.86)">Make a printable ID card PDF from a photo and details</text>
+</svg>

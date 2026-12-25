@@ -385,6 +385,43 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
           }
           break;
         }
+        case "id-card-maker": {
+          report(10, "Reading photo");
+          const photo = rawFiles[0];
+          const bytes = await photo.arrayBuffer();
+          const { PDFDocument, rgb, StandardFonts } = await import("pdf-lib");
+          const pdf = await PDFDocument.create();
+          const page = pdf.addPage([336, 212]); // credit-card-ish size
+          const font = await pdf.embedFont(StandardFonts.HelveticaBold);
+          const font2 = await pdf.embedFont(StandardFonts.Helvetica);
+          page.drawRectangle({ x: 0, y: 0, width: 336, height: 212, color: rgb(0.97, 0.96, 0.94) });
+          page.drawRectangle({ x: 0, y: 160, width: 336, height: 52, color: rgb(0.12, 0.16, 0.36) });
+          page.drawText(String((runConfig as any).org || (options as any).org || "FILEORA"), { x: 18, y: 182, size: 16, font, color: rgb(1,1,1) });
+          page.drawText("ID CARD", { x: 250, y: 182, size: 12, font, color: rgb(0.85,0.9,1) });
+          const rc: any = runConfig as any;
+          const name = String(rc.full_name || (options as any).full_name || "Your Name");
+          const idNo = String(rc.id_number || (options as any).id_number || "ID-0001");
+          const role = String(rc.role || (options as any).role || "Member");
+          page.drawText(name, { x: 130, y: 120, size: 14, font, color: rgb(0.1,0.1,0.1) });
+          page.drawText(`ID: ${idNo}`, { x: 130, y: 96, size: 10, font: font2, color: rgb(0.25,0.25,0.25) });
+          page.drawText(`Role: ${role}`, { x: 130, y: 78, size: 10, font: font2, color: rgb(0.25,0.25,0.25) });
+          page.drawText("Generated locally by Fileora", { x: 130, y: 28, size: 7, font: font2, color: rgb(0.45,0.45,0.45) });
+          report(55, "Placing photo");
+          let img;
+          const mime = (photo.type || "").toLowerCase();
+          if (mime.includes("png")) img = await pdf.embedPng(bytes);
+          else img = await pdf.embedJpg(bytes);
+          const maxW = 92, maxH = 112;
+          const scale = Math.min(maxW / img.width, maxH / img.height);
+          const w = img.width * scale, h = img.height * scale;
+          page.drawRectangle({ x: 18, y: 34, width: 98, height: 118, color: rgb(0.9,0.9,0.9) });
+          page.drawImage(img, { x: 18 + (98 - w)/2, y: 34 + (118 - h)/2, width: w, height: h });
+          report(90, "Creating PDF");
+          const out = await pdf.save();
+          const outBytes = new Uint8Array(out);
+          output = { name: "id-card.pdf", blob: new Blob([outBytes.buffer as ArrayBuffer], { type: "application/pdf" }), size: outBytes.byteLength, mime: "application/pdf", meta: { source: "local" } };
+          break;
+        }
         case "convert-pdf":
         case "office-convert": {
           const available = targetsForFile(rawFiles[0]).map((target) => target.id);

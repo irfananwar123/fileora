@@ -12,7 +12,7 @@ export default function BatchQueueDock() {
   const doneCount = queue.filter((item) => item.status === "done").length;
 
   return (
-    <div className="dock" data-live-queue data-queue-count={queue.length} style={drawerOpen ? { display: "none" } : undefined}>
+    <div className="dock" data-live-queue data-queue-count={queue.length} style={{ display: "none" }} aria-hidden="true">
       {open || queue.length > 0 ? null : null}
       {open ? (
         <div className="dock__panel" role="region" aria-label="Batch queue">

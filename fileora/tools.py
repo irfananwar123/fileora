@@ -41,6 +41,12 @@ TOOLS = [
         "icon": "eraser", "popular": True, "options": [],
     },
     {
+        "id": "id-card-maker", "name": "ID Card Maker", "category": "image",
+        "description": "Create a printable ID card PDF from photo and details. Runs locally in your browser workflow.",
+        "accept": [".jpg",".jpeg",".png",".webp"], "multiple": False, "output": ".pdf", "operation": "id_card_make",
+        "icon": "id-card", "popular": True, "options": [],
+    },
+    {
         "id": "extract-pdf-pages", "name": "Extract PDF Pages", "category": "organize",
         "description": "Keep only the pages you need in a new PDF.",
         "accept": [".pdf"], "multiple": False, "output": ".pdf", "operation": "extract_pages",
