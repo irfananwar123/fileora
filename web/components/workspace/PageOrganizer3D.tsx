@@ -17,7 +17,7 @@ export default function PageOrganizer3D({ pages, onChange }: { pages: PageItem[]
     <Reorder.Group axis="x" values={items} onReorder={sync} className="page-org3d" as="div">
       {items.map((p) => (
         <Reorder.Item key={p.id} value={p} className="page-org3d__item" as="div" whileDrag={{ scale: 1.06, rotateZ: 2, boxShadow: "0 18px 35px rgba(0,0,0,0.18)" }}>
-          <motion.div className="page-org3d__thumb" style={{ rotate: p.rotation || 0 }} whileHover={{ rotateY: 8, rotateX: -6, scale: 1.02 }}>
+          <motion.div className="page-org3d__thumb" style={{ rotate: p.rotation || 0 }} whileHover={{ boxShadow: "0 12px 24px rgba(0,0,0,0.10)" }}>
             <img src={p.src} alt={p.label || "Page"} />
           </motion.div>
           <div className="page-org3d__bar">

@@ -7,10 +7,12 @@ progress only after a concrete unit of work has completed.
 from __future__ import annotations
 
 import csv
+import html as html_lib
 import io
 import os
 import re
 import zipfile
+from html.parser import HTMLParser
 from collections import Counter
 from pathlib import Path
 
@@ -19,8 +21,9 @@ from docx import Document
 from openpyxl import Workbook, load_workbook
 from openpyxl.utils import get_column_letter
 from pypdf import PdfReader, PdfWriter
-from reportlab.lib.pagesizes import A4
+from reportlab.lib.pagesizes import A4, landscape, letter
 from reportlab.pdfgen import canvas
+from reportlab.lib.utils import ImageReader
 import pymupdf as fitz
 
 MAX_IMAGE_PIXELS = 40_000_000
@@ -234,6 +237,131 @@ def _pptx_slides(path: str) -> list[tuple[int, list[str]]]:
     if not slides:
         raise ValueError("The presentation has no slides.")
     return slides
+
+
+
+def _ordered_pages(raw: str, page_count: int) -> list[int]:
+    """Parse an ordered 1-based page list such as '3,1,2-4'. Empty means all pages."""
+    raw = (raw or "").strip()
+    if not raw:
+        return list(range(page_count))
+    ordered: list[int] = []
+    for part in raw.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if "-" in part:
+            start, end = part.split("-", 1)
+            if not start.strip().isdigit() or not end.strip().isdigit():
+                raise ValueError(f"Invalid page range: {part}")
+            low, high = int(start), int(end)
+            if low < 1 or high > page_count or low > high:
+                raise ValueError(f"Page range {part} is outside this document.")
+            ordered.extend(range(low - 1, high))
+        elif part.isdigit():
+            page = int(part)
+            if page < 1 or page > page_count:
+                raise ValueError(f"Page {page} does not exist in this document.")
+            ordered.append(page - 1)
+        else:
+            raise ValueError(f"Invalid page number: {part}")
+    if not ordered:
+        raise ValueError("No pages were selected.")
+    return ordered
+
+
+class _HTMLBlocks(HTMLParser):
+    """Small, dependency-free HTML to text-block extractor."""
+
+    SKIP = {"script", "style", "noscript", "template", "svg"}
+    BLOCKS = {"p", "div", "section", "article", "header", "footer", "main", "aside", "blockquote", "pre", "li", "h1", "h2", "h3", "h4", "h5", "h6"}
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.blocks: list[tuple[str, str]] = []
+        self.buf: list[str] = []
+        self.skip_depth = 0
+        self.kind = "p"
+        self.row: list[str] | None = None
+        self.cell: list[str] | None = None
+
+    def _flush(self) -> None:
+        raw = "".join(self.buf)
+        if self.kind == "pre":
+            text = raw.strip("\r\n")
+        else:
+            text = " ".join(raw.split())
+        if text:
+            self.blocks.append((self.kind, text))
+        self.buf = []
+        self.kind = "p"
+
+    def handle_starttag(self, tag: str, attrs) -> None:
+        tag = tag.lower()
+        if tag in self.SKIP:
+            self.skip_depth += 1
+            return
+        if self.skip_depth:
+            return
+        if tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
+            self._flush()
+            self.kind = tag
+        elif tag == "li":
+            self._flush()
+            self.kind = "li"
+        elif tag == "pre":
+            self._flush()
+            self.kind = "pre"
+        elif tag in self.BLOCKS:
+            self._flush()
+            self.kind = "p" if tag in {"div", "section", "article", "header", "footer", "main", "aside", "blockquote"} else tag
+        elif tag == "br":
+            self.buf.append("\n")
+        elif tag == "tr":
+            self._flush()
+            self.row = []
+        elif tag in {"td", "th"}:
+            self.cell = []
+        elif tag in {"ul", "ol"}:
+            pass
+
+    def handle_endtag(self, tag: str) -> None:
+        tag = tag.lower()
+        if tag in self.SKIP:
+            self.skip_depth = max(0, self.skip_depth - 1)
+            return
+        if self.skip_depth:
+            return
+        if tag in {"td", "th"}:
+            if self.cell is not None:
+                if self.row is None:
+                    self.row = []
+                self.row.append(" ".join("".join(self.cell).split()))
+                self.cell = None
+        elif tag == "tr":
+            if self.row:
+                cells = [cell for cell in self.row if cell]
+                if cells:
+                    self.blocks.append(("row", " | ".join(cells)))
+            self.row = None
+        elif tag in self.BLOCKS:
+            self._flush()
+
+    def handle_data(self, data: str) -> None:
+        if self.skip_depth:
+            return
+        if self.cell is not None:
+            self.cell.append(data)
+        else:
+            self.buf.append(data)
+
+
+def _html_pdf_blocks(path: str) -> list[tuple[str, str]]:
+    parser = _HTMLBlocks()
+    parser.feed(Path(path).read_text(encoding="utf-8", errors="replace"))
+    parser.close()
+    parser._flush()
+    return parser.blocks
 
 
 def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
@@ -781,6 +909,475 @@ def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
         target = _output_path(out_dir, f"{_stem(first)}.xlsx")
         workbook.save(target)
         return target, f"{_stem(first)}.xlsx"
+
+    if operation == "organize_pdf":
+        doc = fitz.open(first)
+        result = fitz.open()
+        try:
+            total = doc.page_count
+            order = _ordered_pages(str(options.get("order") or ""), total)
+            try:
+                angle = int(str(options.get("rotation") or "0").strip() or "0")
+            except ValueError as exc:
+                raise ValueError("Rotation must be 0, 90, 180 or 270 degrees.") from exc
+            if angle not in {0, 90, 180, 270}:
+                raise ValueError("Rotation must be 0, 90, 180 or 270 degrees.")
+            try:
+                margin_mm = max(0.0, min(50.0, float(str(options.get("margin_mm") or "0").strip() or "0")))
+            except ValueError as exc:
+                raise ValueError("Margin must be a number of millimetres.") from exc
+            margin = margin_mm * 72 / 25.4
+            for position, index in enumerate(order, start=1):
+                _check(cancel_cb)
+                result.insert_pdf(doc, from_page=index, to_page=index)
+                page = result[-1]
+                if angle:
+                    page.set_rotation((page.rotation + angle) % 360)
+                if margin > 0:
+                    rect = page.rect
+                    cropped = fitz.Rect(rect.x0 + margin, rect.y0 + margin, rect.x1 - margin, rect.y1 - margin)
+                    if cropped.width > 12 and cropped.height > 12:
+                        page.set_cropbox(cropped)
+                progress_cb(45 + int(45 * position / len(order)), f"Prepared page {position} of {len(order)}")
+            target = _output_path(out_dir, f"{_stem(first)}-organized.pdf")
+            result.save(target, garbage=4, deflate=True)
+            return target, f"{_stem(first)}-organized.pdf"
+        finally:
+            result.close()
+            doc.close()
+
+    if operation == "repair_pdf":
+        doc = fitz.open(first)
+        try:
+            if doc.page_count < 1:
+                raise ValueError("This PDF has no pages to repair.")
+            remove_metadata = str(options.get("remove_metadata") or "1") not in {"0", "false", "False", "no"}
+            if remove_metadata:
+                doc.set_metadata({})
+            _check(cancel_cb)
+            progress_cb(65, "Rebuilding PDF structure")
+            target = _output_path(out_dir, f"{_stem(first)}-repaired.pdf")
+            doc.save(target, garbage=4, deflate=True, clean=True)
+            return target, f"{_stem(first)}-repaired.pdf"
+        finally:
+            doc.close()
+
+    if operation == "pdf_to_excel":
+        from openpyxl.styles import Font, PatternFill
+        doc = fitz.open(first)
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.title = str(options.get("sheet") or "Extracted")[:31] or "Extracted"
+        try:
+            mode = str(options.get("mode") or "tables")
+            total_rows = 0
+            any_text = False
+            total_pages = doc.page_count
+            for page_index in range(total_pages):
+                _check(cancel_cb)
+                page = doc.load_page(page_index)
+                text = page.get_text("text") or ""
+                if text.strip():
+                    any_text = True
+                if mode != "text":
+                    try:
+                        finder = page.find_tables()
+                        tables = list(getattr(finder, "tables", []) or [])
+                    except Exception:
+                        tables = []
+                    for table in tables:
+                        rows = table.extract() or []
+                        if not rows:
+                            continue
+                        if total_rows:
+                            sheet.append([])
+                        for row in rows:
+                            sheet.append(["" if cell is None else str(cell).strip() for cell in row])
+                            total_rows += 1
+                else:
+                    lines = [line.strip() for line in text.splitlines() if line.strip()]
+                    for line in lines:
+                        parts = [part.strip() for part in re.split(r"\s{2,}", line) if part.strip()]
+                        sheet.append(parts or [line])
+                        total_rows += 1
+                progress_cb(40 + int(45 * (page_index + 1) / total_pages), f"Scanned page {page_index + 1} of {total_pages}")
+            if total_rows == 0:
+                if not any_text:
+                    raise ValueError("No selectable text or tables were found. Run OCR PDF first for scanned pages.")
+                # A textual PDF without detected tables still gets a usable sheet.
+                for page_index in range(total_pages):
+                    page = doc.load_page(page_index)
+                    for line in (page.get_text("text") or "").splitlines():
+                        if line.strip():
+                            parts = [part.strip() for part in re.split(r"\s{2,}", line.strip()) if part.strip()]
+                            sheet.append(parts or [line.strip()])
+                            total_rows += 1
+            if total_rows == 0:
+                raise ValueError("No table or text rows could be extracted from this PDF.")
+            for column_cells in sheet.columns:
+                letter_name = get_column_letter(column_cells[0].column)
+                longest = max((len(str(cell.value or "")) for cell in column_cells), default=8)
+                sheet.column_dimensions[letter_name].width = min(55, max(12, longest + 2))
+            for cell in sheet[1]:
+                if cell.value:
+                    cell.font = Font(bold=True)
+                    cell.fill = PatternFill("solid", fgColor="EEF2FF")
+            target = _output_path(out_dir, f"{_stem(first)}.xlsx")
+            progress_cb(90, f"Wrote {total_rows} rows to Excel")
+            workbook.save(target)
+            return target, f"{_stem(first)}.xlsx"
+        finally:
+            workbook.close()
+            doc.close()
+
+    if operation == "pdf_to_ppt":
+        from pptx import Presentation
+        from pptx.util import Inches
+        doc = fitz.open(first)
+        presentation = Presentation()
+        try:
+            if doc.page_count < 1:
+                raise ValueError("This PDF has no pages to convert.")
+            first_rect = doc.load_page(0).rect
+            slide_w = 10.0
+            ratio = first_rect.height / max(1.0, first_rect.width)
+            slide_h = max(5.0, min(10.0, slide_w * ratio))
+            presentation.slide_width = Inches(slide_w)
+            presentation.slide_height = Inches(slide_h)
+            blank = presentation.slide_layouts[6]
+            layout_mode = str(options.get("layout") or "editable")
+            total_pages = doc.page_count
+            for page_index in range(total_pages):
+                _check(cancel_cb)
+                page = doc.load_page(page_index)
+                slide = presentation.slides.add_slide(blank)
+                rect = page.rect
+                scale_x = slide_w / max(1.0, rect.width)
+                scale_y = slide_h / max(1.0, rect.height)
+                blocks = page.get_text("dict").get("blocks", [])
+                text_blocks = []
+                for block in blocks:
+                    if block.get("type") != 0:
+                        continue
+                    lines = []
+                    font_size = 12.0
+                    for line in block.get("lines", []):
+                        spans = line.get("spans", [])
+                        text = "".join(span.get("text", "") for span in spans)
+                        if text.strip():
+                            lines.append(text)
+                            if spans:
+                                font_size = float(spans[0].get("size", 12.0) or 12.0)
+                    text = "\n".join(lines).strip()
+                    if text:
+                        text_blocks.append((block.get("bbox", (0, 0, 100, 20)), text, font_size))
+                if layout_mode == "image" or not text_blocks:
+                    pix = page.get_pixmap(dpi=150, alpha=False)
+                    image_io = io.BytesIO(pix.tobytes("png"))
+                    image_ratio = pix.width / max(1, pix.height)
+                    slide_ratio = slide_w / slide_h
+                    if image_ratio > slide_ratio:
+                        draw_w = slide_w
+                        draw_h = slide_w / image_ratio
+                        left = 0.0
+                        top = (slide_h - draw_h) / 2
+                    else:
+                        draw_h = slide_h
+                        draw_w = slide_h * image_ratio
+                        top = 0.0
+                        left = (slide_w - draw_w) / 2
+                    slide.shapes.add_picture(image_io, Inches(left), Inches(top), width=Inches(draw_w), height=Inches(draw_h))
+                else:
+                    for bbox, text, source_size in text_blocks:
+                        x0, y0, x1, y1 = bbox
+                        left = max(0.0, min(slide_w - 0.25, x0 * scale_x))
+                        top = max(0.0, min(slide_h - 0.25, y0 * scale_y))
+                        width = max(0.3, min(slide_w - left, (x1 - x0) * scale_x + 0.15))
+                        height = max(0.25, min(slide_h - top, (y1 - y0) * scale_y + 0.1))
+                        box = slide.shapes.add_textbox(Inches(left), Inches(top), Inches(width), Inches(height))
+                        frame = box.text_frame
+                        frame.word_wrap = True
+                        frame.text = text
+                        point_size = max(7, min(40, source_size * (slide_w * 72 / max(1.0, rect.width))))
+                        for paragraph in frame.paragraphs:
+                            for run in paragraph.runs:
+                                run.font.size = Inches(point_size / 72)
+                progress_cb(40 + int(50 * (page_index + 1) / total_pages), f"Built slide {page_index + 1} of {total_pages}")
+            target = _output_path(out_dir, f"{_stem(first)}.pptx")
+            presentation.save(target)
+            return target, f"{_stem(first)}.pptx"
+        finally:
+            doc.close()
+
+    if operation == "excel_to_pdf":
+        if Path(first).suffix.lower() == ".csv":
+            with open(first, "r", encoding="utf-8-sig", newline="") as handle:
+                sheets = [(_stem(first) or "Sheet1", list(csv.reader(handle)))]
+        else:
+            workbook = load_workbook(first, read_only=True, data_only=True)
+            try:
+                sheets = []
+                for worksheet in workbook.worksheets:
+                    rows = [["" if value is None else str(value) for value in row] for row in worksheet.iter_rows(values_only=True)]
+                    sheets.append((worksheet.title, rows))
+            finally:
+                workbook.close()
+        orientation = str(options.get("orientation") or "landscape")
+        page_size = landscape(A4) if orientation == "landscape" else A4
+        if str(options.get("paper") or "a4").lower() == "letter":
+            page_size = landscape(letter) if orientation == "landscape" else letter
+        target = _output_path(out_dir, f"{_stem(first)}.pdf")
+        pdf = canvas.Canvas(target, pagesize=page_size, title=original_names[0], author="Fileora")
+        width, height = page_size
+        margin = 36
+        usable_w = width - 2 * margin
+        prepared = [(name, rows) for name, rows in sheets if any(any(str(c).strip() for c in row) for row in rows)]
+        if not prepared:
+            pdf.setFont("Helvetica", 11)
+            pdf.drawString(margin, height - margin, "This spreadsheet is empty.")
+            pdf.showPage()
+        for sheet_number, (name, rows) in enumerate(prepared, start=1):
+            _check(cancel_cb)
+            columns = max((len(row) for row in rows), default=0)
+            if columns == 0:
+                continue
+            col_width = usable_w / columns
+            font_size = max(5.5, min(9.0, col_width / 6.2))
+            row_height = font_size * 1.55
+            pdf.setFont("Helvetica-Bold", 12)
+            pdf.drawString(margin, height - margin + 6, str(name)[:80])
+            y = height - margin - 10
+            for row_index, row in enumerate(rows):
+                if y - row_height < margin:
+                    pdf.showPage()
+                    pdf.setFont("Helvetica-Bold", 12)
+                    pdf.drawString(margin, height - margin + 6, str(name)[:80])
+                    y = height - margin - 10
+                pdf.setFont("Helvetica-Bold" if row_index == 0 else "Helvetica", font_size)
+                max_chars = max(1, int(col_width / (font_size * 0.5)))
+                for col_index in range(columns):
+                    value = str(row[col_index]) if col_index < len(row) else ""
+                    value = " ".join(value.split())
+                    if len(value) > max_chars:
+                        value = value[: max(1, max_chars - 1)] + "..."
+                    pdf.drawString(margin + col_index * col_width + 1, y, value)
+                pdf.setStrokeColorRGB(0.85, 0.85, 0.85)
+                pdf.setLineWidth(0.35)
+                pdf.line(margin, y - 3, width - margin, y - 3)
+                y -= row_height
+            pdf.showPage()
+            progress_cb(40 + int(50 * sheet_number / max(1, len(prepared))), f"Rendered {name[:40]}")
+        pdf.save()
+        return target, f"{_stem(first)}.pdf"
+
+    if operation == "html_to_pdf":
+        from reportlab.lib import colors
+        from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+        from reportlab.lib.units import mm
+        from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+        blocks = _html_pdf_blocks(first)
+        if not blocks:
+            raise ValueError("No readable HTML text was found in this file.")
+        page_size = letter if str(options.get("paper") or "a4").lower() == "letter" else A4
+        target = _output_path(out_dir, f"{_stem(first)}.pdf")
+        styles = getSampleStyleSheet()
+        heading_styles = {
+            "h1": ParagraphStyle("Fh1", parent=styles["Heading1"], fontSize=20, leading=24, spaceAfter=10, textColor=colors.HexColor("#111827")),
+            "h2": ParagraphStyle("Fh2", parent=styles["Heading2"], fontSize=16, leading=20, spaceAfter=8, textColor=colors.HexColor("#111827")),
+            "h3": ParagraphStyle("Fh3", parent=styles["Heading3"], fontSize=13, leading=17, spaceAfter=6, textColor=colors.HexColor("#1F2937")),
+        }
+        body_style = ParagraphStyle("Fbody", parent=styles["BodyText"], fontSize=10.5, leading=15, spaceAfter=5)
+        bullet_style = ParagraphStyle("Fbullet", parent=body_style, leftIndent=14, bulletIndent=4)
+        pre_style = ParagraphStyle("Fpre", parent=body_style, fontName="Courier", fontSize=8.5, leading=11, backColor=colors.HexColor("#F3F4F6"), borderPadding=6)
+        story = []
+        for kind, text in blocks:
+            safe = html_lib.escape(text).replace("\n", "<br/>")
+            if kind == "row":
+                cells = [cell.strip() for cell in text.split(" | ")]
+                if cells:
+                    table = Table([cells], repeatRows=0)
+                    table.setStyle(TableStyle([
+                        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
+                        ("FONTSIZE", (0, 0), (-1, -1), 8.5),
+                        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                        ("LEFTPADDING", (0, 0), (-1, -1), 5),
+                        ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+                    ]))
+                    story.append(table)
+                    story.append(Spacer(1, 5))
+                continue
+            if kind in heading_styles:
+                story.append(Paragraph(safe, heading_styles[kind]))
+            elif kind == "li":
+                story.append(Paragraph(safe, bullet_style, bulletText="\u2022"))
+            elif kind == "pre":
+                story.append(Paragraph(safe, pre_style))
+            else:
+                story.append(Paragraph(safe, body_style))
+        document = SimpleDocTemplate(
+            target, pagesize=page_size, title=original_names[0], author="Fileora",
+            leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm, bottomMargin=16 * mm,
+        )
+        document.build(story)
+        progress_cb(90, "HTML rendered to PDF")
+        return target, f"{_stem(first)}.pdf"
+
+    if operation == "watermark_pdf":
+        doc = fitz.open(first)
+        try:
+            if doc.needs_pass:
+                raise ValueError("This PDF is password protected. Unlock it before adding a watermark.")
+            text = str(options.get("text") or "CONFIDENTIAL").strip()[:80] or "CONFIDENTIAL"
+            position = str(options.get("position") or "diagonal")
+            try:
+                opacity = max(0.05, min(0.6, float(str(options.get("opacity") or "0.2"))))
+            except ValueError:
+                opacity = 0.2
+            palette = {
+                "gray": (0.35, 0.35, 0.35),
+                "red": (0.75, 0.12, 0.12),
+                "blue": (0.12, 0.28, 0.72),
+            }
+            color = palette.get(str(options.get("color") or "gray"), palette["gray"])
+            total_pages = doc.page_count
+            for page_index in range(total_pages):
+                _check(cancel_cb)
+                page = doc.load_page(page_index)
+                width, height = page.rect.width, page.rect.height
+                if position == "tile":
+                    font_size = max(18.0, min(46.0, min(width, height) / 14))
+                    step_y = font_size * 4.2
+                    step_x = max(font_size * 3.0, fitz.get_text_length(text, fontname="helv", fontsize=font_size) * 1.8)
+                    y = font_size
+                    while y < height + font_size:
+                        x = font_size * 0.4
+                        while x < width:
+                            page.insert_text((x, y), text, fontname="helv", fontsize=font_size, color=color, fill_opacity=opacity, overlay=True)
+                            x += step_x
+                        y += step_y
+                elif position == "center":
+                    font_size = max(20.0, min(66.0, width / max(4, len(text)) * 1.25))
+                    text_width = fitz.get_text_length(text, fontname="helv", fontsize=font_size)
+                    page.insert_text(((width - text_width) / 2, height / 2 + font_size / 3), text, fontname="helv", fontsize=font_size, color=color, fill_opacity=opacity, overlay=True)
+                else:
+                    font_size = max(22.0, min(68.0, (width + height) / max(8, len(text)) * 1.15))
+                    start = fitz.Point(width * 0.08, height * 0.66)
+                    page.insert_text(start, text, fontname="helv", fontsize=font_size, color=color, fill_opacity=opacity, morph=(start, fitz.Matrix(34)), overlay=True)
+                progress_cb(40 + int(50 * (page_index + 1) / total_pages), f"Watermarked page {page_index + 1} of {total_pages}")
+            target = _output_path(out_dir, f"{_stem(first)}-watermarked.pdf")
+            doc.save(target, garbage=4, deflate=True)
+            return target, f"{_stem(first)}-watermarked.pdf"
+        finally:
+            doc.close()
+
+    if operation == "protect_unlock_pdf":
+        action = str(options.get("action") or "protect").lower()
+        password = str(options.get("password") or "")
+        reader = PdfReader(first)
+        if action == "unlock":
+            if reader.is_encrypted:
+                try:
+                    unlocked = reader.decrypt(password)
+                except Exception as exc:
+                    raise ValueError("That password could not unlock this PDF.") from exc
+                if not unlocked:
+                    raise ValueError("Incorrect password for this PDF.")
+            writer = PdfWriter()
+            for page in reader.pages:
+                _check(cancel_cb)
+                writer.add_page(page)
+            target = _output_path(out_dir, f"{_stem(first)}-unlocked.pdf")
+            with open(target, "wb") as handle:
+                writer.write(handle)
+            progress_cb(90, "Password protection removed")
+            return target, f"{_stem(first)}-unlocked.pdf"
+        if len(password) < 4:
+            raise ValueError("Enter a password with at least 4 characters.")
+        if reader.is_encrypted and reader.decrypt("") == 0:
+            raise ValueError("This PDF is already password protected. Choose Unlock instead.")
+        writer = PdfWriter()
+        for page in reader.pages:
+            _check(cancel_cb)
+            writer.add_page(page)
+        writer.encrypt(user_password=password, owner_password=password, algorithm="AES-256")
+        target = _output_path(out_dir, f"{_stem(first)}-locked.pdf")
+        with open(target, "wb") as handle:
+            writer.write(handle)
+        progress_cb(90, "PDF encrypted with AES-256")
+        return target, f"{_stem(first)}-locked.pdf"
+
+    if operation == "redact_pdf":
+        import re as _re
+        patterns = {
+            "all": [r"[\w.+-]+@[\w-]+\.[\w.]+", r"\b(?:\+?91[\s-]?)?[6-9]\d{9}\b", r"\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b", r"\b[A-Z]{5}\d{4}[A-Z]\b", r"\b\d{1,4}(?:[\s-]?\d{4}){3,4}\b"],
+            "contact": [r"[\w.+-]+@[\w-]+\.[\w.]+", r"\b(?:\+?91[\s-]?)?[6-9]\d{9}\b"],
+            "financial": [r"\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b", r"\b[A-Z]{5}\d{4}[A-Z]\b"],
+            "identity": [r"\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b", r"\b[A-Z]{5}\d{4}[A-Z]\b", r"\b\d{3}-\d{2}-\d{4}\b"],
+        }
+        scan = str(options.get("scan") or "all")
+        rx = _re.compile("|".join(patterns.get(scan, patterns["all"])))
+        mode = str(options.get("mode") or "redact")
+        audit_only = mode == "audit"
+        doc = fitz.open(first)
+        hits = 0
+        for page in doc:
+            _check(cancel_cb)
+            text = page.get_text("text") or ""
+            for match in rx.finditer(text):
+                part = match.group(0)
+                for rect in page.search_for(part):
+                    hits += 1
+                    if not audit_only:
+                        page.add_redact_annot(rect, fill=(0, 0, 0))
+            if not audit_only:
+                page.apply_redactions()
+        target = _output_path(out_dir, f"{_stem(first)}-{'audit' if mode == 'audit' else 'redacted'}.pdf")
+        if mode == "audit":
+            report = doc.new_page(width=430, height=280)
+            report.insert_text((28, 40), "Fileora Redact Audit", fontsize=16, color=(0.1, 0.1, 0.1))
+            report.insert_text((28, 72), f"Patterns matched: {hits}", fontsize=11, color=(0.2, 0.2, 0.2))
+            report.insert_text((28, 94), f"Scan mode: {scan}", fontsize=11, color=(0.2, 0.2, 0.2))
+            report.insert_text((28, 116), "Mode: audit only - original page text was kept.", fontsize=10, color=(0.3, 0.3, 0.3))
+        doc.save(target, deflate=True, garbage=4)
+        doc.close()
+        progress_cb(90, f"Matched {hits} PII patterns" if mode == "audit" else f"Redacted {hits} matches")
+        return target, Path(target).name
+
+    if operation == "id_card_make":
+        image = _open_image(first)
+        image = _flatten_alpha(image)
+        target = _output_path(out_dir, "id-card.pdf")
+        width, height = 336, 212
+        pdf = canvas.Canvas(target, pagesize=(width, height), title="Fileora ID Card", author="Fileora")
+        pdf.setFillColorRGB(0.12, 0.16, 0.36)
+        pdf.rect(0, height - 52, width, 52, fill=1, stroke=0)
+        pdf.setFillColorRGB(1, 1, 1)
+        pdf.setFont("Helvetica-Bold", 16)
+        pdf.drawString(18, height - 32, str(options.get("org") or "FILEORA")[:28])
+        pdf.setFont("Helvetica-Bold", 10)
+        pdf.drawRightString(width - 18, height - 32, "ID CARD")
+        pdf.setFillColorRGB(0.96, 0.96, 0.98)
+        pdf.roundRect(0, 0, width, height - 52, 0, fill=1, stroke=0)
+        iw, ih = image.size
+        scale = min(98 / iw, 118 / ih)
+        dw, dh = iw * scale, ih * scale
+        x = 18 + (98 - dw) / 2
+        y = 34 + (118 - dh) / 2
+        pdf.drawImage(ImageReader(image), x, y, width=dw, height=dh, preserveAspectRatio=True, mask="auto")
+        pdf.setFillColorRGB(0.1, 0.1, 0.1)
+        pdf.setFont("Helvetica-Bold", 14)
+        pdf.drawString(130, 118, str(options.get("full_name") or "Your Name")[:32])
+        pdf.setFillColorRGB(0.25, 0.25, 0.25)
+        pdf.setFont("Helvetica", 10)
+        pdf.drawString(130, 96, f"ID: {str(options.get('id_number') or 'ID-0001')[:32]}")
+        pdf.drawString(130, 78, f"Role: {str(options.get('role') or 'Member')[:36]}")
+        pdf.setFont("Helvetica", 7)
+        pdf.setFillColorRGB(0.45, 0.45, 0.45)
+        pdf.drawString(130, 28, "Generated locally by Fileora")
+        pdf.showPage()
+        pdf.save()
+        progress_cb(90, "ID card PDF created")
+        return target, "id-card.pdf"
 
     if operation == "xlsx_to_csv":
         workbook = load_workbook(first, read_only=True, data_only=True)

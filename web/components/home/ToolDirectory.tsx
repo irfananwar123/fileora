@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import { ArrowUpRight, Lock, Search } from "lucide-react";
-import { Tilt3DCard } from "@/components/motion/SpatialPrimitives";
 import {
   CATEGORIES,
   MASCOTS,
@@ -135,7 +134,7 @@ export default function ToolDirectory() {
           const requiredTier = requiredTierForTool(tool.id);
           const tierLocked = !canUseToolByTier(tool.id);
           return (
-          <Tilt3DCard key={tool.id} className="tool-card-tilt" intensity={5}>
+          <div key={tool.id} className="tool-card-tilt">
           <a
             className={`tool-card${locked || tierLocked ? " tool-card--locked" : ""}`}
             href={`/${tool.id}`}
@@ -185,7 +184,7 @@ export default function ToolDirectory() {
               </div>
             </div>
           </a>
-          </Tilt3DCard>
+          </div>
           );
         })}
       </div>

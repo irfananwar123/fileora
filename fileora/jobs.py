@@ -1034,6 +1034,7 @@ def verify_output(path: str) -> str | None:
         ".zip": head.startswith(b"PK"),
         ".docx": head.startswith(b"PK"),
         ".xlsx": head.startswith(b"PK"),
+        ".pptx": head.startswith(b"PK"),
         ".webp": head.startswith(b"RIFF") and b"WEBP" in head,
     }
     if suffix in expected and not expected[suffix]:
@@ -1056,8 +1057,8 @@ def verify_output(path: str) -> str | None:
                     return "the generated image has no pixels"
         except Exception:
             return "the generated image could not be decoded"
-    elif suffix in {".docx", ".xlsx"}:
-        required = "word/document.xml" if suffix == ".docx" else "xl/workbook.xml"
+    elif suffix in {".docx", ".xlsx", ".pptx"}:
+        required = {".docx": "word/document.xml", ".xlsx": "xl/workbook.xml", ".pptx": "ppt/presentation.xml"}[suffix]
         try:
             with zipfile.ZipFile(path) as archive:
                 if required not in archive.namelist():

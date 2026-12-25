@@ -265,7 +265,122 @@ TOOLS = [
 ]
 
 
-TOOL_MAP = {tool["id"]: tool for tool in TOOLS}
+
+# Advanced server-side Studio extras. They share TOOL_MAP (for job validation and
+# the API) but stay out of the core 31-tool catalogue rendered on the home grid.
+EXTRA_SERVER_TOOLS = [
+    {
+        "id": "redact-audit", "name": "Redact Audit", "category": "security",
+        "description": "Find emails, phones, IDs and card numbers, then permanently destroy them.",
+        "accept": [".pdf"], "multiple": False, "output": ".pdf", "operation": "redact_pdf",
+        "icon": "shield", "popular": True,
+        "options": [
+            {"key": "scan", "label": "What to scan", "type": "select", "default": "all",
+             "choices": [("all", "All PII patterns"), ("contact", "Emails & phone numbers"), ("financial", "Cards, IFSC & PAN"), ("identity", "Aadhaar, PAN & SSN")]},
+            {"key": "mode", "label": "Mode", "type": "select", "default": "redact",
+             "choices": [("redact", "Redact & rebuild"), ("audit", "Audit only (report)")]},
+        ],
+    },
+    {
+        "id": "organize-pdf", "name": "Organize PDF", "category": "organize",
+        "description": "Reorder, rotate and trim PDF pages in one clean workspace.",
+        "accept": [".pdf"], "multiple": False, "output": ".pdf", "operation": "organize_pdf",
+        "icon": "layers", "popular": False,
+        "options": [
+            {"key": "order", "label": "Page order", "type": "text", "default": "", "placeholder": "e.g. 3,1,2 or 2,1,3-4 (blank = keep order)"},
+            {"key": "rotation", "label": "Rotate all pages", "type": "select", "default": "0",
+             "choices": [("0", "No rotation"), ("90", "90 clockwise"), ("180", "180"), ("270", "270 clockwise")]},
+            {"key": "margin_mm", "label": "Trim margins (mm)", "type": "number", "default": "0", "min": 0, "max": 50, "step": 1},
+        ],
+    },
+    {
+        "id": "repair-pdfa", "name": "Repair & Archive", "category": "optimize",
+        "description": "Rebuild a damaged PDF, clean its metadata and optimize its structure.",
+        "accept": [".pdf"], "multiple": False, "output": ".pdf", "operation": "repair_pdf",
+        "icon": "vault", "popular": False,
+        "options": [
+            {"key": "remove_metadata", "label": "Remove metadata", "type": "select", "default": "1",
+             "choices": [("1", "Yes - clean author and timestamps"), ("0", "Keep existing metadata")]},
+        ],
+    },
+    {
+        "id": "pdf-to-excel", "name": "PDF to Excel", "category": "convert-from-pdf",
+        "description": "Extract tables or text lines from a PDF into an editable Excel workbook.",
+        "accept": [".pdf"], "multiple": False, "output": ".xlsx", "operation": "pdf_to_excel",
+        "icon": "table", "popular": False,
+        "options": [
+            {"key": "mode", "label": "Extraction mode", "type": "select", "default": "tables",
+             "choices": [("tables", "Detect tables"), ("text", "Text lines")]},
+            {"key": "sheet", "label": "Sheet name", "type": "text", "default": "Extracted"},
+        ],
+    },
+    {
+        "id": "pdf-to-ppt", "name": "PDF to PPT", "category": "convert-from-pdf",
+        "description": "Turn each PDF page into an editable PowerPoint slide or visual snapshot.",
+        "accept": [".pdf"], "multiple": False, "output": ".pptx", "operation": "pdf_to_ppt",
+        "icon": "presentation", "popular": False,
+        "options": [
+            {"key": "layout", "label": "Slide style", "type": "select", "default": "editable",
+             "choices": [("editable", "Editable text boxes"), ("image", "Visual page snapshot")]},
+        ],
+    },
+    {
+        "id": "excel-to-pdf", "name": "Excel to PDF", "category": "convert-to-pdf",
+        "description": "Convert XLSX or CSV spreadsheets into clean printable PDFs.",
+        "accept": [".xlsx", ".csv"], "multiple": False, "output": ".pdf", "operation": "excel_to_pdf",
+        "icon": "table", "popular": False,
+        "options": [
+            {"key": "orientation", "label": "Page orientation", "type": "select", "default": "landscape",
+             "choices": [("landscape", "Landscape"), ("portrait", "Portrait")]},
+            {"key": "paper", "label": "Paper size", "type": "select", "default": "a4",
+             "choices": [("a4", "A4"), ("letter", "US Letter")]},
+        ],
+    },
+    {
+        "id": "html-to-pdf", "name": "Web to PDF", "category": "convert-to-pdf",
+        "description": "Convert saved HTML files into clean printable PDF documents.",
+        "accept": [".html", ".htm"], "multiple": False, "output": ".pdf", "operation": "html_to_pdf",
+        "icon": "globe", "popular": False,
+        "options": [
+            {"key": "paper", "label": "Paper size", "type": "select", "default": "a4",
+             "choices": [("a4", "A4"), ("letter", "US Letter")]},
+        ],
+    },
+    {
+        "id": "watermark-pdf", "name": "Watermark PDF", "category": "security",
+        "description": "Stamp text watermarks across every PDF page.",
+        "accept": [".pdf"], "multiple": False, "output": ".pdf", "operation": "watermark_pdf",
+        "icon": "stamp", "popular": False,
+        "options": [
+            {"key": "text", "label": "Watermark text", "type": "text", "default": "CONFIDENTIAL", "placeholder": "e.g. CONFIDENTIAL"},
+            {"key": "position", "label": "Placement", "type": "select", "default": "diagonal",
+             "choices": [("diagonal", "Diagonal"), ("center", "Centered"), ("tile", "Tiled across page")]},
+            {"key": "opacity", "label": "Opacity", "type": "select", "default": "0.2",
+             "choices": [("0.1", "Light"), ("0.2", "Balanced"), ("0.35", "Bold")]},
+            {"key": "color", "label": "Color", "type": "select", "default": "gray",
+             "choices": [("gray", "Gray"), ("red", "Red"), ("blue", "Blue")]},
+        ],
+    },
+    {
+        "id": "protect-unlock-pdf", "name": "Lock & Unlock PDF", "category": "security",
+        "description": "Encrypt a PDF with a password or remove a known password in one place.",
+        "accept": [".pdf"], "multiple": False, "output": ".pdf", "operation": "protect_unlock_pdf",
+        "icon": "lock", "popular": False,
+        "options": [
+            {"key": "action", "label": "Action", "type": "select", "default": "protect",
+             "choices": [("protect", "Lock with password"), ("unlock", "Unlock PDF")]},
+            {"key": "password", "label": "Password", "type": "password", "default": "", "placeholder": "At least 4 characters"},
+        ],
+    },
+    {
+        "id": "pdf-to-word", "name": "PDF to Word", "category": "convert-from-pdf",
+        "description": "Convert PDF text into an editable Word document, page by page.",
+        "accept": [".pdf"], "multiple": False, "output": ".docx", "operation": "pdf_to_docx",
+        "icon": "doc", "popular": False, "options": [],
+    },
+]
+
+TOOL_MAP = {tool["id"]: tool for tool in [*TOOLS, *EXTRA_SERVER_TOOLS]}
 POPULAR_TOOLS = [tool for tool in TOOLS if tool.get("popular")]
 CATEGORY_LABELS = {category["id"]: category["name"] for category in CATEGORIES}
 
