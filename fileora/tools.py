@@ -35,6 +35,12 @@ TOOLS = [
         ],
     },
     {
+        "id": "remove-blank-pages", "name": "Remove Blank Pages", "category": "organize",
+        "description": "Detect and remove blank or near-empty pages from a PDF automatically.",
+        "accept": [".pdf"], "multiple": False, "output": ".pdf", "operation": "remove_blank_pages",
+        "icon": "eraser", "popular": True, "options": [],
+    },
+    {
         "id": "extract-pdf-pages", "name": "Extract PDF Pages", "category": "organize",
         "description": "Keep only the pages you need in a new PDF.",
         "accept": [".pdf"], "multiple": False, "output": ".pdf", "operation": "extract_pages",

@@ -110,7 +110,7 @@ export const COMPARISON_ROWS = [
 
 export const TIER_RANK: Record<PlanTier, number> = { FREE: 0, STARTER_3: 1, PLUS_5: 2, PRO_10: 3 };
 
-const FREE_TOOLS = new Set(["merge-pdf","split-pdf","split-pdf-by-size","compress-pdf","rotate-pdf","extract-pdf-pages","inspect-pdf","add-page-numbers","jpg-to-png","png-to-jpg","webp-to-png","image-to-webp","resize-image"]);
+const FREE_TOOLS = new Set(["merge-pdf","split-pdf","split-pdf-by-size","remove-blank-pages","compress-pdf","rotate-pdf","extract-pdf-pages","inspect-pdf","add-page-numbers","jpg-to-png","png-to-jpg","webp-to-png","image-to-webp","resize-image"]);
 const STARTER_TOOLS = new Set(["print-studio","scan-enhance","crop-repair","form-filler","bates-number","pdf-to-png","pdf-to-jpg","pdf-to-text","image-to-pdf","txt-to-pdf","organize-pdf","excel-to-pdf","html-to-pdf","watermark-pdf","protect-unlock-pdf"]);
 const PLUS_TOOLS = new Set(["pdf-to-docx","docx-to-pdf","pptx-to-pdf","office-convert","convert-pdf","ocr-pdf","edit-pdf","summarize-pdf","ai-pdf","docx-to-text","pptx-to-text","txt-to-docx","csv-to-xlsx","xlsx-to-csv","pdf-to-word"]);
 const PRO_TOOLS = new Set(["bank-to-excel","redact-audit","esign-studio","protect-sign","protect-pdf","unlock-pdf","mail-merge","study-ai","translate-pdf","share-links","repair-pdfa","pdf-to-excel","pdf-to-ppt"]);

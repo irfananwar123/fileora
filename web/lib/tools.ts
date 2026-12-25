@@ -235,6 +235,16 @@ export const TOOLS: Tool[] = [
     ],
   }),
   makeTool({
+    id: "remove-blank-pages",
+    name: "Remove Blank Pages",
+    category: "organize",
+    description: "Detect and remove blank or near-empty pages from a PDF automatically.",
+    accept: [".pdf"],
+    multiple: false,
+    output: ".pdf",
+    popular: true,
+  }),
+  makeTool({
     id: "extract-pdf-pages",
     name: "Extract PDF Pages",
     category: "organize",

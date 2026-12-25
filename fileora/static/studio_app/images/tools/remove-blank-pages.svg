@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="750" viewBox="0 0 1200 750" role="img" aria-label="Remove blank pages">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7C2D12"/><stop offset="55%" stop-color="#EA580C"/><stop offset="100%" stop-color="#FDBA74"/>
+    </linearGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="rgba(255,255,255,0.08)"/></pattern>
+    <filter id="shadow" x="-10%" y="-10%" width="140%" height="160%"><feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#000" flood-opacity="0.25"/></filter>
+  </defs>
+  <rect width="1200" height="750" fill="url(#bg)"/>
+  <rect width="1200" height="750" fill="url(#grid)"/>
+  <g filter="url(#shadow)">
+    <rect x="120" y="140" rx="24" width="220" height="300" fill="#fff" fill-opacity="0.96"/>
+    <text x="170" y="310" font-family="Arial" font-size="26" font-weight="700" fill="#334155">Page 1</text>
+    <rect x="150" y="200" width="160" height="10" rx="5" fill="#CBD5E1"/><rect x="150" y="230" width="140" height="10" rx="5" fill="#CBD5E1"/><rect x="150" y="260" width="150" height="10" rx="5" fill="#CBD5E1"/>
+  </g>
+  <g filter="url(#shadow)">
+    <rect x="390" y="140" rx="24" width="220" height="300" fill="#FFF7ED" fill-opacity="0.96" stroke="#FB923C" stroke-width="4" stroke-dasharray="10 8"/>
+    <text x="430" y="300" font-family="Arial" font-size="28" font-weight="700" fill="#EA580C">Blank</text>
+    <path d="M455 220 L545 320 M545 220 L455 320" stroke="#EA580C" stroke-width="8" stroke-linecap="round"/>
+  </g>
+  <g filter="url(#shadow)">
+    <rect x="660" y="140" rx="24" width="220" height="300" fill="#fff" fill-opacity="0.96"/>
+    <text x="710" y="310" font-family="Arial" font-size="26" font-weight="700" fill="#334155">Page 3</text>
+    <rect x="690" y="200" width="160" height="10" rx="5" fill="#CBD5E1"/><rect x="690" y="230" width="130" height="10" rx="5" fill="#CBD5E1"/><rect x="690" y="260" width="150" height="10" rx="5" fill="#CBD5E1"/>
+  </g>
+  <g stroke="#fff" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M910 290 L980 290"/><path d="M955 265 L980 290 L955 315"/>
+  </g>
+  <g filter="url(#shadow)">
+    <rect x="1000" y="170" rx="24" width="150" height="210" fill="#fff" fill-opacity="0.96"/>
+    <rect x="1022" y="220" width="106" height="8" rx="4" fill="#CBD5E1"/><rect x="1022" y="244" width="90" height="8" rx="4" fill="#CBD5E1"/>
+  </g>
+  <text x="72" y="700" font-family="Arial, Helvetica, sans-serif" font-size="44" font-weight="700" fill="#FFFFFF">Remove Blank Pages</text>
+  <text x="72" y="735" font-family="Arial, Helvetica, sans-serif" font-size="24" fill="rgba(255,255,255,0.86)">Auto-detect and delete empty pages from scanned PDFs</text>
+</svg>

@@ -118,7 +118,7 @@ TOOL_TIER_REQUIREMENTS = {
     # added
     "organize-pdf": "STARTER_3", "repair-pdfa": "PRO_10", "pdf-to-excel": "PRO_10", "pdf-to-ppt": "PRO_10", "excel-to-pdf": "STARTER_3", "html-to-pdf": "STARTER_3", "watermark-pdf": "STARTER_3", "protect-unlock-pdf": "STARTER_3", "pdf-to-word": "PLUS_5", "share-links": "PRO_10",
     # FREE (browser/light tools)
-    "merge-pdf": "FREE", "split-pdf": "FREE", "split-pdf-by-size": "FREE", "compress-pdf": "FREE",
+    "merge-pdf": "FREE", "split-pdf": "FREE", "split-pdf-by-size": "FREE", "remove-blank-pages": "FREE", "compress-pdf": "FREE",
     "rotate-pdf": "FREE", "extract-pdf-pages": "FREE", "inspect-pdf": "FREE",
     "add-page-numbers": "FREE", "jpg-to-png": "FREE", "png-to-jpg": "FREE",
     "webp-to-png": "FREE", "image-to-webp": "FREE", "resize-image": "FREE",

@@ -307,6 +307,45 @@ def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
                 progress_cb(50 + int(45 * (index + 1) / total), f"Split page {index + 1} of {total}")
         return target, f"{_stem(first)}-split.zip"
 
+    if operation == "remove_blank_pages":
+        src = fitz.open(first)
+        kept = []
+        total = src.page_count
+        for i in range(total):
+            _check(cancel_cb)
+            page = src.load_page(i)
+            text = (page.get_text("text") or "").strip()
+            has_text = len(text) >= 8
+            has_images = len(page.get_images(full=True)) > 0
+            has_drawings = len(page.get_drawings()) > 3
+            # also check if page is visually non-empty by small render sample
+            is_blank = not (has_text or has_images or has_drawings)
+            if not is_blank:
+                # extra safety: very tiny text but no ink
+                pix = page.get_pixmap(matrix=fitz.Matrix(0.2, 0.2), alpha=False)
+                samples = pix.samples
+                # if almost all white
+                if samples:
+                    nonwhite = sum(1 for b in samples if b < 245)
+                    if nonwhite < max(30, len(samples) * 0.002):
+                        # looks blank
+                        pass
+                    else:
+                        kept.append(i)
+                else:
+                    kept.append(i)
+            progress_cb(20 + int(60 * (i + 1) / max(1, total)), f"Scanned page {i + 1} of {total}")
+        if not kept:
+            # don't return empty doc; keep first page
+            kept = [0]
+        out = fitz.open()
+        for i in kept:
+            out.insert_pdf(src, from_page=i, to_page=i)
+        target = _output_path(out_dir, f"{_stem(first)}-no-blanks.pdf")
+        out.save(target, deflate=True, garbage=4)
+        out.close(); src.close()
+        return target, f"{_stem(first)}-no-blanks.pdf"
+
     if operation == "split_pdf_by_size":
         reader = PdfReader(first)
         total = len(reader.pages)
