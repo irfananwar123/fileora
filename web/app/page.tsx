@@ -4,6 +4,7 @@ import HistoryDashboard from "@/components/home/HistoryDashboard";
 import ProMembership from "@/components/home/ProMembership";
 import StudioExtras from "@/components/home/StudioExtras";
 import ToolDirectory from "@/components/home/ToolDirectory";
+import AllToolsMenu from "@/components/home/AllToolsMenu";
 import AdSlot from "@/components/ads/AdSlot";
 import {
   accentStyle,
@@ -68,9 +69,12 @@ export default function HomePage() {
                 you drop anything private.
               </p>
             </div>
-            <a className="btn btn--small" href="/tools">
-              All tools <ArrowRight size={14} aria-hidden="true" />
-            </a>
+            <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
+              <AllToolsMenu />
+              <a className="btn btn--small" href="/tools">
+                All tools <ArrowRight size={14} aria-hidden="true" />
+              </a>
+            </div>
           </div>
 
           <div className="quick-grid">
@@ -106,6 +110,7 @@ export default function HomePage() {
                 it. Every card opens a dedicated workspace, not a generic box.
               </p>
             </div>
+            <AllToolsMenu />
           </div>
           <div id="fileora-tools">
             <ToolDirectory />

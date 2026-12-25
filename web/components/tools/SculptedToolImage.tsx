@@ -31,6 +31,7 @@ const META: Record<string, { badge: string; eyebrow: string; title: string; subt
   "txt-to-docx": { badge:"TXT → DOCX", eyebrow:"Text to document", title:"Text to DOCX", subtitle:"Text to editable doc" },
   "csv-to-xlsx": { badge:"CSV → XLSX", eyebrow:"Sheet-ready file", title:"CSV to Excel", subtitle:"Sheet-ready file" },
   "xlsx-to-csv": { badge:"XLSX → CSV", eyebrow:"Clean CSV export", title:"Excel to CSV", subtitle:"Clean CSV export" },
+  "summarize-pdf": { badge:"AI Summary", eyebrow:"Key points fast", title:"Summarize PDF", subtitle:"Get clear key points" },
   "convert-pdf": { badge:"PDF ↔ Office", eyebrow:"Many formats", title:"Convert PDF", subtitle:"Many formats, one tool" },
   "ai-pdf": { badge:"AI ✨", eyebrow:"Chat & insights", title:"AI PDF Studio", subtitle:"Chat & insights" },
   "ocr-pdf": { badge:"Scan → Text", eyebrow:"Make text selectable", title:"Laser OCR", subtitle:"Make scans searchable" },

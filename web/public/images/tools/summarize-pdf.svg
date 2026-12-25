@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="750" viewBox="0 0 1200 750" role="img" aria-label="Summarize PDF - Get clear key points">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3B0764"/>
+      <stop offset="52%" stop-color="#7C3AED"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="30%" cy="25%" r="60%">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.30)"/>
+      <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
+    </radialGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M24 0H0V24" fill="none" stroke="rgba(255,255,255,0.08)"/>
+    </pattern>
+    <filter id="shadow" x="-10%" y="-10%" width="140%" height="160%">
+      <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#000" flood-opacity="0.25"/>
+    </filter>
+  </defs>
+  <rect width="1200" height="750" fill="url(#bg)"/>
+  <rect width="1200" height="750" fill="url(#grid)"/>
+  <ellipse cx="320" cy="180" rx="420" ry="260" fill="url(#glow)"/>
+  <ellipse cx="980" cy="560" rx="280" ry="220" fill="rgba(255,255,255,0.08)"/>
+
+  <g filter="url(#shadow)">
+    <rect x="170" y="120" rx="28" ry="28" width="420" height="520" fill="#FFFFFF" fill-opacity="0.96"/>
+    <rect x="170" y="120" rx="28" ry="28" width="420" height="84" fill="#F3E8FF"/>
+    <text x="210" y="175" font-family="Arial, Helvetica, sans-serif" font-size="34" font-weight="700" fill="#6D28D9">PDF Document</text>
+    <rect x="210" y="250" width="300" height="16" rx="8" fill="#DDD6FE"/>
+    <rect x="210" y="286" width="340" height="16" rx="8" fill="#E9D5FF"/>
+    <rect x="210" y="322" width="280" height="16" rx="8" fill="#DDD6FE"/>
+    <rect x="210" y="358" width="320" height="16" rx="8" fill="#E9D5FF"/>
+    <rect x="210" y="394" width="260" height="16" rx="8" fill="#DDD6FE"/>
+    <rect x="210" y="430" width="330" height="16" rx="8" fill="#E9D5FF"/>
+    <rect x="210" y="466" width="240" height="16" rx="8" fill="#DDD6FE"/>
+    <rect x="210" y="502" width="310" height="16" rx="8" fill="#E9D5FF"/>
+    <rect x="210" y="538" width="200" height="16" rx="8" fill="#DDD6FE"/>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="650" y="170" rx="30" ry="30" width="390" height="420" fill="#111827" fill-opacity="0.88"/>
+    <text x="700" y="235" font-family="Arial, Helvetica, sans-serif" font-size="34" font-weight="700" fill="#FCD34D">AI Summary</text>
+    <circle cx="700" cy="290" r="10" fill="#A78BFA"/>
+    <text x="725" y="298" font-family="Arial, Helvetica, sans-serif" font-size="24" fill="#F9FAFB">Key points extracted</text>
+    <circle cx="700" cy="345" r="10" fill="#A78BFA"/>
+    <text x="725" y="353" font-family="Arial, Helvetica, sans-serif" font-size="24" fill="#F9FAFB">Clear, short overview</text>
+    <circle cx="700" cy="400" r="10" fill="#A78BFA"/>
+    <text x="725" y="408" font-family="Arial, Helvetica, sans-serif" font-size="24" fill="#F9FAFB">Important facts kept</text>
+    <circle cx="700" cy="455" r="10" fill="#A78BFA"/>
+    <text x="725" y="463" font-family="Arial, Helvetica, sans-serif" font-size="24" fill="#F9FAFB">Ready to copy/share</text>
+    <rect x="700" y="500" width="280" height="52" rx="16" fill="#7C3AED"/>
+    <text x="760" y="535" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="700" fill="#FFFFFF">Summarize</text>
+  </g>
+
+  <g>
+    <path d="M610 360 L650 360 L640 345 M650 360 L640 375" stroke="#FFFFFF" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M610 400 L650 400" stroke="rgba(255,255,255,0.7)" stroke-width="6" fill="none" stroke-linecap="round"/>
+  </g>
+
+  <text x="72" y="700" font-family="Arial, Helvetica, sans-serif" font-size="44" font-weight="700" fill="#FFFFFF">Summarize PDF</text>
+  <text x="72" y="735" font-family="Arial, Helvetica, sans-serif" font-size="24" fill="rgba(255,255,255,0.86)">Get clear key points from long documents</text>
+</svg>
