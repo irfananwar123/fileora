@@ -18,7 +18,7 @@ export default function ToolsPage() {
             <h1 className="section-title">Every PDF chore, one shelf.</h1>
             <p className="section-sub">
               Browse by category or search by what you are trying to do. Each card opens a dedicated workspace with
-              live previews, mascots and on-device processing.
+              live previews, mascots and private processing.
             </p>
           </div>
         </div>

@@ -33,7 +33,7 @@ export default function PricingPlans() {
     setPaymentNotice({
       tone: "info",
       title: "Confirming payment.",
-      text: "Checking the payment status with the server. Please keep this page open.",
+      text: "Checking your payment status securely. Please keep this page open.",
     });
     try {
       const response = await mobileFetch(`/api/billing/orders/${encodeURIComponent(id)}`, { cache: "no-store" });
@@ -47,7 +47,7 @@ export default function PricingPlans() {
         setPaymentNotice({
           tone: "success",
           title: "Payment confirmed.",
-          text: "Your plan is active. Your account limits have been updated after server verification.",
+          text: "Your plan is active. Your account limits have been updated.",
         });
         clearServerSessionCache();
         refreshAccount();

@@ -91,7 +91,7 @@ export default function BillingHub() {
         <div className="billing-sim" aria-label="Admin tier preview simulator">
           <div>
             <strong>Admin tier preview (UI only)</strong>
-            <p>Simulate how tier-gated UI looks. This does not change server entitlements or payments.</p>
+            <p>Simulate how tier-gated UI looks. This does not change account entitlements or payments.</p>
           </div>
           <div className="billing-sim__controls">
             {PLAN_TIERS.map((t) => (
@@ -136,7 +136,7 @@ export default function BillingHub() {
 
             <div className="billing-meters">
               <div className="billing-meter">
-                <div className="billing-meter__row"><span>Daily server tasks</span><strong>{plan.dailyTasks === null ? "Unlimited" : `${usage.used}/${plan.dailyTasks}`}</strong></div>
+                <div className="billing-meter__row"><span>Daily cloud tasks</span><strong>{plan.dailyTasks === null ? "Unlimited" : `${usage.used}/${plan.dailyTasks}`}</strong></div>
                 <div className="billing-meter__bar"><span style={{ width: `${plan.dailyTasks === null ? 100 : usage.dailyPct}%` }} /></div>
               </div>
               <div className="billing-meter">

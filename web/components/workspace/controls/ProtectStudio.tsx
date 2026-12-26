@@ -253,8 +253,8 @@ export default function ProtectStudio({ runConfig, setRunConfig }: ControlProps)
         </div>
         <p className="field-hint">
           <Lock size={11} style={{ display: "inline", marginRight: 4 }} aria-hidden="true" />
-          A password encrypts the finished PDF on Fileora’s secure server, so it needs a signed-in account. Without
-          one you still get the local signed copy.
+          A password encrypts the finished PDF with Fileora's secure cloud processing, so it needs a signed-in
+          account. Without one you still get the local signed copy.
         </p>
       </section>
 

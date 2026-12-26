@@ -298,14 +298,14 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
       const maxBytes = studio.plan.maxFileMb * 1024 * 1024;
       const oversized = rawFiles.find((file) => file.size > maxBytes);
       if (oversized) {
-        const message = `${oversized.name} is ${formatBytes(oversized.size)} - the ${studio.plan.name} plan allows ${studio.plan.maxFileMb} MB per secure-server file.`;
+        const message = `${oversized.name} is ${formatBytes(oversized.size)} - the ${studio.plan.name} plan allows ${studio.plan.maxFileMb} MB per secure cloud file.`;
         setError(message);
         setUpgradeReason(message);
         setUpgradeOpen(true);
         return;
       }
       if (studio.plan.dailyTasks !== null && (studio.plan.remaining ?? 0) <= 0) {
-        const message = `You have used all ${studio.plan.dailyTasks} server tasks for today on the ${studio.plan.name} plan.`;
+        const message = `You have used all ${studio.plan.dailyTasks} cloud tasks for today on the ${studio.plan.name} plan.`;
         setError(message);
         setUpgradeReason(message);
         setUpgradeOpen(true);
@@ -314,7 +314,7 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
       // FREE users get exactly one high-tier server tool run per day as a
       // trial; when the trial is used up the tool stays locked.
       if (myTier === "FREE" && requiredTier !== "FREE" && (studio.plan.highToolsRemaining ?? 0) <= 0) {
-        const message = `${tool.name} is a high-tier server tool. Your Free plan includes 1 high-tier server tool run per day.`;
+        const message = `${tool.name} is a high-tier cloud tool. Your Free plan includes 1 high-tier cloud tool run per day.`;
         setError(message);
         setUpgradeReason(message);
         setUpgradeOpen(true);
@@ -476,7 +476,7 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
               blob: job.blob,
               size: job.size,
               mime: job.mime,
-              meta: { source: "secure server", job: job.jobId.slice(0, 8) },
+              meta: { source: "secure cloud", job: job.jobId.slice(0, 8) },
             };
           } else {
             output = await runGenericTool(tool.id, rawFiles, options, report);
@@ -577,7 +577,7 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
               ) : null}
               <p className="tool-hero__desc">{tool.description}</p>
               <div className="tool-hero__meta">
-                <span className="badge badge--accent">{tool.serverOnly ? "Secure server step" : "100% on-device"}</span>
+                <span className="badge badge--accent">Private workspace</span>
                 {TOOL_PREVIEW_META[tool.id]?.badge ? <span className="badge badge--accent">{TOOL_PREVIEW_META[tool.id].badge}</span> : null}
                 <span className="badge">{tool.accept.join(" · ")}</span>
                 <span className="badge">→ {tool.output.replace(".", "").toUpperCase()}</span>
@@ -763,8 +763,7 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
                     <div className="notice notice--info">
                       <Lock size={16} aria-hidden="true" />
                       <div>
-                        <strong>Secure server step.</strong> This tool needs an encrypted upload to our processing
-                        server.{" "}
+                        <strong>Encrypted processing.</strong> Sign in to enable secure cloud processing.{" "}
                         {nativeApp ? (
                           <button type="button" className="text-link" onClick={openAuth}>Sign in</button>
                         ) : (
@@ -799,8 +798,9 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
                     </strong>
                     <span>
                       {tool.serverOnly
-                        ? "Encrypted upload for processing. You can delete server files from History."
-                        : "Processed in your browser — your file stays on your device."}                    </span>
+                        ? "Encrypted cloud processing. You can clear processed files from History."
+                        : "Private processing - your file stays on your device."}
+                    </span>
                   </div>
                   <div className="run-bar__actions">
                     {tierLocked ? (

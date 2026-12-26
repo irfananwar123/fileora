@@ -1,43 +1,63 @@
-﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" role="img" aria-label="Split Pdf By Size artwork">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="750" viewBox="0 0 1200 750" role="img" aria-label="Split PDF by size">
   <defs>
-  <linearGradient id="bg" x1="41" y1="0" x2="367" y2="240" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="#0f766e"/><stop offset=".52" stop-color="#134e4a"/><stop offset="1" stop-color="#052e2b"/>
-  </linearGradient>
-  <radialGradient id="glow" cx="39%" cy="29%" r="68%">
-    <stop offset="0" stop-color="#5eead4" stop-opacity=".42"/><stop offset=".48" stop-color="#5eead4" stop-opacity=".14"/><stop offset="1" stop-color="#5eead4" stop-opacity="0"/>
-  </radialGradient>
-  <linearGradient id="sheen" x1="0" y1="0" x2="400" y2="240" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="#ffffff" stop-opacity=".16"/><stop offset=".45" stop-color="#ffffff" stop-opacity="0"/><stop offset="1" stop-color="#ffffff" stop-opacity=".07"/>
-  </linearGradient>
-  <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#ffffff" stop-opacity=".3"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
-  </linearGradient>
-  <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stop-color="#ffffff"/><stop offset=".62" stop-color="#f1f5f9"/><stop offset="1" stop-color="#dbe4ef"/>
-  </linearGradient>
-  <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
-    <path d="M32 0H0V32" fill="none" stroke="#ffffff" stroke-opacity=".08" stroke-width="1"/>
-  </pattern>
-</defs>
-  <rect width="400" height="240" fill="url(#bg)"/>
-  <rect width="400" height="240" fill="url(#grid)"/>
-  <rect width="400" height="240" fill="url(#glow)"/>
-  <path d="M258 0h142v240H112Z" fill="url(#sheen)"/>
-  <circle cx="342" cy="172" r="92" fill="none" stroke="#99f6e4" stroke-opacity=".2" stroke-width="1.5"/>
-  <circle cx="342" cy="172" r="126" fill="none" stroke="#99f6e4" stroke-opacity=".11" stroke-width="1.5"/>
-  <path d="M0 188c82-20 164-26 232-14 62 11 112 22 168 16v50H0Z" fill="#020617" opacity=".3"/>
-  <ellipse cx="200" cy="213" rx="140" ry="15" fill="#020617" opacity=".52"/>
-  <ellipse cx="200" cy="208" rx="112" ry="11" fill="url(#floor)"/>
-  <g transform="translate(62 62) scale(3.6)">
-    <path d="M9 9H22L27 14V37H9Z" fill="url(#paper)" stroke="#172033" stroke-width="2.2" stroke-linejoin="round"/><path d="M22 9V14H27" fill="none" stroke="#172033" stroke-width="2.2" stroke-linejoin="round"/><path d="M13 18h10" fill="none" stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/><path d="M13 23h8" fill="none" stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/><text x="11.5" y="34" font-family="Arial, sans-serif" font-size="5.5" font-weight="700" fill="#0f766e">8MB</text>
-    <path d="M31 23H38M34 19l4 4-4 4" fill="none" stroke="#99f6e4" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-    <rect x="42" y="8" width="15" height="13" rx="2" fill="url(#paper)" stroke="#172033" stroke-width="2.1"/><text x="44.2" y="16.5" font-family="Arial, sans-serif" font-size="4.6" font-weight="700" fill="#0f766e">2MB</text>
-    <rect x="42" y="24" width="15" height="13" rx="2" fill="url(#paper)" stroke="#172033" stroke-width="2.1"/><text x="44.2" y="32.5" font-family="Arial, sans-serif" font-size="4.6" font-weight="700" fill="#0f766e">2MB</text>
-    <rect x="60" y="16" width="15" height="13" rx="2" fill="url(#paper)" stroke="#172033" stroke-width="2.1"/><text x="62.2" y="24.5" font-family="Arial, sans-serif" font-size="4.6" font-weight="700" fill="#0f766e">2MB</text>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#312E81"/>
+      <stop offset="55%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#22C55E"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="30%" cy="25%" r="60%">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.30)"/>
+      <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
+    </radialGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M24 0H0V24" fill="none" stroke="rgba(255,255,255,0.08)"/>
+    </pattern>
+    <filter id="shadow" x="-10%" y="-10%" width="140%" height="160%">
+      <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#000" flood-opacity="0.25"/>
+    </filter>
+  </defs>
+  <rect width="1200" height="750" fill="url(#bg)"/>
+  <rect width="1200" height="750" fill="url(#grid)"/>
+  <ellipse cx="320" cy="180" rx="420" ry="260" fill="url(#glow)"/>
+
+  <g filter="url(#shadow)">
+    <rect x="140" y="140" rx="26" width="320" height="430" fill="#FFFFFF" fill-opacity="0.96"/>
+    <rect x="140" y="140" rx="26" width="320" height="78" fill="#E0E7FF"/>
+    <text x="185" y="190" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="700" fill="#4338CA">Large PDF</text>
+    <rect x="180" y="250" width="240" height="14" rx="7" fill="#C7D2FE"/>
+    <rect x="180" y="286" width="210" height="14" rx="7" fill="#DDD6FE"/>
+    <rect x="180" y="322" width="240" height="14" rx="7" fill="#C7D2FE"/>
+    <rect x="180" y="358" width="190" height="14" rx="7" fill="#DDD6FE"/>
+    <rect x="180" y="394" width="240" height="14" rx="7" fill="#C7D2FE"/>
+    <rect x="180" y="430" width="220" height="14" rx="7" fill="#DDD6FE"/>
+    <text x="205" y="520" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="700" fill="#312E81">8.4 MB</text>
   </g>
-  <text x="20" y="45" font-family="Inter, Arial, Helvetica, sans-serif" font-size="28" font-weight="800" letter-spacing="0.4" fill="#ffffff" stroke="#020617" stroke-opacity=".28" stroke-width="3" stroke-linejoin="round" paint-order="stroke">SPLIT BY SIZE</text>
-  <rect x="322" y="16" width="58" height="32" rx="16" fill="#ffffff" stroke="#99f6e4" stroke-opacity=".85" stroke-width="1.5"/>
-  <text x="351.0" y="37.6" text-anchor="middle" font-family="Inter, Arial, Helvetica, sans-serif" font-size="16.5" font-weight="800" letter-spacing=".6" fill="#0b1220">ZIP</text>
-  <text x="20" y="227" font-family="Inter, Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" letter-spacing="1.7" fill="#ffffff" fill-opacity=".68">FILEORA / ORGANIZE</text>
-  <rect x="1" y="1" width="398" height="238" rx="20" fill="none" stroke="#ffffff" stroke-opacity=".26" stroke-width="2"/>
+
+  <g stroke="#FFFFFF" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M500 350 L590 350"/>
+    <path d="M565 325 L590 350 L565 375"/>
+    <path d="M500 400 L590 400" stroke="rgba(255,255,255,0.65)" stroke-width="5"/>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="640" y="120" rx="22" width="180" height="240" fill="#FFFFFF" fill-opacity="0.96"/>
+    <rect x="640" y="120" rx="22" width="180" height="56" fill="#DCFCE7"/>
+    <text x="680" y="156" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" fill="#166534">Part 1</text>
+    <text x="685" y="250" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="700" fill="#166534">1.9 MB</text>
+  </g>
+  <g filter="url(#shadow)">
+    <rect x="850" y="200" rx="22" width="180" height="240" fill="#FFFFFF" fill-opacity="0.96"/>
+    <rect x="850" y="200" rx="22" width="180" height="56" fill="#DCFCE7"/>
+    <text x="890" y="236" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" fill="#166534">Part 2</text>
+    <text x="895" y="330" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="700" fill="#166534">2.0 MB</text>
+  </g>
+  <g filter="url(#shadow)">
+    <rect x="700" y="430" rx="22" width="180" height="200" fill="#FFFFFF" fill-opacity="0.96"/>
+    <rect x="700" y="430" rx="22" width="180" height="56" fill="#DCFCE7"/>
+    <text x="740" y="466" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" fill="#166534">Part 3</text>
+    <text x="745" y="560" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="700" fill="#166534">1.8 MB</text>
+  </g>
+
+  <text x="72" y="700" font-family="Arial, Helvetica, sans-serif" font-size="44" font-weight="700" fill="#FFFFFF">Split PDF by Size</text>
+  <text x="72" y="735" font-family="Arial, Helvetica, sans-serif" font-size="24" fill="rgba(255,255,255,0.86)">Make portal-ready parts under 2 MB, 1 MB, or any limit</text>
 </svg>

@@ -4,7 +4,7 @@ import { ArrowRight, Files, Gauge, ScanLine, ShieldCheck, Sparkles, Zap } from "
 import { useStudio } from "@/components/providers/StudioProvider";
 
 const PRO_FEATURES = [
-  { icon: Zap, title: "Unlimited tasks", text: "No 3-per-day cap on secure-server jobs." },
+  { icon: Zap, title: "Unlimited tasks", text: "No 3-per-day cap on cloud jobs." },
   { icon: Files, title: "Big files & batches", text: "250 MB per file, 50 files in one run, ZIP download." },
   { icon: Gauge, title: "Priority lane", text: "Your jobs jump the queue and finish first." },
   { icon: ScanLine, title: "Full OCR & AI", text: "Multi-page OCR, AI chat and table extraction." },
@@ -34,10 +34,10 @@ export default function ProMembership() {
     : tier === "PRO_10"
       ? "Your Pro plan is active. Enjoy the highest limits, priority processing, premium tools, and an ad-free workspace."
       : tier === "PLUS_5"
-        ? "Your Plus plan is active. You get higher limits, more server tasks, and an ad-free workspace. Upgrade to Pro for the highest limits."
+        ? "Your Plus plan is active. You get higher limits, more cloud tasks, and an ad-free workspace. Upgrade to Pro for the highest limits."
         : tier === "STARTER_3"
           ? "Your Starter plan is active. You get higher limits than Free and an ad-free workspace. Upgrade to Plus or Pro when you need more power."
-          : "Free accounts can use tools with limits. Upgrade to Starter, Plus, or Pro for bigger files, more server tasks, and an ad-free workspace.";
+          : "Free accounts can use tools with limits. Upgrade to Starter, Plus, or Pro for bigger files, more cloud tasks, and an ad-free workspace.";
 
   const ctaLabel = !accountReady ? "See plans" : isPaid ? "Manage plan" : "See plans";
   const ctaHref = isPaid ? "/billing" : "/pricing";

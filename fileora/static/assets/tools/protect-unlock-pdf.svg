@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="750" viewBox="0 0 1200 750">
+ <defs>
+  <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#18181B"/><stop offset="52%" stop-color="#3F3F46"/><stop offset="100%" stop-color="#F59E0B"/></linearGradient>
+  <radialGradient id="glow" cx="30%" cy="25%" r="60%"><stop offset="0%" stop-color="rgba(255,255,255,0.32)"/><stop offset="100%" stop-color="rgba(255,255,255,0)"/></radialGradient>
+  <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="rgba(255,255,255,0.08)"/></pattern>
+  <filter id="shadow" x="-10%" y="-10%" width="140%" height="160%"><feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#000" flood-opacity="0.25"/></filter>
+ </defs>
+ <rect width="1200" height="750" fill="url(#bg)"/><rect width="1200" height="750" fill="url(#glow)"/><rect width="1200" height="750" fill="url(#grid)"/>
+ <ellipse cx="980" cy="120" rx="260" ry="180" fill="rgba(255,255,255,0.10)"/>
+ <ellipse cx="180" cy="640" rx="260" ry="180" fill="rgba(0,0,0,0.12)"/>
+ <g transform="translate(64,150)"><rect x="0" y="0" width="96" height="96" rx="28" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.28)"/><rect x="1" y="1" width="94" height="94" rx="27" fill="none" stroke="rgba(255,255,255,0.18)"/><g transform="translate(16,16)" fill="none" stroke="rgba(255,255,255,0.82)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="10" width="48" height="44" rx="8" fill="rgba(255,255,255,0.10)"/><path d="M18 24H46M18 34H40M18 44H34"/></g></g>
+ <text x="64" y="320" font-family="Inter, Arial, Helvetica, sans-serif" font-size="72" font-weight="800" fill="#FFFFFF" letter-spacing="1">LOCK &amp; UNLOCK</text>
+ <text x="64" y="372" font-family="Inter, Arial, Helvetica, sans-serif" font-size="30" font-weight="500" fill="rgba(255,255,255,0.88)">Password &amp; security</text>
+ <g transform="translate(64,430)"><rect x="0" y="0" rx="22" ry="22" width="220" height="52" fill="rgba(0,0,0,0.42)" stroke="rgba(255,255,255,0.20)"/><text x="22" y="33" font-family="Inter, Arial, Helvetica, sans-serif" font-size="22" font-weight="700" fill="#FFFFFF">AES-256</text></g>
+ <g filter="url(#shadow)"><g transform="translate(720,120) rotate(-6 180 180)"><ellipse cx="190" cy="420" rx="190" ry="28" fill="rgba(0,0,0,0.22)"/><rect x="110" y="20" width="240" height="300" rx="18" fill="#fff" fill-opacity=".96" stroke="rgba(0,0,0,.08)"/><path d="M230 110 L290 132 V185 C290 225 265 255 230 272 C195 255 170 225 170 185 V132 Z" fill="#3F3F46" fill-opacity=".25" stroke="#F59E0B" stroke-width="3"/><rect x="205" y="175" width="50" height="40" rx="8" fill="#F59E0B"/><path d="M215 175 V162 C215 145 245 145 245 162 V175" fill="none" stroke="#F59E0B" stroke-width="4"/><text x="182" y="320" font-size="20" font-weight="700" fill="#111827">AES-256 Secure</text></g></g>
+ <text x="64" y="700" font-family="Inter, Arial, Helvetica, sans-serif" font-size="18" font-weight="600" fill="rgba(255,255,255,0.60)">FILEORA</text>
+</svg>

@@ -28,7 +28,6 @@ import RecentDrawer from "./RecentDrawer";
 import MascotCrew from "@/components/mascots/MascotCrew";
 import AllToolsDropdown from "@/components/layout/AllToolsDropdown";
 import PiPJobMonitor from "@/components/workspace/PiPJobMonitor";
-import MobileBottomDock from "@/components/layout/MobileBottomDock";
 import BatchQueueDock from "@/components/ui/BatchQueueDock";
 import { ALL_TOOLS } from "@/lib/tools";
 
@@ -450,7 +449,6 @@ export default function StudioShell({ children }: { children: ReactNode }) {
       <CommandPalette />
       <RecentDrawer />
       <MobileAuthDialog />
-      <MobileBottomDock />
       <BatchQueueDock />
       <PiPJobMonitor />
 

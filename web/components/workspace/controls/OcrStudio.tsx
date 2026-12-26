@@ -23,7 +23,7 @@ export default function OcrStudio({ detail }: ControlProps) {
           <strong className="num">{words}</strong> words indexed
         </span>
         <span className="summary-bar__item">
-          <ShieldCheck size={14} aria-hidden="true" /> On-device OCR
+          <ShieldCheck size={14} aria-hidden="true" /> Private OCR
         </span>
       </div>
 

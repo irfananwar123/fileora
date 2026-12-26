@@ -148,7 +148,7 @@ export default function FormStudio({ files, runConfig, setRunConfig }: ControlPr
           Flatten into a non-editable PDF
         </label>
         <p className="field-hint">
-          Filled values never leave this browser. Flattening removes the form fields so the final PDF cannot be
+          Filled values never leave this device. Flattening removes the form fields so the final PDF cannot be
           edited.
         </p>
       </section>

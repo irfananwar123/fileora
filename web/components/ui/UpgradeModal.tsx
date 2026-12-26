@@ -4,7 +4,7 @@ import { ArrowRight, Check, Sparkles, X, Zap } from "lucide-react";
 import type { PlanInfo } from "@/lib/client/serverJobs";
 
 const PERKS = [
-  "Unlimited secure-server tasks + priority queue",
+  "Unlimited secure cloud tasks + priority processing",
   "250 MB files, unlimited pages, batches of 50",
   "Extreme compression with the before/after lab",
   "Full OCR, office conversion and AI chat",
@@ -45,7 +45,7 @@ export default function UpgradeModal({
         </h2>
         {reason ? <p className="upgrade-modal__reason">{reason}</p> : null}
         <p className="upgrade-modal__text">
-          You are on the <strong>{plan.name}</strong> plan. Pro removes the queue limits and unlocks the heavy
+          You are on the <strong>{plan.name}</strong> plan. Upgrade to Pro for higher limits and the heavy
           studios.
         </p>
         <ul className="summary-list">

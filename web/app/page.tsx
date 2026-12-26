@@ -5,7 +5,6 @@ import ProMembership from "@/components/home/ProMembership";
 import StudioExtras from "@/components/home/StudioExtras";
 import ToolDirectory from "@/components/home/ToolDirectory";
 import AllToolsMenu from "@/components/home/AllToolsMenu";
-import MobileToolsRedirect from "@/components/home/MobileToolsRedirect";
 import AdSlot from "@/components/ads/AdSlot";
 import HeroFloatingDocsClient from "@/components/3d/HeroFloatingDocsClient";
 import {
@@ -28,7 +27,6 @@ function quickTools(): Tool[] {
 export default function HomePage() {
   return (
     <>
-      <MobileToolsRedirect />
       <section className="hero hero--clario">
         <div className="shell">
           <div className="hero-clario">
@@ -37,7 +35,7 @@ export default function HomePage() {
               PDF clarity, <em>engineered</em> for speed.
             </h1>
             <p className="hero__lede hero__lede--center">
-              Merge, split, compress, convert, OCR, summarize and sign - with instant previews, real on-device
+              Merge, split, compress, convert, OCR, summarize and sign - with instant previews, private
               processing and a crew of helpers that never make you wait.
             </p>
             <div className="hero__actions hero__actions--center">
@@ -49,8 +47,8 @@ export default function HomePage() {
               </a>
             </div>
             <div className="trust-bar" aria-label="Privacy trust">
-              <span className="trust-bar__pill">🔒 Browser tools stay on your device</span>
-              <span className="trust-bar__pill">🛡️ Server files can be deleted anytime from History</span>
+              <span className="trust-bar__pill">Private by design - files stay on your device by default</span>
+              <span className="trust-bar__pill">Clear your history anytime</span>
             </div>
             <div className="hero-3d-wrap">
               <HeroFloatingDocsClient />

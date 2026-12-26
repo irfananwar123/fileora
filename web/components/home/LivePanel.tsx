@@ -16,7 +16,7 @@ export default function LivePanel() {
             <h2 className="live-panel__title">Your queue and history, always a glance away.</h2>
             <p className="live-panel__text">
               Every run streams into the floating batch dock with live progress and a download button. Finished
-              files also land in your on-device history, ready to reuse in another tool.
+              files also land in your private history, ready to reuse in another tool.
             </p>
             <a className="btn btn--small btn--ink" href="/tools">
               Start a run

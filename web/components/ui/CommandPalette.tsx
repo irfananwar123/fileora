@@ -45,7 +45,7 @@ export default function CommandPalette() {
     }));
     const actions: Row[] = [
       { kind: "action", id: "action-theme", title: "Switch warm / dark mode", desc: "Toggle the studio palette", color: "#758A89", action: "theme" },
-      { kind: "action", id: "action-recent", title: "Open recent files", desc: "Your on-device IndexedDB history", color: "#2327D6", action: "recent" },
+      { kind: "action", id: "action-recent", title: "Open recent files", desc: "Your private local history", color: "#2327D6", action: "recent" },
       { kind: "action", id: "action-upload", title: "Drop a file anywhere…", desc: "Choose a file and let us auto-route it", color: "#3A5644", action: "upload" },
     ];
     const filteredActions = q
@@ -184,7 +184,7 @@ export default function CommandPalette() {
             <span><span className="kbd">↵</span> open</span>
             <span><span className="kbd">esc</span> close</span>
           </div>
-          <span>{ALL_TOOLS.length} tools · on-device by default</span>
+          <span>{ALL_TOOLS.length} tools · private by default</span>
         </div>
         <input
           ref={fileRef}

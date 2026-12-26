@@ -91,7 +91,7 @@ curl -b jar.txt -H "X-CSRF-Token: <token>" \\
             </div>
             <div className="panel__body" style={{ display: "grid", gap: 12 }}>
               <p className="field-hint" style={{ fontSize: 13 }}>
-                Server jobs return <code>413</code> when a file exceeds the plan size and <code>429</code> when the
+                Cloud jobs return <code>413</code> when a file exceeds the plan size and <code>429</code> when the
                 daily task quota is used up, with an <code>upgrade</code> object describing the limit. Failed jobs
                 never consume quota.
               </p>

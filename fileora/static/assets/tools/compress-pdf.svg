@@ -1,39 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" role="img" aria-label="Compress Pdf artwork">
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="750" viewBox="0 0 1200 750" role="img" aria-label="COMPRESS PDF - Shrink size up to 90%">
   <defs>
-  <linearGradient id="bg" x1="47" y1="0" x2="385" y2="240" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="#155e75"/><stop offset=".52" stop-color="#083344"/><stop offset="1" stop-color="#03131c"/>
-  </linearGradient>
-  <radialGradient id="glow" cx="51%" cy="25%" r="68%">
-    <stop offset="0" stop-color="#22d3ee" stop-opacity=".42"/><stop offset=".48" stop-color="#22d3ee" stop-opacity=".14"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/>
-  </radialGradient>
-  <linearGradient id="sheen" x1="0" y1="0" x2="400" y2="240" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="#ffffff" stop-opacity=".16"/><stop offset=".45" stop-color="#ffffff" stop-opacity="0"/><stop offset="1" stop-color="#ffffff" stop-opacity=".07"/>
-  </linearGradient>
-  <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#ffffff" stop-opacity=".3"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
-  </linearGradient>
-  <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stop-color="#ffffff"/><stop offset=".62" stop-color="#f1f5f9"/><stop offset="1" stop-color="#dbe4ef"/>
-  </linearGradient>
-  <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
-    <path d="M32 0H0V32" fill="none" stroke="#ffffff" stroke-opacity=".08" stroke-width="1"/>
-  </pattern>
-</defs>
-  <rect width="400" height="240" fill="url(#bg)"/>
-  <rect width="400" height="240" fill="url(#grid)"/>
-  <rect width="400" height="240" fill="url(#glow)"/>
-  <path d="M258 0h142v240H112Z" fill="url(#sheen)"/>
-  <circle cx="366" cy="158" r="92" fill="none" stroke="#67e8f9" stroke-opacity=".2" stroke-width="1.5"/>
-  <circle cx="366" cy="158" r="126" fill="none" stroke="#67e8f9" stroke-opacity=".11" stroke-width="1.5"/>
-  <path d="M0 188c82-20 164-26 232-14 62 11 112 22 168 16v50H0Z" fill="#020617" opacity=".3"/>
-  <ellipse cx="200" cy="213" rx="140" ry="15" fill="#020617" opacity=".52"/>
-  <ellipse cx="200" cy="208" rx="112" ry="11" fill="url(#floor)"/>
-  <g transform="translate(74 56) scale(3.9)">
-    <path d="M21 8H37L43 14V40H21Z" fill="url(#paper)" stroke="#172033" stroke-width="2.2" stroke-linejoin="round"/><path d="M37 8V14H43" fill="none" stroke="#172033" stroke-width="2.2" stroke-linejoin="round"/><path d="M25 19.0h11" fill="none" stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/><path d="M25 23.3h9" fill="none" stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/><path d="M25 27.6h12" fill="none" stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/><path d="M6 26h9M11 22l-5 4 5 4M58 26h-9M53 22l5 4-5 4" fill="none" stroke="#67e8f9" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#064E3B"/>
+      <stop offset="52%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#A3E635"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="30%" cy="25%" r="60%">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.32)"/>
+      <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
+    </radialGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M24 0H0V24" fill="none" stroke="rgba(255,255,255,0.08)"/>
+    </pattern>
+    <filter id="shadow" x="-10%" y="-10%" width="140%" height="160%">
+      <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#000" flood-opacity="0.25"/>
+    </filter>
+  </defs>
+  <rect width="1200" height="750" fill="url(#bg)"/>
+  <rect width="1200" height="750" fill="url(#glow)"/>
+  <rect width="1200" height="750" fill="url(#grid)"/>
+  <ellipse cx="980" cy="120" rx="260" ry="180" fill="rgba(255,255,255,0.10)"/>
+  <ellipse cx="180" cy="640" rx="260" ry="180" fill="rgba(0,0,0,0.12)"/>
+
+  <g transform="translate(64,150)"><rect x="0" y="0" width="96" height="96" rx="28" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.28)"/><rect x="1" y="1" width="94" height="94" rx="27" fill="none" stroke="rgba(255,255,255,0.18)"/><g transform="translate(16,16)"><path d="M12 18 L52 18 L46 32 L52 46 L12 46 L18 32 Z" fill="rgba(255,255,255,0.18)" stroke="rgba(255,255,255,0.45)" stroke-width="1.5"/><path d="M4 26 C14 18 24 18 32 26 C40 34 50 34 60 26" fill="none" stroke="rgba(255,255,255,0.75)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 38 C14 46 24 46 32 38 C40 30 50 30 60 38" fill="none" stroke="rgba(255,255,255,0.75)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+
+  <text x="64" y="320" font-family="Inter, Arial, Helvetica, sans-serif" font-size="72" font-weight="800" fill="#FFFFFF" letter-spacing="1">COMPRESS PDF</text>
+  <text x="64" y="372" font-family="Inter, Arial, Helvetica, sans-serif" font-size="30" font-weight="500" fill="rgba(255,255,255,0.88)">Shrink size up to 90%</text>
+
+  <g transform="translate(64,430)">
+    <rect x="0" y="0" rx="22" ry="22" width="268" height="52" fill="rgba(0,0,0,0.42)" stroke="rgba(255,255,255,0.20)"/>
+    <text x="22" y="33" font-family="Inter, Arial, Helvetica, sans-serif" font-size="22" font-weight="700" fill="#FFFFFF">18.4 MB → 2.1 MB</text>
   </g>
-  <text x="20" y="45" font-family="Inter, Arial, Helvetica, sans-serif" font-size="27" font-weight="800" letter-spacing="0.3" fill="#ffffff" stroke="#020617" stroke-opacity=".28" stroke-width="3" stroke-linejoin="round" paint-order="stroke">COMPRESS PDF</text>
-  <rect x="322" y="16" width="58" height="32" rx="16" fill="#ffffff" stroke="#67e8f9" stroke-opacity=".85" stroke-width="1.5"/>
-  <text x="351.0" y="37.6" text-anchor="middle" font-family="Inter, Arial, Helvetica, sans-serif" font-size="16.5" font-weight="800" letter-spacing=".6" fill="#0b1220">PDF</text>
-  <text x="20" y="227" font-family="Inter, Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" letter-spacing="1.7" fill="#ffffff" fill-opacity=".68">FILEORA / OPTIMIZE</text>
-  <rect x="1" y="1" width="398" height="238" rx="20" fill="none" stroke="#ffffff" stroke-opacity=".26" stroke-width="2"/>
+
+  <g filter="url(#shadow)">
+    <g transform="translate(700,130) rotate(-6 180 180)"><ellipse cx="190" cy="420" rx="190" ry="28" fill="rgba(0,0,0,0.22)"/><g><rect x="60" y="20" width="200" height="300" rx="18" fill="#ffffff" fill-opacity="0.95" stroke="rgba(0,0,0,0.08)"/><rect x="330" y="80" width="140" height="180" rx="18" fill="#ffffff" fill-opacity="0.98" stroke="rgba(0,0,0,0.08)"/>
+  <text x="95" y="85" font-size="28" font-weight="800" fill="#374151">18.4 MB</text><text x="350" y="150" font-size="28" font-weight="800" fill="#059669">2.1 MB</text>
+  <path d="M270 170 L320 170" stroke="#10B981" stroke-width="4"/><path d="M308 160 L322 170 L308 180" fill="none" stroke="#10B981" stroke-width="4"/>
+  <rect x="90" y="120" width="140" height="10" rx="5" fill="#E5E7EB"/><rect x="90" y="145" width="120" height="10" rx="5" fill="#E5E7EB"/><rect x="90" y="170" width="130" height="10" rx="5" fill="#E5E7EB"/></g></g>
+  </g>
+
+  <text x="64" y="700" font-family="Inter, Arial, Helvetica, sans-serif" font-size="18" font-weight="600" fill="rgba(255,255,255,0.60)">FILEORA</text>
 </svg>

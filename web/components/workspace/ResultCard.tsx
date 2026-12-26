@@ -175,10 +175,10 @@ export default function ResultCard({
     try {
       const res = await mobileFetch(`/api/jobs/${serverJobId}/purge`, { method: "POST" });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(data.error || "Could not delete server files.");
-      toast("Server files deleted for this job.", "success");
+      if (!res.ok) throw new Error(data.error || "Could not delete processed files.");
+      toast("Processed files deleted for this job.", "success");
     } catch (error) {
-      toast(error instanceof Error ? error.message : "Could not delete server files.", "error");
+      toast(error instanceof Error ? error.message : "Could not delete processed files.", "error");
     }
   };
 
@@ -187,7 +187,7 @@ export default function ResultCard({
       await copyWithFallback(toolUrl());
       toast("Workspace link copied.", "success");
     } catch {
-      toast("Your browser blocked the clipboard - copy the address bar instead.", "error");
+      toast("Clipboard access was blocked - copy the address bar instead.", "error");
     }
   };
 
@@ -204,7 +204,7 @@ export default function ResultCard({
         return;
       }
       await copyWithFallback(toolUrl());
-      toast("Sharing is not supported on this browser. Link copied instead.", "default");
+      toast("Sharing is not available here. Link copied instead.", "default");
     } catch (error) {
       if ((error as DOMException)?.name === "AbortError") return;
       toast("Could not share this file on this device.", "error");
@@ -254,9 +254,9 @@ export default function ResultCard({
                 <span className="stat-tile__value num">{result.meta?.pages ?? "—"}</span>
               </div>
               <div className="stat-tile">
-                <span className="stat-tile__label">Where</span>
+                <span className="stat-tile__label">Processing</span>
                 <span className="stat-tile__value" style={{ fontSize: 14 }}>
-                  {tool.serverOnly ? "Secure server" : "This browser"}
+                  {tool.serverOnly ? "Encrypted cloud" : "On-device"}
                 </span>
               </div>
             </div>
@@ -289,7 +289,7 @@ export default function ResultCard({
               </button>
               {serverJobId ? (
                 <button type="button" className="btn btn--ghost" onClick={() => void deleteServerFiles()}>
-                  <Trash2 size={15} aria-hidden="true" /> Delete server files
+                  <Trash2 size={15} aria-hidden="true" /> Delete processed files
                 </button>
               ) : null}
             </div>
@@ -300,8 +300,7 @@ export default function ResultCard({
                 <div className="qr-pop__text">
                   <strong>Share the tool, not the file</strong>
                   <span>
-                    Your result lives only in this browser. Scan to open this workspace on your phone, or copy the
-                    link.
+                    Your result stays on this device. Scan to open this workspace on your phone, or copy the link.
                   </span>
                   <button type="button" className="btn btn--small" onClick={() => void copyLink()}>
                     <Copy size={13} aria-hidden="true" /> Copy link
@@ -312,7 +311,7 @@ export default function ResultCard({
 
             <div className="share-row">
               <span className="badge badge--green">
-                <ShieldCheck size={11} aria-hidden="true" /> {tool.serverOnly ? "Processed on secure server" : "0 bytes uploaded"}
+                <ShieldCheck size={11} aria-hidden="true" /> {tool.serverOnly ? "Processed securely in the cloud" : "No upload needed"}
               </span>
               <span className="badge">
                 <ShieldCheck size={11} aria-hidden="true" /> Helper approved

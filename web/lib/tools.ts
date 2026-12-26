@@ -696,7 +696,7 @@ export const STUDIO_EXTRAS: Tool[] = [
     id: "ocr-pdf",
     name: "OCR PDF",
     category: "optimize",
-    description: "Make scanned pages searchable and copyable with on-device OCR.",
+    description: "Make scanned pages searchable and copyable with built-in OCR.",
     accept: [".pdf", ".png", ".jpg", ".jpeg"],
     multiple: false,
     output: ".pdf",
@@ -1309,7 +1309,7 @@ export function coverId(id: string): string {
 }
 
 export function coverSrc(id: string): string {
-  return `/static/assets/tools/${coverId(id)}.svg?v=4`;
+  return `/images/tools/${id}.svg`;
 }
 
 export function samplePath(tool: Tool): string {

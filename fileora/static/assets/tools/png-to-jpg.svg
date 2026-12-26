@@ -1,39 +1,41 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" role="img" aria-label="Png To Jpg artwork">
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="750" viewBox="0 0 1200 750" role="img" aria-label="PNG TO JPG - Convert image format">
   <defs>
-  <linearGradient id="bg" x1="13" y1="0" x2="283" y2="240" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="#115e59"/><stop offset=".52" stop-color="#042f2e"/><stop offset="1" stop-color="#01110f"/>
-  </linearGradient>
-  <radialGradient id="glow" cx="65%" cy="35%" r="68%">
-    <stop offset="0" stop-color="#2dd4bf" stop-opacity=".42"/><stop offset=".48" stop-color="#2dd4bf" stop-opacity=".14"/><stop offset="1" stop-color="#2dd4bf" stop-opacity="0"/>
-  </radialGradient>
-  <linearGradient id="sheen" x1="0" y1="0" x2="400" y2="240" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="#ffffff" stop-opacity=".16"/><stop offset=".45" stop-color="#ffffff" stop-opacity="0"/><stop offset="1" stop-color="#ffffff" stop-opacity=".07"/>
-  </linearGradient>
-  <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#ffffff" stop-opacity=".3"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
-  </linearGradient>
-  <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stop-color="#ffffff"/><stop offset=".62" stop-color="#f1f5f9"/><stop offset="1" stop-color="#dbe4ef"/>
-  </linearGradient>
-  <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
-    <path d="M32 0H0V32" fill="none" stroke="#ffffff" stroke-opacity=".08" stroke-width="1"/>
-  </pattern>
-</defs>
-  <rect width="400" height="240" fill="url(#bg)"/>
-  <rect width="400" height="240" fill="url(#grid)"/>
-  <rect width="400" height="240" fill="url(#glow)"/>
-  <path d="M258 0h142v240H112Z" fill="url(#sheen)"/>
-  <circle cx="342" cy="172" r="92" fill="none" stroke="#5eead4" stroke-opacity=".2" stroke-width="1.5"/>
-  <circle cx="342" cy="172" r="126" fill="none" stroke="#5eead4" stroke-opacity=".11" stroke-width="1.5"/>
-  <path d="M0 188c82-20 164-26 232-14 62 11 112 22 168 16v50H0Z" fill="#020617" opacity=".3"/>
-  <ellipse cx="200" cy="213" rx="140" ry="15" fill="#020617" opacity=".52"/>
-  <ellipse cx="200" cy="208" rx="112" ry="11" fill="url(#floor)"/>
-  <g transform="translate(74 56) scale(3.9)">
-    <rect x="7" y="13" width="20" height="21" rx="4" fill="#fff" stroke="#172033" stroke-width="2"/><path d="M8.5 31.8l6.6 -8.8l4.8 5.0l3.4 -4.6l4.6 8.4" fill="none" stroke="#172033" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="21.4" cy="19.3" r="2.4" fill="#5eead4"/><path d="M8.5 17.9h3.4000000000000004v-3.4000000000000004Z" fill="#172033" opacity=".18"/><path d="M11.9 14.5h3.4000000000000004v3.4000000000000004h-3.4000000000000004Z" fill="#172033" opacity=".18"/><path d="M29 24H36M32 20l4 4-4 4" fill="none" stroke="#5eead4" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><rect x="39" y="13" width="19" height="21" rx="4" fill="#fff" stroke="#172033" stroke-width="2"/><path d="M40.5 31.8l6.3 -8.8l4.6 5.0l3.2 -4.6l4.4 8.4" fill="none" stroke="#172033" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="52.7" cy="19.3" r="2.3" fill="#5eead4"/><text x="48.5" y="30" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="5.2" font-weight="800" fill="#0f172a">JPG</text>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#155E75"/>
+      <stop offset="52%" stop-color="#22D3EE"/>
+      <stop offset="100%" stop-color="#CFFAFE"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="30%" cy="25%" r="60%">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.32)"/>
+      <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
+    </radialGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M24 0H0V24" fill="none" stroke="rgba(255,255,255,0.08)"/>
+    </pattern>
+    <filter id="shadow" x="-10%" y="-10%" width="140%" height="160%">
+      <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#000" flood-opacity="0.25"/>
+    </filter>
+  </defs>
+  <rect width="1200" height="750" fill="url(#bg)"/>
+  <rect width="1200" height="750" fill="url(#glow)"/>
+  <rect width="1200" height="750" fill="url(#grid)"/>
+  <ellipse cx="980" cy="120" rx="260" ry="180" fill="rgba(255,255,255,0.10)"/>
+  <ellipse cx="180" cy="640" rx="260" ry="180" fill="rgba(0,0,0,0.12)"/>
+
+  <g transform="translate(64,150)"><rect x="0" y="0" width="96" height="96" rx="28" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.28)"/><rect x="1" y="1" width="94" height="94" rx="27" fill="none" stroke="rgba(255,255,255,0.18)"/><g transform="translate(16,16)"><path d="M10 16 H54 V48 H10 Z" fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.45)" stroke-width="1.5"/><path d="M18 38 L28 28 L36 34 L42 30 L54 42" fill="none" stroke="rgba(255,255,255,0.75)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 24 A3 3 0 1 0 22.01 24" fill="none" stroke="rgba(255,255,255,0.75)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+
+  <text x="64" y="320" font-family="Inter, Arial, Helvetica, sans-serif" font-size="72" font-weight="800" fill="#FFFFFF" letter-spacing="1">PNG TO JPG</text>
+  <text x="64" y="372" font-family="Inter, Arial, Helvetica, sans-serif" font-size="30" font-weight="500" fill="rgba(255,255,255,0.88)">Convert image format</text>
+
+  <g transform="translate(64,430)">
+    <rect x="0" y="0" rx="22" ry="22" width="220" height="52" fill="rgba(0,0,0,0.42)" stroke="rgba(255,255,255,0.20)"/>
+    <text x="22" y="33" font-family="Inter, Arial, Helvetica, sans-serif" font-size="22" font-weight="700" fill="#FFFFFF">PNG → JPG</text>
   </g>
-  <text x="20" y="45" font-family="Inter, Arial, Helvetica, sans-serif" font-size="27" font-weight="800" letter-spacing="0.3" fill="#ffffff" stroke="#020617" stroke-opacity=".28" stroke-width="3" stroke-linejoin="round" paint-order="stroke">PNG TO JPG</text>
-  <rect x="322" y="16" width="58" height="32" rx="16" fill="#ffffff" stroke="#5eead4" stroke-opacity=".85" stroke-width="1.5"/>
-  <text x="351.0" y="37.6" text-anchor="middle" font-family="Inter, Arial, Helvetica, sans-serif" font-size="16.5" font-weight="800" letter-spacing=".6" fill="#0b1220">JPG</text>
-  <text x="20" y="227" font-family="Inter, Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" letter-spacing="1.7" fill="#ffffff" fill-opacity=".68">FILEORA / IMAGE</text>
-  <rect x="1" y="1" width="398" height="238" rx="20" fill="none" stroke="#ffffff" stroke-opacity=".26" stroke-width="2"/>
+
+  <g filter="url(#shadow)">
+    <g transform="translate(700,130) rotate(-6 180 180)"><ellipse cx="190" cy="420" rx="190" ry="28" fill="rgba(0,0,0,0.22)"/><g><rect x="90" y="10" width="260" height="320" rx="18" fill="#ffffff" fill-opacity="0.96" stroke="rgba(0,0,0,0.08)"/><rect x="120" y="60" width="200" height="14" rx="7" fill="#E5E7EB"/><rect x="120" y="90" width="170" height="10" rx="5" fill="#EEF2F7"/><rect x="120" y="112" width="185" height="10" rx="5" fill="#EEF2F7"/><rect x="120" y="134" width="150" height="10" rx="5" fill="#EEF2F7"/><rect x="120" y="170" width="110" height="34" rx="10" fill="#22D3EE" fill-opacity=".22"/><text x="140" y="193" font-size="16" font-weight="700" fill="#155E75">IMAGE</text></g></g>
+  </g>
+
+  <text x="64" y="700" font-family="Inter, Arial, Helvetica, sans-serif" font-size="18" font-weight="600" fill="rgba(255,255,255,0.60)">FILEORA</text>
 </svg>

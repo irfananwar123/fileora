@@ -332,8 +332,8 @@ export default function HistoryDashboard() {
     try {
       const res = await mobileFetch(`/api/jobs/${row.serverId}/purge`, { method: "POST" });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(data.error || "Could not delete server files.");
-      toast("Server files deleted for this job.", "success");
+      if (!res.ok) throw new Error(data.error || "Could not delete processed files.");
+      toast("Processed files deleted for this job.", "success");
       // refresh server jobs
       const r = await mobileFetch("/api/jobs?limit=20");
       if (r.ok) {
@@ -341,7 +341,7 @@ export default function HistoryDashboard() {
         setServerJobs(d.jobs ?? []);
       }
     } catch (error) {
-      toast(error instanceof Error ? error.message : "Could not delete server files.", "error");
+      toast(error instanceof Error ? error.message : "Could not delete processed files.", "error");
     }
   };
 
@@ -355,7 +355,7 @@ export default function HistoryDashboard() {
               Your PDF history, in real time.
             </h2>
             <p className="section-sub">
-              Every run lands here instantly - on-device results from this browser and secure-server jobs from your
+              Every run lands here instantly - local results from this device and secure cloud jobs from your
               account, with one-click re-download and chaining.
             </p>
           </div>
@@ -365,13 +365,13 @@ export default function HistoryDashboard() {
                 try {
                   const res = await mobileFetch('/api/jobs/purge-all', { method: 'POST' });
                   const data = await res.json().catch(() => ({} as any));
-                  if (!res.ok) throw new Error((data as any).error || 'Could not delete server files.');
-                  toast('Server files deleted.', 'success');
+                  if (!res.ok) throw new Error((data as any).error || 'Could not delete processed files.');
+                  toast('Processed files deleted.', 'success');
                   const r = await mobileFetch('/api/jobs?limit=20');
                   if (r.ok) { const d = await r.json() as {jobs?: ServerJob[]}; setServerJobs(d.jobs ?? []); }
-                } catch (e) { toast(e instanceof Error ? e.message : 'Could not delete server files.', 'error'); }
+                } catch (e) { toast(e instanceof Error ? e.message : 'Could not delete processed files.', 'error'); }
               }}>
-                <Trash2 size={14} aria-hidden="true" /> Purge server files
+                <Trash2 size={14} aria-hidden="true" /> Clear processed files
               </button>
             ) : null}
             {!nativeApp ? (
@@ -407,7 +407,7 @@ export default function HistoryDashboard() {
               </div>
             </div>
             <div className="quota-row">
-              <span>Daily server tasks</span>
+              <span>Daily cloud tasks</span>
               <strong className="num">
                 {plan.dailyTasks === null ? "Unlimited" : `${plan.usedToday} / ${plan.dailyTasks}`}
               </strong>
@@ -425,7 +425,7 @@ export default function HistoryDashboard() {
               <ArrowRight size={15} aria-hidden="true" />
             </a>
             <span className="field-hint">
-              A free account unlocks every tool. Pro covers bigger secure-server files and longer
+              A free account unlocks every tool. Pro covers bigger secure cloud files and longer
               history.
             </span>
           </aside>
@@ -457,7 +457,7 @@ export default function HistoryDashboard() {
                         </span>
                         <span className="history-row__meta">
                           {tool?.name ?? row.toolId} · {timeAgo(row.createdAt)} ·{" "}
-                          {row.source === "server" ? "secure server" : "on device"}
+                          {row.source === "server" ? "secure cloud" : "on device"}
                         </span>
                       </span>
                       <span className="history-row__sizes num">
@@ -514,8 +514,8 @@ export default function HistoryDashboard() {
                           <button
                             type="button"
                             className="icon-btn"
-                            title="Delete server files"
-                            aria-label={`Delete server files for ${row.name}`}
+                            title="Delete processed files"
+                            aria-label={`Delete processed files for ${row.name}`}
                             onClick={() => void purgeServer(row)}
                           >
                             <Trash2 size={14} />
@@ -530,7 +530,7 @@ export default function HistoryDashboard() {
               <div className="history-empty">
                 <History size={26} aria-hidden="true" />
                 <strong>No history yet</strong>
-                <span>Run any tool and the file appears here instantly. Nothing leaves your browser unless you choose a secure-server tool.</span>
+                <span>Run any tool and the file appears here instantly. Files stay on your device unless you choose a cloud-powered tool.</span>
                 <a className="btn btn--small btn--primary" href="/tools">
                   Browse tools
                 </a>

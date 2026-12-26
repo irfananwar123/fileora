@@ -175,7 +175,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
         size: input.size,
         status: "processing",
         progress: 2,
-        message: "Starting on-device engine…",
+        message: "Starting processing engine…",
         addedAt: Date.now(),
       },
     ]);

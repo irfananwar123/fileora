@@ -51,7 +51,7 @@ function h1For(tool: Tool): string {
     "pdf-to-word": "Convert PDF to Word with editable text.",
     "ai-pdf-summary": "Summarize PDFs with AI, clearly and fast.",
     "bank-to-excel": "Turn bank statements into clean Excel sheets.",
-    "edit-pdf": "Edit PDF files right in your browser.",
+    "edit-pdf": "Edit PDF files quickly in a clean workspace.",
   };
   return map[tool.id] || `${tool.name} — fast, simple, and secure.`;
 }
@@ -77,15 +77,15 @@ function faqsFor(tool: Tool): ToolFaq[] {
   return [
     {
       question: `Is ${name} free on Fileora?`,
-      answer: `${name} is available on Fileora with clear plan limits. Free users can use supported tools with server limits, while paid plans unlock higher limits and premium features.`,
+      answer: `${name} is available on Fileora with clear plan limits. Free users can use core tools with generous limits, while paid plans unlock higher limits and premium features.`,
     },
     {
       question: `Are my files secure when using ${name}?`,
-      answer: `Fileora is designed with security in mind. File processing follows the tool's configured workflow, and account/subscription access is verified server-side for protected features.`,
+      answer: `Fileora is designed with security in mind. File processing follows each tool's workflow, and account or subscription access is verified securely for protected features.`,
     },
     {
       question: `Can I use ${name} on mobile?`,
-      answer: `Yes. Fileora works on modern desktop and mobile browsers, so you can use ${name} on the device you prefer.`,
+      answer: `Yes. Fileora works on modern desktop and mobile devices, so you can use ${name} on the device you prefer.`,
     },
     {
       question: `What makes Fileora's ${name} different?`,

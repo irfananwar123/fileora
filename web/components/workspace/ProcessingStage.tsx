@@ -42,11 +42,11 @@ export default function ProcessingStage({
         </div>
         <div className="processing__meta">
           <span className="eyebrow eyebrow--lime" style={{ justifySelf: "start" }}>
-            <LoaderCircle size={13} className="spin" aria-hidden="true" /> Working in your browser
+            <LoaderCircle size={13} className="spin" aria-hidden="true" /> Processing your file
           </span>
           <h2 className="processing__title">{tool.name} in progress…</h2>
           <div className="processing__label">{label || "Warming up the engine"}</div>
-          <div className="processing__detail">{detail || "Your file never leaves this tab."}</div>
+          <div className="processing__detail">{detail || "Your file stays private."}</div>
           <div className="processing__progress-row">
             <div className="progress-ring" style={{ "--p": percent } as CSSProperties} role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label="Processing progress">
               <span className="progress-ring__inner num">{Math.round(percent)}%</span>

@@ -16,8 +16,7 @@ export default function StudioExtras({ compact = false }: { compact?: boolean })
             Studio extras
           </h2>
           <p className="section-sub">
-            Deeper tools for the jobs a one-button converter can’t cover - all processed on your device unless a
-            server step is noted.
+            Deeper tools for the jobs a one-button converter cannot cover - private by design and ready to use.
           </p>
         </div>
         <span className="badge num">{STUDIO_EXTRAS.length} studio tools</span>
@@ -64,7 +63,6 @@ export default function StudioExtras({ compact = false }: { compact?: boolean })
               <div className="studio-tool-card__foot">
                 <span className="studio-tool-card__tags">
                   <span className="tool-card__tag">{tool.output.replace(".", "").toUpperCase()}</span>
-                  <span className="tool-card__tag">{tool.serverOnly ? "Server" : "Local"}</span>
                 </span>
                 <span className="studio-tool-card__arrow" aria-hidden="true">
                   <ArrowRight size={14} />

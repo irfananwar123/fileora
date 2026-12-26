@@ -16,7 +16,7 @@ export default function PrivacyInspector({ tool, files }: { tool: Tool; files: S
           <ShieldCheck size={16} aria-hidden="true" /> Privacy inspector
         </span>
         <span className={`badge ${tool.serverOnly ? "" : "badge--green"}`}>
-          {tool.serverOnly ? "Secure server" : "100% local"}
+          {tool.serverOnly ? "Encrypted cloud" : "On-device"}
         </span>
       </div>
       <div className="inspector__rows">
@@ -25,11 +25,11 @@ export default function PrivacyInspector({ tool, files }: { tool: Tool; files: S
           <span>
             {tool.serverOnly ? (
               <>
-                <Lock size={12} aria-hidden="true" /> Encrypted server
+                <Lock size={12} aria-hidden="true" /> Encrypted cloud
               </>
             ) : (
               <>
-                <Cpu size={12} aria-hidden="true" /> Local device
+                <Cpu size={12} aria-hidden="true" /> On this device
               </>
             )}
           </span>
@@ -70,7 +70,7 @@ export default function PrivacyInspector({ tool, files }: { tool: Tool; files: S
         </div>
       </div>
       <p className="field-hint">
-        Files are handled securely. Nothing is uploaded unless a tool explicitly needs the secure server.
+        Files are handled securely. Nothing is uploaded unless a tool needs encrypted cloud processing.
       </p>
     </section>
   );

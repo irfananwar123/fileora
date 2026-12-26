@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 from urllib.parse import urlparse
 
-from flask import Blueprint, Response, abort, current_app, flash, jsonify, redirect, render_template, request, session, url_for
+from flask import Blueprint, Response, abort, current_app, flash, jsonify, redirect, render_template, request, send_from_directory, session, url_for
 from werkzeug.security import generate_password_hash
 
 from .db import get_db, is_postgres, log_event, query_one, utcnow
@@ -72,6 +72,21 @@ def _safe_next(value: str, default: str) -> str:
     if not SAFE_TOOL_ID.fullmatch(parsed.path.lstrip("/").split("/", 1)[0] or "invalid"):
         return default
     return parsed.path + (f"?{parsed.query}" if parsed.query else "")
+
+
+@routes_bp.get("/images/<path:filename>")
+def studio_image(filename: str):
+    """Serve Next export images (tool artwork) from the studio bundle root.
+
+    The Next static export references public artwork with root-relative
+    /images/... URLs, while Flask mounts the export under /static/studio_app.
+    Expose only the exported image directory so tool illustrations resolve on
+    Render as well as on Cloudflare Pages.
+    """
+    images_root = STUDIO_EXPORT / "images"
+    if not images_root.is_dir():
+        abort(404)
+    return send_from_directory(images_root, filename, max_age=60 * 60 * 24 * 30)
 
 
 @routes_bp.get("/")

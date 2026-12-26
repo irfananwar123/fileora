@@ -1,39 +1,41 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" role="img" aria-label="Form Filler artwork">
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="750" viewBox="0 0 1200 750" role="img" aria-label="FORM FILLER - Fill &amp; flatten forms">
   <defs>
-    <linearGradient id="bg" x1="12" y1="0" x2="390" y2="240" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#1e3a8a"/><stop offset=".52" stop-color="#172554"/><stop offset="1" stop-color="#070b24"/>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0C4A6E"/>
+      <stop offset="52%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
     </linearGradient>
-    <radialGradient id="glow" cx="22%" cy="18%" r="68%">
-      <stop offset="0" stop-color="#60a5fa" stop-opacity=".42"/><stop offset=".48" stop-color="#60a5fa" stop-opacity=".14"/><stop offset="1" stop-color="#60a5fa" stop-opacity="0"/>
+    <radialGradient id="glow" cx="30%" cy="25%" r="60%">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.32)"/>
+      <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
     </radialGradient>
-    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ffffff"/><stop offset=".62" stop-color="#f1f5f9"/><stop offset="1" stop-color="#dbe4ef"/>
-    </linearGradient>
-    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
-      <path d="M32 0H0V32" fill="none" stroke="#ffffff" stroke-opacity=".08" stroke-width="1"/>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M24 0H0V24" fill="none" stroke="rgba(255,255,255,0.08)"/>
     </pattern>
+    <filter id="shadow" x="-10%" y="-10%" width="140%" height="160%">
+      <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#000" flood-opacity="0.25"/>
+    </filter>
   </defs>
-  <rect width="400" height="240" fill="url(#bg)"/>
-  <rect width="400" height="240" fill="url(#grid)"/>
-  <rect width="400" height="240" fill="url(#glow)"/>
-  <circle cx="318" cy="186" r="92" fill="none" stroke="#93c5fd" stroke-opacity=".2" stroke-width="1.5"/>
-  <circle cx="318" cy="186" r="126" fill="none" stroke="#93c5fd" stroke-opacity=".11" stroke-width="1.5"/>
-  <ellipse cx="200" cy="213" rx="140" ry="15" fill="#020617" opacity=".52"/>
-  <g transform="translate(112 58)">
-    <rect x="18" y="0" width="104" height="140" rx="6" fill="url(#paper)" stroke="#172033" stroke-width="2.4"/>
-    <rect x="30" y="16" width="52" height="9" rx="4.5" fill="#172033" opacity=".82"/>
-    <rect x="30" y="38" width="80" height="16" rx="3" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1.4"/>
-    <rect x="30" y="62" width="80" height="16" rx="3" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1.4"/>
-    <rect x="30" y="86" width="80" height="16" rx="3" fill="#dbeafe" stroke="#60a5fa" stroke-width="1.8"/>
-    <rect x="30" y="112" width="12" height="12" rx="2.5" fill="#172033"/>
-    <path d="M33 118l3 3 5-6" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    <rect x="48" y="114" width="52" height="7" rx="3.5" fill="#94a3b8"/>
+  <rect width="1200" height="750" fill="url(#bg)"/>
+  <rect width="1200" height="750" fill="url(#glow)"/>
+  <rect width="1200" height="750" fill="url(#grid)"/>
+  <ellipse cx="980" cy="120" rx="260" ry="180" fill="rgba(255,255,255,0.10)"/>
+  <ellipse cx="180" cy="640" rx="260" ry="180" fill="rgba(0,0,0,0.12)"/>
+
+  <g transform="translate(64,150)"><rect x="0" y="0" width="96" height="96" rx="28" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.28)"/><rect x="1" y="1" width="94" height="94" rx="27" fill="none" stroke="rgba(255,255,255,0.18)"/><g transform="translate(16,16)"><path d="M14 12 H50 V52 H14 Z" fill="rgba(255,255,255,0.1)" stroke="rgba(255,255,255,0.45)" stroke-width="1.5"/><path d="M20 24 H36 M20 34 H44 M20 44 H30" fill="none" stroke="rgba(255,255,255,0.75)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M40 42 L43 45 L48 38" fill="none" stroke="rgba(255,255,255,0.75)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+
+  <text x="64" y="320" font-family="Inter, Arial, Helvetica, sans-serif" font-size="72" font-weight="800" fill="#FFFFFF" letter-spacing="1">FORM FILLER</text>
+  <text x="64" y="372" font-family="Inter, Arial, Helvetica, sans-serif" font-size="30" font-weight="500" fill="rgba(255,255,255,0.88)">Fill &amp; flatten forms</text>
+
+  <g transform="translate(64,430)">
+    <rect x="0" y="0" rx="22" ry="22" width="220" height="52" fill="rgba(0,0,0,0.42)" stroke="rgba(255,255,255,0.20)"/>
+    <text x="22" y="33" font-family="Inter, Arial, Helvetica, sans-serif" font-size="22" font-weight="700" fill="#FFFFFF">Fill form</text>
   </g>
-  <circle cx="270" cy="160" r="27" fill="#93c5fd" stroke="#172033" stroke-width="2.4"/>
-  <path d="M258 160l8 8 16-17" fill="none" stroke="#0b1220" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="20" y="45" font-family="Inter, Arial, Helvetica, sans-serif" font-size="31" font-weight="800" letter-spacing="0.4" fill="#ffffff" stroke="#020617" stroke-opacity=".28" stroke-width="3" stroke-linejoin="round" paint-order="stroke">FORM FILLER</text>
-  <rect x="322" y="16" width="58" height="32" rx="16" fill="#ffffff" stroke="#93c5fd" stroke-opacity=".85" stroke-width="1.5"/>
-  <text x="351.0" y="37.6" text-anchor="middle" font-family="Inter, Arial, Helvetica, sans-serif" font-size="16.5" font-weight="800" letter-spacing=".6" fill="#0b1220">PDF</text>
-  <text x="20" y="227" font-family="Inter, Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" letter-spacing="1.7" fill="#ffffff" fill-opacity=".68">FILEORA / ORGANIZE</text>
-  <rect x="1" y="1" width="398" height="238" rx="20" fill="none" stroke="#ffffff" stroke-opacity=".26" stroke-width="2"/>
+
+  <g filter="url(#shadow)">
+    <g transform="translate(700,130) rotate(-6 180 180)"><ellipse cx="190" cy="420" rx="190" ry="28" fill="rgba(0,0,0,0.22)"/><g><rect x="90" y="10" width="260" height="320" rx="18" fill="#ffffff" fill-opacity="0.96" stroke="rgba(0,0,0,0.08)"/><rect x="120" y="60" width="200" height="14" rx="7" fill="#E5E7EB"/><rect x="120" y="90" width="170" height="10" rx="5" fill="#EEF2F7"/><rect x="120" y="112" width="185" height="10" rx="5" fill="#EEF2F7"/><rect x="120" y="134" width="150" height="10" rx="5" fill="#EEF2F7"/><rect x="120" y="170" width="110" height="34" rx="10" fill="#0284C7" fill-opacity=".22"/><text x="140" y="193" font-size="16" font-weight="700" fill="#0C4A6E">FORM</text></g></g>
+  </g>
+
+  <text x="64" y="700" font-family="Inter, Arial, Helvetica, sans-serif" font-size="18" font-weight="600" fill="rgba(255,255,255,0.60)">FILEORA</text>
 </svg>

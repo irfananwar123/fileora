@@ -8,7 +8,6 @@ import {
   TOOLS,
   accentStyle,
   categoryName,
-  coverSrc,
   isGuestTool,
   type Tool,
 } from "@/lib/tools";
@@ -174,7 +173,6 @@ export default function ToolDirectory() {
                   {TOOL_PREVIEW_META[tool.id]?.badge ? (
                     <span className="tool-card__tag tool-card__tag--accent">{TOOL_PREVIEW_META[tool.id].badge}</span>
                   ) : null}
-                  <span className={`tool-card__tag ${tool.serverOnly ? "" : "tool-card__tag--local"}`}>{tool.serverOnly ? "Server" : "Browser"}</span>
                   {requiredTier === "FREE" ? <span className="tool-card__tag tool-card__tag--free">Free</span> : null}
                   {tierLocked ? <span className="tool-card__tag tool-card__tag--pro">{tierLabel(requiredTier)}</span> : null}
                 </div>

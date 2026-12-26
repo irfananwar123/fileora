@@ -351,7 +351,7 @@ export async function runServerJob(
   const session = await getServerSession(true);
   if (!session.user) {
     if (lastSessionFailure) throw new Error(lastSessionFailure);
-    throw new AuthRequiredError("Sign in to use this secure server-side tool. Your files are only sent after you sign in.");
+    throw new AuthRequiredError("Sign in to use this secure cloud tool. Your files are only sent after you sign in.");
   }
   report?.(4, "Securing upload channel", "Session verified");
   const form = new FormData();
@@ -405,9 +405,9 @@ export async function runServerJob(
       };
     }
     if (job.status === "FAILED" || job.status === "CANCELLED") {
-      throw new Error(job.error || job.message || "The server job did not finish.");
+      throw new Error(job.error || job.message || "The processing job did not finish.");
     }
-    report?.(lastProgress, job.message || "Server is working on your file", `Job ${jobId.slice(0, 8)}`);
+    report?.(lastProgress, job.message || "Processing your file", `Job ${jobId.slice(0, 8)}`);
   }
-  throw new Error("This server job took too long. Try a smaller file or try again in a moment.");
+  throw new Error("This processing job took too long. Try a smaller file or try again in a moment.");
 }

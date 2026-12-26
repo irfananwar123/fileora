@@ -34,7 +34,7 @@ export default function RecentDrawer() {
       <aside className="drawer">
         <div className="drawer__head">
           <div>
-            <span className="eyebrow eyebrow--lime"><History size={13} /> On-device history</span>
+            <span className="eyebrow eyebrow--lime"><History size={13} /> Private history</span>
             <h3 style={{ marginTop: 10 }}>Recent files</h3>
           </div>
           <button type="button" className="icon-btn" aria-label="Close recent files" onClick={() => setDrawerOpen(false)}>
@@ -42,7 +42,7 @@ export default function RecentDrawer() {
           </button>
         </div>
         <p className="drawer__hint">
-          Stored in this browser only (IndexedDB). Nothing leaves your device, and you can wipe the list at any time.
+          Stored on this device only. Nothing leaves your device, and you can wipe the list at any time.
         </p>
         {recent.length ? (
           <>
