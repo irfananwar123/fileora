@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Search, Star } from "lucide-react";
 import { ALL_TOOLS, CATEGORIES } from "@/lib/tools";
+import { requiredTierForTool, tierLabel } from "@/lib/plans/ui";
 
 function groupByCategory() {
   return CATEGORIES.filter((c) => c.id !== "all").map((c) => ({
@@ -110,7 +111,7 @@ export default function AllToolsDropdown() {
                       return (
                         <a key={`pin-${t.id}`} className={`tools-dd__row ${activeId === t.id ? "is-active" : ""}`} href={`/${t.id}`} onMouseEnter={() => setActiveId(t.id)} onClick={() => setOpen(false)}>
                           <span className="tools-dd__icon"><img src={`/images/tools/${t.id}.svg`} alt="" loading="lazy" /></span>
-                          <span className="tools-dd__text"><span className="tools-dd__name">{t.name}</span><span className="tools-dd__hint">{t.description}</span></span>
+                          <span className="tools-dd__text"><span className="tools-dd__name">{t.name}</span><span className="tools-dd__hint">{t.description}</span></span><span className="tools-dd__tier">{tierLabel(requiredTierForTool(t.id))}</span>
                         </a>
                       );
                     })}
@@ -124,7 +125,7 @@ export default function AllToolsDropdown() {
                       return (
                         <a key={t.id} className={`tools-dd__row ${activeId === t.id ? "is-active" : ""}`} href={`/${t.id}`} onMouseEnter={() => setActiveId(t.id)} onClick={() => setOpen(false)}>
                           <span className="tools-dd__icon"><img src={`/images/tools/${t.id}.svg`} alt="" loading="lazy" /></span>
-                          <span className="tools-dd__text"><span className="tools-dd__name">{t.name}</span><span className="tools-dd__hint">{t.description}</span></span>
+                          <span className="tools-dd__text"><span className="tools-dd__name">{t.name}</span><span className="tools-dd__hint">{t.description}</span></span><span className="tools-dd__tier">{tierLabel(requiredTierForTool(t.id))}</span>
                         </a>
                       );
                     })}
