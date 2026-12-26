@@ -940,3 +940,149 @@
   .dash-card .card__header { padding: 14px 16px; flex-wrap: wrap; }
   .dash-shell .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 }
+
+/* === Dashboard UI Enhancements === */
+
+/* Improve plan pill visibility */
+.dash-plan-pill {
+  font-family: var(--dash-display) !important;
+  font-size: 0.85rem !important;
+  letter-spacing: -0.02em !important;
+}
+
+/* Enhance spotlight title */
+.dash-spotlight__title {
+  background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* Improve stat cards */
+.dash-stat .stat-card__value {
+  font-size: 2rem !important;
+  font-weight: 700 !important;
+  color: var(--dash-ink) !important;
+}
+
+/* Enhance dashboard tab active state */
+.dashboard-tab.is-active {
+  background: linear-gradient(135deg, #0f172b 0%, #1e293b 100%) !important;
+  color: #f8fafc !important;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.4) !important;
+}
+
+/* Enhance dashboard view transitions */
+.dashboard-view {
+  transition: opacity 0.3s ease, display 0.3s ease !important;
+}
+
+/* Improve badge styling */
+.dash-badge {
+  background: rgba(15, 23, 42, 0.15) !important;
+  border: 1px solid var(--dash-line) !important;
+  color: var(--dash-ink) !important;
+}
+
+/* Enhance plan card featured state */
+.dash-plan-card.is-featured {
+  border-color: #a855f6 !important;
+  box-shadow: 0 20px 40px rgba(168, 85, 246, �.15) !important;
+}
+
+/* Improve yearly pill */
+.dash-yearly__pill {
+  background: linear-gradient(135deg, #7d6887 0%, #6b46c1 100%) !important;
+  color: #f8fafc !important;
+}
+
+/* Enhance spotlight buy button */
+.dash-spotlight .btn--primary {
+  background: #1e293b !important;
+  border-color: #0f172a !important;
+  color: #f8fafc !important;
+}
+.dash-spotlight .btn--primary:hover {
+  background: #3b82f6 !important;
+  border-color: #3b82f6 !important;
+}
+
+/* Improve dashboard content area */
+.dash-content {
+  background: rgba(15, 23, 42, 0.02) !important;
+  border-radius: 16px !important;
+}
+
+/* Improve profile avatar */
+.dash-avatar {
+  background: linear-gradient(135deg, #3b82f6 0%, #60a5fa 100%) !important;
+  color: #0f172a !important;
+}
+
+/* Enhance header border */
+.dash-header {
+  border-bottom: 2px solid var(--dash-line) !important;
+  background: rgba(15, 23, 42, 0.03) !important;
+}
+
+/* Improve section headings */
+.dash-section-head h2 {
+  background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%) !important;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text !important;
+  letter-spacing: -0.04em !important;
+}
+
+/* Improve meta items */
+.dash-meta > div {
+  background: rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid var(--dash-line) !important;
+  border-radius: 12px !important;
+}
+
+/* Improve price strip */
+.dash-price-strip__item {
+  background: rgba(15, 23, 42, 0.03) !important;
+  border: 1px solid var(--dash-line) !important;
+}
+
+/* Enhance checkout button */
+.dash-checkout-btn {
+  background: #1e293b !important;
+  border-color: #0f172a !important;
+  color: #f8fafc !important;
+}
+.dash-checkout-btn:hover {
+  background: #3b82f6 !important;
+  border-color: #3b82f6 !important;
+}
+
+/* Improve plan card prices */
+.dash-plan-card__price strong {
+  background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%) !important;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text !important;
+}
+
+/* Enhance profile hero */
+.dash-profile-hero__avatar {
+  background: linear-gradient(135deg, #3b82f6 0%, #60a5fa 100%) !important;
+  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.35) !important;
+}
+
+/* Enhance check list items */
+.dash-check-list li {
+  background: rgba(15, 23, 42, 0.03) !important;
+  border-radius: 8px !important;
+  padding: 8px 12px !important;
+}
+
+/* Improve orders table */
+.dash-orders-table code {
+  background: rgba(15, 23, 42, 0.5) !important;
+  border-radius: 6px !important;
+  padding: 2px 6px !important;
+  font-size: 0.65rem !important;
+}

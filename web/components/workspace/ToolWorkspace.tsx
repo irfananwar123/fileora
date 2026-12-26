@@ -774,13 +774,15 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
                     <div className="notice notice--info">
                       <Lock size={16} aria-hidden="true" />
                       <div>
-                        <strong>Encrypted processing.</strong> Sign in to enable secure cloud processing.{" "}
-                        {nativeApp ? (
-                          <button type="button" className="text-link" onClick={openAuth}>Sign in</button>
+                        {account ? (
+                          <strong>Secure cloud processing</strong> – your request is being processed on Fileora's secure cloud.
                         ) : (
-                          <a href="/login">Sign in</a>
+                          <strong>Encrypted processing.</strong> Sign in to enable secure cloud processing.
                         )}{" "}
-                        first - nothing is sent until you do.
+                        {account ? (
+                          "Your file data stays private." :
+                          "Sign in to enable secure cloud processing. first - nothing is sent until you do."
+                        )}
                       </div>
                     </div>
                   ) : null}
