@@ -1,34 +1,31 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowRight, Check, Lock, ShieldCheck, Sparkles } from "lucide-react";
+import { Check, Lock, ShieldCheck, Sparkles } from "lucide-react";
 import { useStudio } from "@/components/providers/StudioProvider";
 import { startPlanCheckout } from "@/lib/client/billing";
-import { clearServerSessionCache, getServerSession } from "@/lib/client/serverJobs";
+import { clearServerSessionCache } from "@/lib/client/serverJobs";
 import { mobileFetch } from "@/lib/client/mobileAuth";
-import { COMPARISON_ROWS, PLAN_TIERS } from "@/lib/plans/ui";
-
-type CashfreeCheckout = {
-  checkout: (options: { paymentSessionId: string; redirectTarget?: string }) => void;
-};
-type CashfreeFactory = (options: { mode: "sandbox" | "production" }) => CashfreeCheckout;
-
-declare global {
-  interface Window {
-    Cashfree?: CashfreeFactory;
-  }
-}
+import {
+  COMPARISON_ROWS,
+  PLAN_TIERS,
+  PRICING_PLANS,
+  planKey,
+  planTierOf,
+  planCycleOf,
+  type PlanUi,
+} from "@/lib/plans/ui";
 
 export default function PricingPlans() {
   const { account, plan, toast, nativeApp, openAuth, refreshAccount } = useStudio();
-  const [busyTier, setBusyTier] = useState<string | null>(null);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [orderId, setOrderId] = useState<string | null>(null);
   const [orderState, setOrderState] = useState<"idle" | "checking" | "pending" | "paid" | "failed">("idle");
   const [paymentNotice, setPaymentNotice] = useState<{ tone: "info" | "success" | "error"; title: string; text: string } | null>(null);
 
   const checkOrderStatus = async (id: string) => {
-    setBusyTier("status");
+    setBusyKey("status");
     setOrderState("checking");
     setPaymentNotice({
       tone: "info",
@@ -84,7 +81,7 @@ export default function PricingPlans() {
         text: error instanceof Error ? error.message : "Payment confirmation is temporarily unavailable. Please retry.",
       });
     } finally {
-      setBusyTier(null);
+      setBusyKey(null);
     }
   };
 
@@ -101,12 +98,17 @@ export default function PricingPlans() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const buy = async (planTier: string) => {
-    if (busyTier) return;
-    setBusyTier(planTier);
+  const buy = async (option: PlanUi) => {
+    const key = planKey(option);
+    if (busyKey) return;
+    setBusyKey(key);
     setNotice(null);
     try {
-      const result = await startPlanCheckout({ planTier, nativeApp });
+      const result = await startPlanCheckout({
+        planTier: planTierOf(option),
+        billingCycle: planCycleOf(option),
+        nativeApp,
+      });
       if (!result.ok) {
         if (result.requiresAuth) {
           if (nativeApp) openAuth();
@@ -121,38 +123,45 @@ export default function PricingPlans() {
       setNotice(message);
       toast(message, "error");
     } finally {
-      setBusyTier(null);
+      setBusyKey(null);
     }
   };
 
-  const paidPlans = PLAN_TIERS.filter((t) => t.id !== "FREE");
+  const activeTier = plan.planTier ?? "FREE";
+  const activeCycle = plan.billingCycle || "monthly";
+  const activeKey = activeTier === "PRO_10" && activeCycle === "yearly" ? "PRO_YEARLY" : activeTier;
 
   return (
     <div className="pricing-wrap">
-      <div className="pricing-grid">
-        {PLAN_TIERS.map((tier) => {
-          const current = (plan.planTier ?? "FREE") === tier.id;
-          const isBusy = busyTier === tier.id;
-          const unavailable = tier.id !== "FREE" && !plan.paymentsEnabled;
+      <div className="pricing-grid pricing-grid--plans">
+        {PRICING_PLANS.map((option) => {
+          const key = planKey(option);
+          const tierId = planTierOf(option);
+          const current = activeTier !== "FREE" ? activeKey === key : key === "FREE";
+          const isBusy = busyKey === key;
+          const unavailable = tierId !== "FREE" && !plan.paymentsEnabled;
           return (
             <article
-              key={tier.id}
-              className={`price-card${tier.power ? " price-card--pro" : ""}`}
+              key={key}
+              className={`price-card${option.power ? " price-card--pro" : ""}${option.yearlyOffer ? " price-card--yearly" : ""}`}
               data-current={current}
               data-unavailable={unavailable}
             >
               <div className="price-card__head">
-                <span className="badge">{tier.id === "FREE" ? "Free forever" : "One-time 30 days"}</span>
+                <span className="badge">{option.yearlyOffer ? "Yearly offer" : tierId === "FREE" ? "Free forever" : "One-time 30 days"}</span>
                 {current ? <span className="badge badge--green">Current plan</span> : null}
               </div>
-              <h2 className="price-card__name">{tier.id === "FREE" ? "Studio Free" : `Studio ${tier.name}`}</h2>
+              <h2 className="price-card__name">{option.name}</h2>
               <div className="price-card__amount">
-                <strong>{tier.inrLabel}</strong>
-                <span>{tier.id === "FREE" ? "forever" : "/ 30 days"}</span>
+                <strong>{option.inrLabel}</strong>
+                <span>{option.yearlyOffer ? "/ year" : tierId === "FREE" ? "forever" : "/ 30 days"}</span>
               </div>
-              <p className="price-card__desc">{tier.idealFor}</p>
+              {option.yearlyOffer && option.listInrLabel ? (
+                <p className="price-card__offer">Regular <s>{option.listInrLabel}/year</s> · offer price ₹1999/year</p>
+              ) : null}
+              <p className="price-card__desc">{option.idealFor}</p>
               <ul className="summary-list">
-                {tier.limits.map((feature) => (
+                {option.limits.map((feature) => (
                   <li key={feature}>
                     <Check size={14} aria-hidden="true" />
                     <span>{feature}</span>
@@ -160,7 +169,7 @@ export default function PricingPlans() {
                 ))}
               </ul>
 
-              {tier.id === "FREE" ? (
+              {tierId === "FREE" ? (
                 <a className="btn btn--block" href={account ? "/tools" : "/register"}>
                   {account ? "Browse all tools" : "Create free account"}
                 </a>
@@ -176,20 +185,22 @@ export default function PricingPlans() {
                 <button
                   type="button"
                   className="btn btn--primary btn--block"
-                  disabled={Boolean(busyTier)}
-                  onClick={() => void buy(tier.id)}
+                  disabled={Boolean(busyKey)}
+                  onClick={() => void buy(option)}
                 >
                   {isBusy ? <span className="spin" aria-hidden="true" /> : <Sparkles size={15} aria-hidden="true" />}
-                  {isBusy ? "Starting checkout..." : `Choose ${tier.name} — ${tier.inrLabel}`}
+                  {isBusy ? "Starting checkout..." : `${option.cta} — ${option.inrLabel}`}
                 </button>
               )}
 
               <span className="field-hint" style={{ textAlign: "center" }}>
-                {tier.id === "FREE"
+                {tierId === "FREE"
                   ? "No card required. Upgrade anytime."
                   : unavailable
                     ? "Online checkout is currently unavailable. Please contact support."
-                    : "Secure checkout by Cashfree. One-time 30-day plan (no auto-renew)."}
+                    : option.yearlyOffer
+                      ? "Secure checkout by Cashfree. One-time yearly plan (365 days, no auto-renew)."
+                      : "Secure checkout by Cashfree. One-time 30-day plan (no auto-renew)."}
               </span>
             </article>
           );
@@ -201,8 +212,8 @@ export default function PricingPlans() {
           <div>
             <strong>{paymentNotice.title}</strong> {paymentNotice.text}
             {orderId && orderState !== "paid" ? (
-              <button type="button" className="btn btn--small" style={{ marginLeft: 10 }} disabled={busyTier === "status"} onClick={() => void checkOrderStatus(orderId)}>
-                {busyTier === "status" ? "Checking..." : "Check payment status"}
+              <button type="button" className="btn btn--small" style={{ marginLeft: 10 }} disabled={busyKey === "status"} onClick={() => void checkOrderStatus(orderId)}>
+                {busyKey === "status" ? "Checking..." : "Check payment status"}
               </button>
             ) : null}
           </div>
@@ -217,7 +228,7 @@ export default function PricingPlans() {
             <span className="eyebrow">Compare plans</span>
             <h2 className="section-title section-title--left" style={{ marginTop: 8 }}>Clear differences, real limits.</h2>
           </div>
-          <p className="section-sub" style={{ margin: 0 }}>Prices shown in INR (₹). Paid plans are one-time 30-day purchases with no auto-renew.</p>
+          <p className="section-sub" style={{ margin: 0 }}>Prices shown in INR (₹). Paid plans are one-time purchases (30 days or yearly) with no auto-renew.</p>
         </div>
         <div className="compare-table-wrap">
           <table className="compare-table">
@@ -225,13 +236,15 @@ export default function PricingPlans() {
               <tr>
                 <th>Feature</th>
                 {PLAN_TIERS.map((t) => <th key={t.id}>{t.name} ({t.inrLabel})</th>)}
+                <th>Pro Yearly (₹1999/yr)</th>
               </tr>
             </thead>
             <tbody>
               {COMPARISON_ROWS.map((row) => (
                 <tr key={row.label}>
                   <td><span className="billing-compare__group">{row.group}</span>{row.label}</td>
-                  {row.values.map((v, i) => <td key={i}>{v}</td>)}
+                  {row.values.map((v, i) => <td key={i} data-label={PLAN_TIERS[i].name}>{v}</td>)}
+                  <td data-label="Pro Yearly">{row.values[3]}</td>
                 </tr>
               ))}
             </tbody>

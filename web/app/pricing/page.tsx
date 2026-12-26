@@ -4,7 +4,7 @@ import { TOOLS, CATEGORIES } from "@/lib/tools";
 
 export const metadata: Metadata = {
   title: "Pricing",
-  description: "Fileora pricing in INR. Free ₹0, Starter ₹249, Plus ₹449, Pro ₹999 (30-day one-time plans). Compare features and limits.",
+  description: "Fileora pricing in INR. Free ₹0, Starter ₹249, Plus ₹449, Pro ₹999 (30-day one-time plans) and Pro Yearly ₹1999/year (regular ₹3000/year) for all tools and advanced features.",
   alternates: { canonical: "/pricing" },
 };
 
@@ -18,7 +18,7 @@ export default function PricingPage() {
             Plans that scale with your <span className="hl hl--violet">real workflow</span>.
           </h1>
           <p className="page-hero__sub">
-            Start free. Upgrade when you need more power. Paid plans are shown in INR (₹) and are one-time 30-day purchases (no auto-renew). After expiry, your account reverts to Free unless you purchase again.
+            Start free. Upgrade when you need more power. Monthly plans are shown in INR (₹) as one-time 30-day purchases, and Pro Yearly gives you every tool and advanced feature for a full year at ₹1999/year (regular ₹3000/year). No auto-renew — after expiry, your account reverts to Free unless you purchase again.
           </p>
         </div>
       </section>
@@ -49,7 +49,7 @@ export default function PricingPage() {
                   );
                 })}
               </div>
-              <p className="policy-note"><strong>Plan notes:</strong> Free plan is ₹0. Paid plans (Starter ₹249, Plus ₹449, Pro ₹999) are one-time 30-day purchases in INR with no auto-renew. Feature/limit access is shown in the plan cards above and may depend on the selected plan. For payment issues, see <a href="/refunds-cancellations">Refunds &amp; Cancellations</a>.</p>
+              <p className="policy-note"><strong>Plan notes:</strong> Free plan is ₹0. Monthly paid plans (Starter ₹249, Plus ₹449, Pro ₹999) are one-time 30-day purchases in INR with no auto-renew. Pro Yearly is ₹1999/year (regular ₹3000/year) for 365 days and unlocks all tools and advanced features, also one-time with no auto-renew. Feature/limit access is shown in the plan cards above. For payment issues, see <a href="/refunds-cancellations">Refunds &amp; Cancellations</a>.</p>
             </div>
           </div>
         </div>

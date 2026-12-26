@@ -121,21 +121,35 @@ def create_app(config_object=None) -> Flask:
     @app.before_request
     def guard_studio_static_pages():
         """Apply the guest tool allowlist even to direct links to exported HTML."""
-        prefix = "/static/studio_app/tools/"
+        prefix = "/static/studio_app/"
         path = request.path or ""
         if not (path.startswith(prefix) and path.endswith(".html")):
             return None
-        tool_id = path[len(prefix):-5]
-        if not tool_id or any(not (char.isalnum() or char == "-") for char in tool_id):
+        relative = path[len(prefix):-5]
+        nested = relative.startswith("tools/")
+        tool_id = relative[6:] if nested else relative
+        if not tool_id or "/" in tool_id or any(not (char.isalnum() or char == "-") for char in tool_id):
             return None
         from .security import current_user
         from .tools import GUEST_TOOL_IDS
+        from .routes import STUDIO_EXPORT, SAFE_TOOL_ID
 
+        # Only exported tool pages are gated; static marketing/legal pages stay public.
+        non_tool_pages = {
+            "index", "tools", "pricing", "billing", "contact", "terms",
+            "refunds-cancellations", "workflows", "api-docs", "404", "_not-found",
+        }
+        if tool_id in non_tool_pages or not SAFE_TOOL_ID.fullmatch(tool_id):
+            return None
+        candidate = (STUDIO_EXPORT / "tools" / f"{tool_id}.html") if nested else (STUDIO_EXPORT / f"{tool_id}.html")
+        if not candidate.is_file():
+            return None
         if tool_id in GUEST_TOOL_IDS:
             return None
         # Missing/invalid session cookies cannot be signed in; skip the DB lookup.
         if not session.get("uid") or current_user() is None:
-            return redirect(url_for("routes.login", next=f"/tools/{tool_id}", locked="1"))
+            target = f"/tools/{tool_id}" if nested else f"/{tool_id}"
+            return redirect(url_for("routes.login", next=target, locked="1"))
         return None
 
     @app.before_request

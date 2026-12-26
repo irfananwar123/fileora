@@ -36,6 +36,16 @@ CASHFREE_DEFAULT_API_VERSION = "2026-01-01"
 CASHFREE_ORDER_PREFIX = "fileora_"
 CASHFREE_DEFAULT_PHONE = "9999999999"
 PRO_DURATION_DAYS = 30
+YEARLY_DURATION_DAYS = 365
+
+
+def billing_cycle_for_duration(duration_days) -> str:
+    """Return the billing cycle label stored alongside one-time orders."""
+    try:
+        days = int(duration_days or 0)
+    except (TypeError, ValueError):
+        days = 0
+    return "yearly" if days >= YEARLY_DURATION_DAYS else "monthly"
 
 
 class BillingConfigError(RuntimeError):

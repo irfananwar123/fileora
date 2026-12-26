@@ -35,6 +35,7 @@ async function loadCashfreeSdk(): Promise<void> {
 
 export async function startPlanCheckout(opts: {
   planTier: string;
+  billingCycle?: "monthly" | "yearly";
   nativeApp: boolean;
 }): Promise<CheckoutResult> {
   const session = await getServerSession(true);
@@ -50,10 +51,14 @@ export async function startPlanCheckout(opts: {
   const response = await mobileFetch("/api/billing/checkout", {
     method: "POST",
     headers,
-    body: JSON.stringify({ provider: "cashfree", planTier: opts.planTier }),
+    body: JSON.stringify({
+      provider: "cashfree",
+      planTier: opts.planTier,
+      ...(opts.billingCycle ? { billingCycle: opts.billingCycle } : {}),
+    }),
   });
   const data = (await response.json().catch(() => ({}))) as {
-    url?: string; paymentSessionId?: string; mode?: string; error?: string;
+    url?: string; paymentSessionId?: string; mode?: string; error?: string; plan?: string; billingCycle?: string;
   };
 
   if (response.status === 401) {

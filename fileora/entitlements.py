@@ -112,10 +112,18 @@ def entitlements(user: dict[str, Any] | None, config) -> dict[str, Any]:
     end_dt = period_end or legacy_end
     expired = bool(end_dt and end_dt <= datetime.now(timezone.utc) and not active)
     status = "ACTIVE" if active else ("EXPIRED" if expired else "INACTIVE")
+    stored_plan = str(_val(user, "plan", "") or "").strip()
+    plan_label = stored_plan if active and stored_plan else limits["name"]
+    billing_cycle = None
+    if active:
+        lowered = plan_label.lower()
+        billing_cycle = "yearly" if ("yearly" in lowered or "annual" in lowered) else "monthly"
     return {
         "plan": "PRO" if tier != "FREE" else "FREE",
         "planTier": tier,
         "planName": limits["name"],
+        "planLabel": plan_label,
+        "billingCycle": billing_cycle,
         "subscriptionStatus": status,
         "currentPeriodEnd": end_dt.isoformat(timespec="seconds") if end_dt else None,
         "autoRenew": bool(_val(user, "auto_renew")),

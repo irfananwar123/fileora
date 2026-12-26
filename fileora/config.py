@@ -124,6 +124,7 @@ class Config:
     STARTER_PRICE_INR = max(1, int(os.environ.get("STARTER_PRICE_INR", "249")))
     PLUS_PRICE_INR = max(1, int(os.environ.get("PLUS_PRICE_INR", "449")))
     PRO10_PRICE_INR = max(1, int(os.environ.get("PRO10_PRICE_INR", str(PRO_PRICE_INR))))
+    PRO_YEARLY_PRICE_INR = max(1, int(os.environ.get("PRO_YEARLY_PRICE_INR", "1999")))
     STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "").strip()
     RAZORPAY_WEBHOOK_SECRET = os.environ.get("RAZORPAY_WEBHOOK_SECRET", "").strip()
     STRIPE_PAYMENT_LINK = os.environ.get("STRIPE_PAYMENT_LINK", "").strip()

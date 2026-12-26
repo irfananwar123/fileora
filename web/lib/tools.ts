@@ -1011,6 +1011,7 @@ export const STUDIO_EXTRAS: Tool[] = [
     popular: true,
     extra: true,
     pro: true,
+    serverOnly: true,
     options: [
       {
         key: "scan",

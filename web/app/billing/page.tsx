@@ -3,7 +3,7 @@ import BillingHub from "@/components/pricing/BillingHub";
 
 export const metadata: Metadata = {
   title: "My Subscription",
-  description: "View your Fileora plan, usage limits, and billing history.",
+  description: "View your Fileora plan, usage limits, payment history, receipts and Pro Yearly billing options.",
   alternates: { canonical: "/billing" },
 };
 
@@ -17,7 +17,7 @@ export default function BillingPage() {
             Your plan, <span className="hl hl--violet">limits</span>, and billing.
           </h1>
           <p className="page-hero__sub">
-            See your current plan, usage, and verified payment history. Paid plans are one-time 30-day purchases in INR (no auto-renew).
+            See your current plan, usage, verified payment history and receipts. Paid plans are one-time purchases in INR — 30-day monthly tiers or Pro Yearly at ₹1999/year (regular ₹3000/year) — with no auto-renew.
           </p>
         </div>
       </section>

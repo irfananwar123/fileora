@@ -1,60 +1,95 @@
 {% extends "base.html" %}
 {% from "partials/macros.html" import icon %}
 
-{% block title %}Pricing & usage — Fileora{% endblock %}
+{% block title %}Pricing — Fileora{% endblock %}
 
 {% block content %}
 <section class="catalog-hero">
   <div class="container">
-    <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="{{ url_for('routes.home') }}">Home</a>{{ icon('chevron-right') }}<span>Pricing &amp; usage</span></nav>
+    <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="{{ url_for('routes.home') }}">Home</a>{{ icon('chevron-right') }}<span>Pricing</span></nav>
     <div class="section__head section__head--hero">
-      <span class="eyebrow"><span class="eyebrow__line"></span> Simple usage</span>
-      <h1>Clear limits. No surprises.</h1>
-      <p class="lead">Fileora is free to use during this release. Every conversion produces a real, unwatermarked file.</p>
+      <span class="eyebrow"><span class="eyebrow__line"></span> Simple pricing</span>
+      <h1>Plans that scale with your workflow.</h1>
+      <p class="lead">Start free, then upgrade when you need more power. Monthly plans are one-time 30-day purchases, and Pro Yearly unlocks every tool and advanced feature for a full year at ₹1999/year (regular ₹3000/year). No auto-renew.</p>
     </div>
   </div>
 </section>
 
 <section class="section section--tight">
   <div class="container">
-    <div class="pricing-grid">
+    <div class="pricing-grid pricing-grid--five">
       <article class="price-card">
+        <div class="price-card__head"><span class="badge">Free forever</span></div>
         <div class="price-card__name">Free</div>
-        <div class="price-card__price">₹0 <span>/ month</span></div>
-        <p class="text-sm muted">Everything you need for everyday document work.</p>
+        <div class="price-card__price">₹0 <span>forever</span></div>
+        <p class="text-sm muted">Casual single tasks with ads and daily limits.</p>
         <ul class="price-card__list">
-          <li>{{ icon('check') }} All conversion tools</li>
-          <li>{{ icon('check') }} 50 MB maximum per file</li>
-          <li>{{ icon('check') }} Up to 10 files per batch</li>
-          <li>{{ icon('check') }} 24-hour output retention</li>
+          <li>{{ icon('check') }} Ads shown on every page</li>
+          <li>{{ icon('check') }} Max 15 MB file, 25 pages, 3 tasks/day</li>
+          <li>{{ icon('check') }} 1 high-tier cloud tool trial per day</li>
+          <li>{{ icon('check') }} 2 files per batch, 1-day history</li>
         </ul>
-        <a class="btn btn--secondary btn--block" href="{{ url_for('routes.register') }}">Create account</a>
+        <a class="btn btn--secondary btn--block" href="{{ url_for('routes.register') }}">Create free account</a>
       </article>
-      <article class="price-card price-card--featured">
-        <div class="row row--between"><div class="price-card__name">Standard</div><span class="badge badge--neutral">Current release</span></div>
-        <div class="price-card__price">Included <span>for all accounts</span></div>
-        <p class="text-sm muted">The full Fileora toolkit, available now without a subscription.</p>
-        <ul class="price-card__list">
-          <li>{{ icon('check') }} Everything in Free</li>
-          <li>{{ icon('check') }} Complete conversion history</li>
-          <li>{{ icon('check') }} File inspection before processing</li>
-          <li>{{ icon('check') }} Real processing states and errors</li>
-        </ul>
-        <a class="btn btn--primary btn--block" href="{{ url_for('routes.tools_index') }}">Browse tools</a>
-      </article>
+
       <article class="price-card">
-        <div class="price-card__name">Team</div>
-        <div class="price-card__price">Contact <span>for deployment</span></div>
-        <p class="text-sm muted">Self-host Fileora with your own storage and retention policies.</p>
+        <div class="price-card__head"><span class="badge">One-time 30 days</span></div>
+        <div class="price-card__name">Starter</div>
+        <div class="price-card__price">₹249 <span>/ 30 days</span></div>
+        <p class="text-sm muted">For students and everyday document tasks.</p>
         <ul class="price-card__list">
-          <li>{{ icon('check') }} Private deployment</li>
-          <li>{{ icon('check') }} Configurable file limits</li>
-          <li>{{ icon('check') }} Administrative controls</li>
-          <li>{{ icon('check') }} Security event monitoring</li>
+          <li>{{ icon('check') }} Ad-free experience</li>
+          <li>{{ icon('check') }} Max 50 MB file, 20 tasks/day</li>
+          <li>{{ icon('check') }} 5 files per batch + ZIP downloads</li>
+          <li>{{ icon('check') }} 7-day conversion history</li>
         </ul>
-        <a class="btn btn--secondary btn--block" href="{{ url_for('routes.home') }}#privacy">Read our approach</a>
+        <a class="btn btn--secondary btn--block" href="{{ url_for('routes.register') }}">Get Starter — ₹249</a>
+      </article>
+
+      <article class="price-card price-card--featured">
+        <div class="price-card__head"><span class="badge">Most popular</span></div>
+        <div class="price-card__name">Plus</div>
+        <div class="price-card__price">₹449 <span>/ 30 days</span></div>
+        <p class="text-sm muted">For regular office and study workflows.</p>
+        <ul class="price-card__list">
+          <li>{{ icon('check') }} Everything in Starter, ad-free</li>
+          <li>{{ icon('check') }} Max 150 MB file, unlimited tasks</li>
+          <li>{{ icon('check') }} OCR + Office conversions included</li>
+          <li>{{ icon('check') }} 25 files per batch + ZIP, 30-day history</li>
+        </ul>
+        <a class="btn btn--primary btn--block" href="{{ url_for('routes.register') }}">Get Plus — ₹449</a>
+      </article>
+
+      <article class="price-card price-card--pro">
+        <div class="price-card__head"><span class="badge">Maximum power</span></div>
+        <div class="price-card__name">Pro</div>
+        <div class="price-card__price">₹999 <span>/ 30 days</span></div>
+        <p class="text-sm muted">For power users, CAs and teams.</p>
+        <ul class="price-card__list">
+          <li>{{ icon('check') }} Everything in Plus, highest-priority queue</li>
+          <li>{{ icon('check') }} Max 500 MB file, unlimited high-tier runs</li>
+          <li>{{ icon('check') }} 50 files per batch + ZIP, 90-day history</li>
+          <li>{{ icon('check') }} Redaction, E-Sign, Mail Merge and all office tools</li>
+        </ul>
+        <a class="btn btn--secondary btn--block" href="{{ url_for('routes.register') }}">Get Pro — ₹999</a>
+      </article>
+
+      <article class="price-card price-card--yearly">
+        <div class="price-card__head"><span class="badge">Yearly offer</span></div>
+        <div class="price-card__name">Pro Yearly</div>
+        <div class="price-card__price">₹1999 <span>/ year</span></div>
+        <p class="price-card__offer">Regular <s>₹3000/year</s> · offer price ₹1999/year</p>
+        <ul class="price-card__list">
+          <li>{{ icon('check') }} Everything in Pro for a full year (365 days)</li>
+          <li>{{ icon('check') }} All tools &amp; advanced features unlocked</li>
+          <li>{{ icon('check') }} Max 500 MB file, unlimited tasks &amp; high-tier runs</li>
+          <li>{{ icon('check') }} 50 files per batch + ZIP, 90-day history, ad-free</li>
+        </ul>
+        <a class="btn btn--primary btn--block" href="{{ url_for('routes.register') }}">Get Pro Yearly — ₹1999/year</a>
       </article>
     </div>
+
+    <p class="text-sm muted" style="margin-top: var(--space-5);">All paid plans are one-time purchases with no auto-renew. If you do not renew, your account reverts to Free after expiry. Secure server-verified checkout is available from your dashboard after signing in.</p>
   </div>
 </section>
 
@@ -62,10 +97,10 @@
   <div class="container faq-wrap">
     <div class="section__head"><span class="eyebrow"><span class="eyebrow__line"></span> Usage details</span><h2>How limits work.</h2></div>
     <div class="feature-list">
-      <div class="feature-list__item"><span class="feature-list__icon">{{ icon('upload') }}</span><div><div class="feature-list__title">Per-file limit</div><div class="feature-list__text">Each uploaded file can be up to 50 MB. Batch tools accept up to 10 files.</div></div></div>
-      <div class="feature-list__item"><span class="feature-list__icon">{{ icon('clock') }}</span><div><div class="feature-list__title">Retention</div><div class="feature-list__text">Completed outputs are available for 24 hours and then removed automatically.</div></div></div>
+      <div class="feature-list__item"><span class="feature-list__icon">{{ icon('upload') }}</span><div><div class="feature-list__title">Per-file limits</div><div class="feature-list__text">File size limits depend on your plan: 15 MB on Free, 50 MB on Starter, 150 MB on Plus, and 500 MB on Pro and Pro Yearly.</div></div></div>
+      <div class="feature-list__item"><span class="feature-list__icon">{{ icon('clock') }}</span><div><div class="feature-list__title">Retention</div><div class="feature-list__text">Output retention depends on your plan, from 1 day on Free up to 90 days on Pro and Pro Yearly. You can purge any job from History at any time.</div></div></div>
       <div class="feature-list__item"><span class="feature-list__icon">{{ icon('check') }}</span><div><div class="feature-list__title">No watermarks</div><div class="feature-list__text">Outputs are the actual converted files, not previews or samples.</div></div></div>
-      <div class="feature-list__item"><span class="feature-list__icon">{{ icon('shield') }}</span><div><div class="feature-list__title">Account access</div><div class="feature-list__text">Conversions and downloads are scoped to the account that created them.</div></div></div>
+      <div class="feature-list__item"><span class="feature-list__icon">{{ icon('shield') }}</span><div><div class="feature-list__title">Account access</div><div class="feature-list__text">Conversions and downloads are scoped to the account that created them, and plan entitlements are verified server-side.</div></div></div>
     </div>
   </div>
 </section>

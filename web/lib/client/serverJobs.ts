@@ -35,6 +35,8 @@ export type ServerUser = {
   effectivePlan?: string;
   planTier?: "FREE" | "STARTER_3" | "PLUS_5" | "PRO_10";
   planName?: string;
+  planLabel?: string;
+  billingCycle?: "monthly" | "yearly" | null;
   subscriptionStatus?: "INACTIVE" | "ACTIVE" | "EXPIRED" | "REVOKED";
   currentPeriodEnd?: string | null;
   adFree?: boolean;
@@ -61,6 +63,8 @@ export type PlanInfo = {
   effective?: "FREE" | "PRO";
   planTier?: "FREE" | "STARTER_3" | "PLUS_5" | "PRO_10";
   planName?: string;
+  planLabel?: string;
+  billingCycle?: "monthly" | "yearly" | null;
   subscriptionStatus?: "INACTIVE" | "ACTIVE" | "EXPIRED" | "REVOKED";
   currentPeriodEnd?: string | null;
   autoRenew?: boolean;
@@ -233,6 +237,8 @@ export function planForUser(user: ServerUser): PlanInfo {
     ...base,
     planTier,
     name: user.planName || base.name,
+    planLabel: user.planLabel || user.planName || base.planName,
+    billingCycle: user.billingCycle ?? (planTier === "FREE" ? null : "monthly"),
     dailyTasks,
     usedToday,
     remaining,

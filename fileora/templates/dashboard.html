@@ -6,14 +6,19 @@
 {% block footer %}{% endblock %}
 
 {% block content %}
-<div class="app-shell" data-dashboard data-user="{{ current_user.id }}">
+<div class="app-shell dash-shell" data-dashboard data-user="{{ current_user.id }}">
   <div class="sidebar-backdrop" data-sidebar-close></div>
 
-  <aside class="app-sidebar">
+  <aside class="app-sidebar dash-sidebar" aria-label="Dashboard navigation">
     <div class="app-sidebar__brand"><img src="{{ url_for('static', filename='assets/logo-dark.svg', v=4) }}" alt="Fileora" width="126" height="27"></div>
+
+    <a class="app-sidebar__link dash-sidebar__tools-link" href="{{ url_for('routes.tools_index') }}">{{ icon('arrow-left') }} <span>Back to tools</span></a>
+
     <div class="app-sidebar__label">Workspace</div>
     <button class="app-sidebar__link is-active" type="button" data-view-target="overview">{{ icon('home') }} Overview</button>
     <button class="app-sidebar__link" type="button" data-view-target="history">{{ icon('clock') }} Conversions</button>
+    <button class="app-sidebar__link" type="button" data-view-target="pricing">{{ icon('card') }} Plans &amp; pricing</button>
+    <button class="app-sidebar__link" type="button" data-view-target="payments">{{ icon('receipt') }} Payments</button>
     <button class="app-sidebar__link" type="button" data-view-target="settings">{{ icon('settings') }} Settings</button>
 
     <div class="app-sidebar__label">Quick access</div>
@@ -28,46 +33,103 @@
 
     <div class="app-sidebar__footer">
       <a class="app-sidebar__link" href="{{ url_for('routes.home') }}">{{ icon('arrow-right') }} Back to website</a>
+      <form method="post" action="{{ url_for('routes.logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token_value }}">
+        <button class="app-sidebar__link dash-signout" type="submit">{{ icon('logout') }} Sign out</button>
+      </form>
     </div>
   </aside>
 
   <div class="app-main">
-    <header class="app-header">
+    <header class="app-header dash-header">
       <button class="btn btn--icon btn--ghost mobile-sidebar-toggle" type="button" data-sidebar-toggle aria-label="Open sidebar">{{ icon('menu') }}</button>
-      <div>
+      <a class="dash-close" href="{{ url_for('routes.tools_index') }}" aria-label="Close dashboard and go back to tools" title="Back to tools">{{ icon('close') }}</a>
+      <div class="dash-header__copy">
         <div class="app-header__title" data-page-title>Overview</div>
         <div class="app-header__sub">Signed in as {{ current_user.email }}</div>
       </div>
       <div class="spacer"></div>
+      <span class="dash-plan-pill" data-plan-pill>
+        <span class="dash-plan-pill__dot" aria-hidden="true"></span>
+        <span data-plan-pill-text>Free plan</span>
+      </span>
       <a class="btn btn--secondary btn--sm app-header__action" href="{{ url_for('routes.tools_index') }}" aria-label="New conversion">{{ icon('plus') }}<span>New conversion</span></a>
-      <span class="avatar app-header__avatar" aria-hidden="true">{{ current_user.name[:1]|upper }}</span>
+      <span class="avatar app-header__avatar dash-avatar" aria-hidden="true" data-avatar>{{ current_user.name[:1]|upper }}</span>
     </header>
 
-    <div class="app-content">
-      <div class="dashboard-tabs" role="tablist" aria-label="Dashboard sections">
+    <div class="app-content dash-content">
+      <div class="dashboard-tabs dash-tabs" role="tablist" aria-label="Dashboard sections">
         <button class="dashboard-tab is-active" type="button" role="tab" aria-selected="true" data-view-target="overview">Overview</button>
         <button class="dashboard-tab" type="button" role="tab" aria-selected="false" data-view-target="history">Conversions</button>
+        <button class="dashboard-tab" type="button" role="tab" aria-selected="false" data-view-target="pricing">Plans &amp; pricing</button>
+        <button class="dashboard-tab" type="button" role="tab" aria-selected="false" data-view-target="payments">Payments</button>
         <button class="dashboard-tab" type="button" role="tab" aria-selected="false" data-view-target="settings">Settings</button>
       </div>
 
       <section class="dashboard-view is-active" data-dashboard-view="overview" role="tabpanel">
+        <div class="dash-spotlight">
+          <div class="dash-spotlight__copy">
+            <span class="dash-eyebrow">{{ icon('sparkles') }} Current membership</span>
+            <h2 class="dash-spotlight__title"><span data-plan-name>{{ current_user.plan or 'Free' }}</span> plan</h2>
+            <p class="dash-spotlight__sub">
+              <span data-plan-email>{{ current_user.email }}</span>
+              <span class="dash-dot" aria-hidden="true"></span>
+              <span data-plan-tier>Checking plan details…</span>
+            </p>
+            <div class="dash-badges">
+              <span class="dash-badge dash-badge--status" data-plan-status>Loading</span>
+              <span class="dash-badge" data-plan-cycle>Cycle</span>
+              <span class="dash-badge" data-plan-ads>Ads</span>
+            </div>
+            <dl class="dash-meta">
+              <div><dt>{{ icon('calendar') }} Access until</dt><dd data-plan-expiry>—</dd></div>
+              <div><dt>{{ icon('refresh') }} Renewal</dt><dd data-plan-renewal>No auto-renew — one-time purchase</dd></div>
+            </dl>
+          </div>
+          <div class="dash-spotlight__buy">
+            <div class="dash-spotlight__price"><span data-plan-price>₹0</span><small data-plan-period>forever</small></div>
+            <p class="dash-spotlight__price-note" data-plan-price-note>No card required on Free.</p>
+            <div class="dash-spotlight__actions">
+              <button class="btn btn--primary btn--sm" type="button" data-view-target="pricing">{{ icon('card') }} View plans</button>
+              <button class="btn btn--secondary btn--sm" type="button" data-view-target="payments">{{ icon('receipt') }} Receipts</button>
+            </div>
+          </div>
+        </div>
+
         <div class="stat-grid">
-          <div class="stat-card"><div class="stat-card__label">Total conversions</div><div class="stat-card__value" data-stat="total"><span class="skeleton skeleton--title"></span></div><div class="stat-card__note">All time</div></div>
-          <div class="stat-card"><div class="stat-card__label">Completed</div><div class="stat-card__value" data-stat="completed"><span class="skeleton skeleton--title"></span></div><div class="stat-card__note">Verified outputs</div></div>
-          <div class="stat-card"><div class="stat-card__label">Failed</div><div class="stat-card__value" data-stat="failed"><span class="skeleton skeleton--title"></span></div><div class="stat-card__note">Never shown as complete</div></div>
-          <div class="stat-card"><div class="stat-card__label">Output generated</div><div class="stat-card__value" data-stat="output"><span class="skeleton skeleton--title"></span></div><div class="stat-card__note">Across completed jobs</div></div>
+          <div class="stat-card dash-stat"><div class="stat-card__label">Total conversions</div><div class="stat-card__value" data-stat="total"><span class="skeleton skeleton--title"></span></div><div class="stat-card__note">All time</div></div>
+          <div class="stat-card dash-stat"><div class="stat-card__label">Completed</div><div class="stat-card__value" data-stat="completed"><span class="skeleton skeleton--title"></span></div><div class="stat-card__note">Verified outputs</div></div>
+          <div class="stat-card dash-stat"><div class="stat-card__label">Failed</div><div class="stat-card__value" data-stat="failed"><span class="skeleton skeleton--title"></span></div><div class="stat-card__note">Never shown as complete</div></div>
+          <div class="stat-card dash-stat"><div class="stat-card__label">Output generated</div><div class="stat-card__value" data-stat="output"><span class="skeleton skeleton--title"></span></div><div class="stat-card__note">Across completed jobs</div></div>
         </div>
 
         <div class="grid grid--2">
-          <div class="card">
-            <div class="card__header"><div class="card__title">Usage</div><span class="badge badge--neutral" data-plan>Loading…</span></div>
-            <div class="card__body usage-bar">
-              <div class="usage-bar__meta"><span>Conversions this month</span><span data-usage-count>—</span></div>
-              <div class="progress"><div class="progress__bar" data-usage-bar></div></div>
-              <p class="text-sm muted">Your plan has no hard monthly cap. File size is limited to 50 MB per file.</p>
+          <div class="card dash-card">
+            <div class="card__header"><div class="card__title">Usage &amp; limits</div><span class="badge badge--neutral" data-plan>Loading…</span></div>
+            <div class="card__body usage-bar dash-usage">
+              <div class="usage-bar__meta"><span>Conversions today</span><span data-usage-count>—</span></div>
+              <div class="progress"><div class="progress__bar" data-usage-bar style="width:0"></div></div>
+              <div class="dash-usage__grid">
+                <div class="dash-usage__row">
+                  <span>Daily cloud tasks</span>
+                  <strong data-usage-daily>—</strong>
+                  <div class="progress"><div class="progress__bar" data-usage-daily-bar style="width:0"></div></div>
+                </div>
+                <div class="dash-usage__row">
+                  <span>High-tier tool runs today</span>
+                  <strong data-usage-high>—</strong>
+                  <div class="progress"><div class="progress__bar" data-usage-high-bar style="width:0"></div></div>
+                </div>
+                <div class="dash-usage__row">
+                  <span>Max file size</span>
+                  <strong data-usage-files>—</strong>
+                  <div class="progress"><div class="progress__bar" data-usage-files-bar style="width:0"></div></div>
+                </div>
+              </div>
+              <p class="text-sm muted">Plan limits are verified by the server on every upload. <span data-usage-batch></span></p>
             </div>
           </div>
-          <div class="card">
+          <div class="card dash-card">
             <div class="card__header"><div class="card__title">Quick start</div><a class="text-sm muted" href="{{ url_for('routes.tools_index') }}">All tools {{ icon('arrow-right') }}</a></div>
             <div class="card__body feature-list">
               <a class="feature-list__item" href="{{ url_for('routes.tool_detail', tool_id='merge-pdf') }}"><span class="feature-list__icon">{{ icon('layers') }}</span><div><div class="feature-list__title">Merge PDF</div><div class="feature-list__text">Combine documents in order</div></div></a>
@@ -77,7 +139,7 @@
           </div>
         </div>
 
-        <div class="card">
+        <div class="card dash-card">
           <div class="card__header"><div class="card__title">Recent conversions</div><button class="btn btn--ghost btn--sm" type="button" data-view-target="history">View all {{ icon('arrow-right') }}</button></div>
           <div class="table-wrap">
             <table class="table">
@@ -93,7 +155,7 @@
       </section>
 
       <section class="dashboard-view" data-dashboard-view="history" role="tabpanel">
-        <div class="card">
+        <div class="card dash-card">
           <div class="card__header"><div class="card__title">Conversion history</div><span class="text-sm subtle" data-history-total></span></div>
           <div class="filter-bar">
             <div class="input-group">{{ icon('search') }}<label class="sr-only" for="history-search">Search history</label><input class="input" id="history-search" type="search" placeholder="Search file names…" data-history-search></div>
@@ -121,31 +183,194 @@
         </div>
       </section>
 
+      <section class="dashboard-view" data-dashboard-view="pricing" id="pricing" role="tabpanel">
+        <div class="dash-section-head">
+          <div>
+            <span class="eyebrow"><span class="eyebrow__line"></span> Plans &amp; pricing</span>
+            <h2>Every tool. One clear price.</h2>
+            <p class="text-sm muted">Monthly plans are one-time 30-day purchases. Pro Yearly unlocks every tool and advanced feature for a full year — ₹1999/year (regular ₹3000/year). No auto-renew.</p>
+          </div>
+          <a class="btn btn--secondary btn--sm" href="{{ url_for('routes.pricing') }}">Open full pricing page {{ icon('arrow-right') }}</a>
+        </div>
+
+        <div class="dash-price-strip" aria-label="All plan prices">
+          <div class="dash-price-strip__item"><span>Free</span><strong>₹0</strong><small>forever</small></div>
+          <div class="dash-price-strip__item"><span>Starter</span><strong>₹249</strong><small>/ 30 days</small></div>
+          <div class="dash-price-strip__item"><span>Plus</span><strong>₹449</strong><small>/ 30 days</small></div>
+          <div class="dash-price-strip__item"><span>Pro</span><strong>₹999</strong><small>/ 30 days</small></div>
+          <div class="dash-price-strip__item is-offer"><span>Pro Yearly</span><strong>₹1999</strong><small>/ year · <s>₹3000</s></small></div>
+        </div>
+
+        <article class="dash-yearly" aria-label="Pro Yearly plan">
+          <div class="dash-yearly__copy">
+            <span class="dash-yearly__pill">{{ icon('tag') }} Yearly offer · Save ₹1001</span>
+            <h3>All tools &amp; advanced features for a full year.</h3>
+            <p>Pro Yearly gives you complete Pro access on Fileora — all 57 tools, advanced PDF &amp; office conversions, redaction, e-sign, mail merge and priority processing — for 365 days.</p>
+            <ul class="dash-check-list">
+              <li>{{ icon('check') }} Everything in Pro for 365 days</li>
+              <li>{{ icon('check') }} All 57 tools &amp; advanced features unlocked</li>
+              <li>{{ icon('check') }} One-time payment, no auto-renew</li>
+            </ul>
+          </div>
+          <div class="dash-yearly__buy">
+            <div class="dash-yearly__old">Regular <s>₹3000</s> / year</div>
+            <div class="dash-yearly__price"><strong>₹1999</strong><span>/ year</span></div>
+            <div class="dash-yearly__save">Offer price · Save ₹1001 vs ₹3000 regular yearly</div>
+            <button class="btn btn--primary dash-checkout-btn" type="button" disabled
+                    data-checkout-plan="PRO_10" data-checkout-cycle="yearly"
+                    data-checkout-label="Get Pro Yearly — ₹1999/year">Get Pro Yearly — ₹1999/year</button>
+            <p class="dash-fine">Secure server-verified checkout by Cashfree. One-time ₹1999 (regular ₹3000/year). No auto-renew.</p>
+          </div>
+        </article>
+
+        <div class="dash-plan-grid">
+          <article class="dash-plan-card">
+            <div class="dash-plan-card__head"><div><div class="dash-plan-card__name">Free</div><div class="dash-plan-card__ideal">Casual single tasks</div></div><div class="dash-plan-card__price"><strong>₹0</strong><span>forever</span></div></div>
+            <ul class="dash-check-list">
+              <li>{{ icon('check') }} Max 15 MB file, 25 pages, 3 tasks/day</li>
+              <li>{{ icon('check') }} 1 high-tier cloud tool run per day</li>
+              <li>{{ icon('check') }} Batch up to 2 files · 1-day history</li>
+              <li>{{ icon('check') }} Ads shown on pages</li>
+            </ul>
+            <a class="btn btn--secondary dash-checkout-btn" href="{{ url_for('routes.tools_index') }}">Use free tools</a>
+          </article>
+
+          <article class="dash-plan-card">
+            <div class="dash-plan-card__head"><div><div class="dash-plan-card__name">Starter</div><div class="dash-plan-card__ideal">Students &amp; daily users</div></div><div class="dash-plan-card__price"><strong>₹249</strong><span>/ 30 days</span></div></div>
+            <ul class="dash-check-list">
+              <li>{{ icon('check') }} 100% ad-free workspace</li>
+              <li>{{ icon('check') }} Max 50 MB file, 100 pages, 20 tasks/day</li>
+              <li>{{ icon('check') }} 20 high-tier runs/day · priority queue</li>
+              <li>{{ icon('check') }} Batch up to 5 files · 7-day history</li>
+            </ul>
+            <button class="btn btn--primary dash-checkout-btn" type="button" disabled
+                    data-checkout-plan="STARTER_3" data-checkout-cycle="monthly"
+                    data-checkout-label="Get Starter — ₹249">Get Starter — ₹249</button>
+            <p class="dash-fine">One-time 30-day purchase · no auto-renew.</p>
+          </article>
+
+          <article class="dash-plan-card is-featured">
+            <div class="dash-plan-card__pill">Most popular</div>
+            <div class="dash-plan-card__head"><div><div class="dash-plan-card__name">Plus</div><div class="dash-plan-card__ideal">Office &amp; professionals</div></div><div class="dash-plan-card__price"><strong>₹449</strong><span>/ 30 days</span></div></div>
+            <ul class="dash-check-list">
+              <li>{{ icon('check') }} Everything in Starter, ad-free</li>
+              <li>{{ icon('check') }} Max 150 MB file, unlimited daily tasks</li>
+              <li>{{ icon('check') }} Batch up to 25 files + ZIP · faster queue</li>
+              <li>{{ icon('check') }} PDF to Word/Excel/PPT, OCR, AI PDF</li>
+            </ul>
+            <button class="btn btn--primary dash-checkout-btn" type="button" disabled
+                    data-checkout-plan="PLUS_5" data-checkout-cycle="monthly"
+                    data-checkout-label="Get Plus — ₹449">Get Plus — ₹449</button>
+            <p class="dash-fine">One-time 30-day purchase · no auto-renew.</p>
+          </article>
+
+          <article class="dash-plan-card is-power">
+            <div class="dash-plan-card__pill dash-plan-card__pill--power">Maximum power</div>
+            <div class="dash-plan-card__head"><div><div class="dash-plan-card__name">Pro</div><div class="dash-plan-card__ideal">Power users, CAs, teams</div></div><div class="dash-plan-card__price"><strong>₹999</strong><span>/ 30 days</span></div></div>
+            <ul class="dash-check-list">
+              <li>{{ icon('check') }} Everything in Plus + highest-priority lane</li>
+              <li>{{ icon('check') }} Max 500 MB file, unlimited high-tier runs</li>
+              <li>{{ icon('check') }} Batch up to 50 files + ZIP · 90-day history</li>
+              <li>{{ icon('check') }} Bank Statement to Excel, Redact Audit, E-Sign</li>
+            </ul>
+            <button class="btn btn--primary dash-checkout-btn" type="button" disabled
+                    data-checkout-plan="PRO_10" data-checkout-cycle="monthly"
+                    data-checkout-label="Get Pro — ₹999">Get Pro — ₹999</button>
+            <p class="dash-fine">One-time 30-day purchase · no auto-renew.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="dashboard-view" data-dashboard-view="payments" id="payments" role="tabpanel">
+        <div class="dash-section-head">
+          <div>
+            <span class="eyebrow"><span class="eyebrow__line"></span> Payments &amp; receipts</span>
+            <h2>Verified orders and receipts.</h2>
+            <p class="text-sm muted">Only paid orders verified by the payment provider appear as paid. Paid plans are one-time purchases — no auto-renew.</p>
+          </div>
+          <button class="btn btn--secondary btn--sm" type="button" data-orders-refresh>{{ icon('refresh') }} Refresh</button>
+        </div>
+
+        <div class="dash-orders-summary">
+          <div class="dash-mini-card"><span>Orders</span><strong data-orders-total>—</strong></div>
+          <div class="dash-mini-card"><span>Total paid</span><strong data-orders-paid>—</strong></div>
+          <div class="dash-mini-card"><span>Latest payment</span><strong data-orders-latest>—</strong></div>
+        </div>
+
+        <div class="card dash-card">
+          <div class="card__header"><div class="card__title">Payments &amp; receipts</div><span class="text-sm subtle" data-orders-sub>Verified orders for your account</span></div>
+          <div class="table-wrap">
+            <table class="table dash-orders-table">
+              <thead><tr><th>Date</th><th>Plan</th><th>Cycle</th><th>Amount</th><th>Status</th><th>Reference</th><th class="text-right">Receipt</th></tr></thead>
+              <tbody data-orders-body>
+                <tr><td colspan="7"><div class="skeleton skeleton--line"></div></td></tr>
+                <tr><td colspan="7"><div class="skeleton skeleton--line"></div></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <p class="policy-note"><strong>Renewal:</strong> paid plans are one-time purchases (30-day monthly plans or the 365-day Pro Yearly plan) and do not auto-renew. Buy again to renew or upgrade. If not renewed, the account reverts to Free after expiry. Receipts are generated from server-verified orders. For payment help, see <a href="{{ url_for('routes.refunds_cancellations') }}">Refunds &amp; Cancellations</a>.</p>
+      </section>
+
       <section class="dashboard-view" data-dashboard-view="settings" id="settings" role="tabpanel">
-        <div class="profile-grid">
-          <div class="card">
-            <div class="card__header"><div class="card__title">Profile details</div></div>
+        <div class="dash-profile-hero">
+          <span class="dash-profile-hero__avatar" aria-hidden="true" data-avatar-large>{{ current_user.name[:1]|upper }}</span>
+          <div class="dash-profile-hero__copy">
+            <span class="dash-eyebrow">{{ icon('user') }} Account profile</span>
+            <h2 data-profile-display-name>{{ current_user.name }}</h2>
+            <p><span data-account-email>{{ current_user.email }}</span> <span class="dash-dot" aria-hidden="true"></span> <span class="dash-badge" data-account-role>{{ current_user.role|title }}</span></p>
+          </div>
+          <div class="dash-profile-hero__meta">
+            <div><span>Current tier</span><strong data-account-tier>—</strong></div>
+            <div><span>Status</span><strong data-account-status>—</strong></div>
+            <div><span>Member since</span><strong data-account-since>{{ current_user.created_at[:10] if current_user.created_at else '—' }}</strong></div>
+          </div>
+        </div>
+
+        <div class="profile-grid dash-settings-grid">
+          <div class="card dash-card">
+            <div class="card__header"><div class="card__title">Profile details</div><span class="text-sm subtle">Used across your workspace</span></div>
             <div class="card__body">
               <form class="stack" data-profile-form>
                 <input type="hidden" name="csrf_token" value="{{ csrf_token_value }}">
                 <div class="field"><label class="label" for="profile-name">Full name</label><input class="input" id="profile-name" name="name" value="{{ current_user.name }}" required></div>
                 <div class="field"><label class="label" for="profile-email">Email address</label><input class="input" id="profile-email" name="email" type="email" value="{{ current_user.email }}" required></div>
-                <div class="field"><label class="label">Plan</label><input class="input" value="{{ current_user.plan }}" disabled></div>
+                <div class="field"><label class="label">Plan</label><input class="input" value="{{ current_user.plan }}" disabled data-profile-plan></div>
                 <div><button class="btn btn--primary" type="submit">Save changes</button></div>
                 <div class="form-error" data-profile-error hidden></div>
               </form>
             </div>
           </div>
-          <div class="card">
-            <div class="card__header"><div class="card__title">Password</div></div>
-            <div class="card__body">
-              <form class="stack" data-password-form>
-                <input type="hidden" name="csrf_token" value="{{ csrf_token_value }}">
-                <div class="field"><label class="label" for="current-password">Current password</label><input class="input" id="current-password" name="current" type="password" autocomplete="current-password" required></div>
-                <div class="field"><label class="label" for="new-password">New password</label><input class="input" id="new-password" name="new" type="password" autocomplete="new-password" minlength="8" required></div>
-                <div><button class="btn btn--secondary" type="submit">Update password</button></div>
-                <div class="form-error" data-password-error hidden></div>
-              </form>
+
+          <div class="dash-settings-stack">
+            <div class="card dash-card">
+              <div class="card__header"><div class="card__title">Password &amp; security</div><span class="text-sm subtle">{{ icon('shield') }} Protected</span></div>
+              <div class="card__body">
+                <form class="stack" data-password-form>
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token_value }}">
+                  <div class="field"><label class="label" for="current-password">Current password</label><input class="input" id="current-password" name="current" type="password" autocomplete="current-password" required></div>
+                  <div class="field"><label class="label" for="new-password">New password</label><input class="input" id="new-password" name="new" type="password" autocomplete="new-password" minlength="8" required></div>
+                  <div><button class="btn btn--secondary" type="submit">Update password</button></div>
+                  <div class="form-error" data-password-error hidden></div>
+                </form>
+              </div>
+            </div>
+
+            <div class="card dash-card dash-account-card">
+              <div class="card__header"><div class="card__title">Subscription snapshot</div></div>
+              <div class="card__body">
+                <dl class="dash-account-list">
+                  <div><dt>Plan</dt><dd data-account-plan>—</dd></div>
+                  <div><dt>Billing cycle</dt><dd data-account-cycle>—</dd></div>
+                  <div><dt>Access until</dt><dd data-account-expiry>—</dd></div>
+                  <div><dt>Ads</dt><dd data-account-ads>—</dd></div>
+                </dl>
+                <div class="dash-inline-actions">
+                  <button class="btn btn--secondary btn--sm" type="button" data-view-target="pricing">View plans</button>
+                  <button class="btn btn--ghost btn--sm" type="button" data-view-target="payments">Receipts</button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -156,5 +381,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/dashboard.js', v=4) }}" defer></script>
+<script src="{{ url_for('static', filename='js/dashboard.js', v=5) }}" defer></script>
 {% endblock %}

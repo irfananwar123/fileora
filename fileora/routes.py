@@ -140,12 +140,81 @@ def tool_detail(tool_id: str):
     return render_template("tool.html", tool=tool, related=related, section="tools")
 
 
+# Root-level canonical tool URLs (Next static export writes <tool>.html at the
+# export root and emits canonical links like https://filetopdf.in/merge-pdf).
+@routes_bp.get("/<tool_id>")
+def root_tool(tool_id: str):
+    if not SAFE_TOOL_ID.fullmatch(tool_id):
+        abort(404)
+    studio_candidate = STUDIO_EXPORT / f"{tool_id}.html"
+    known = studio_candidate.is_file() or tool_id in TOOL_MAP
+    if not known:
+        abort(404)
+    if current_user() is None and tool_id not in GUEST_TOOL_IDS:
+        return redirect(
+            url_for("routes.login", next=f"/{tool_id}", locked="1")
+        )
+    studio = render_studio(f"{tool_id}.html")
+    if studio is not None:
+        return studio
+    tool = TOOL_MAP.get(tool_id)
+    if tool is None:
+        abort(404)
+    related = [item for item in TOOLS if item["category"] == tool["category"] and item["id"] != tool["id"]][:4]
+    return render_template("tool.html", tool=tool, related=related, section="tools")
+
+
 @routes_bp.get("/pricing")
 def pricing():
     studio = render_studio("pricing.html")
     if studio is not None:
         return studio
     return render_template("pricing.html", section="pricing")
+
+
+@routes_bp.get("/billing")
+def billing_page():
+    studio = render_studio("billing.html")
+    if studio is not None:
+        return studio
+    return render_template("pricing.html", section="pricing")
+
+
+@routes_bp.get("/manifest.json")
+def manifest():
+    candidate = STUDIO_EXPORT / "manifest.json"
+    if not candidate.is_file():
+        abort(404)
+    return send_from_directory(STUDIO_EXPORT, "manifest.json", mimetype="application/manifest+json", max_age=3600)
+
+
+@routes_bp.get("/robots.txt")
+def robots_txt():
+    candidate = STUDIO_EXPORT / "robots.txt"
+    if not candidate.is_file():
+        abort(404)
+    return send_from_directory(STUDIO_EXPORT, "robots.txt", mimetype="text/plain", max_age=3600)
+
+
+@routes_bp.get("/sitemap.xml")
+def sitemap_xml():
+    candidate = STUDIO_EXPORT / "sitemap.xml"
+    if not candidate.is_file():
+        abort(404)
+    return send_from_directory(STUDIO_EXPORT, "sitemap.xml", mimetype="application/xml", max_age=3600)
+
+
+@routes_bp.get("/.well-known/apple-developer-merchantid-domain-association")
+def apple_pay_association():
+    candidate = STUDIO_EXPORT / ".well-known" / "apple-developer-merchantid-domain-association"
+    if not candidate.is_file():
+        abort(404)
+    return send_from_directory(
+        STUDIO_EXPORT / ".well-known",
+        "apple-developer-merchantid-domain-association",
+        mimetype="text/plain",
+        max_age=3600,
+    )
 
 
 @routes_bp.get("/contact")

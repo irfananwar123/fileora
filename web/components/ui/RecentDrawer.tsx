@@ -115,7 +115,7 @@ export default function RecentDrawer() {
               Run any tool once and it will appear here — inputs and results — so you can reuse or re-download them instantly.
             </p>
             <a className="btn btn--small btn--primary" href="/tools" onClick={() => setDrawerOpen(false)}>
-              Browse 32 tools
+              Browse 57 tools
             </a>
           </div>
         )}

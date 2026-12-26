@@ -129,6 +129,8 @@ def _user_payload(user, conn=None) -> dict:
     )
     payload["planTier"] = ent["planTier"]
     payload["planName"] = ent["planName"]
+    payload["planLabel"] = ent.get("planLabel", ent["planName"])
+    payload["billingCycle"] = ent.get("billingCycle")
     payload["enforced"] = bool(current_app.config.get("PLAN_ENFORCEMENT"))
     payload["effectivePlan"] = ent["plan"]
     payload["subscriptionStatus"] = ent["subscriptionStatus"]

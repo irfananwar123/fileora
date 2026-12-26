@@ -105,6 +105,26 @@ def _validate_file(path: str, filename: str, tool: dict) -> str | None:
                     return f"{filename}: this is not a valid {ext[1:].upper()} file."
         except zipfile.BadZipFile:
             return f"{filename}: this file is not a valid {ext[1:].upper()} document."
+    elif ext in {".html", ".htm"}:
+        # HTML is plain text, but reject binary payloads (or HTML renamed from
+        # a PDF/ZIP/image) before the parser touches them.
+        try:
+            with open(path, "rb") as handle:
+                sample = handle.read(8192)
+        except OSError:
+            return f"{filename}: this HTML file could not be read."
+        if sample.startswith((b"%PDF", b"PK\x03\x04", b"PK\x05\x06", b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"\x1f\x8b")):
+            return f"{filename}: the file contents do not match its HTML extension."
+        if sample.startswith((b"\xff\xfe", b"\xfe\xff")):
+            encoding = "utf-16"
+        else:
+            if b"\x00" in sample:
+                return f"{filename}: this HTML file contains binary data and cannot be converted."
+            encoding = "utf-8-sig"
+        try:
+            sample.decode(encoding, errors="strict" if encoding == "utf-16" else "replace")
+        except UnicodeDecodeError:
+            return f"{filename}: this HTML file could not be decoded."
     return None
 
 

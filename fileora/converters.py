@@ -356,9 +356,16 @@ class _HTMLBlocks(HTMLParser):
             self.buf.append(data)
 
 
+def _read_html_source(path: str) -> str:
+    raw = Path(path).read_bytes()
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return raw.decode("utf-16", errors="replace")
+    return raw.decode("utf-8-sig", errors="replace")
+
+
 def _html_pdf_blocks(path: str) -> list[tuple[str, str]]:
     parser = _HTMLBlocks()
-    parser.feed(Path(path).read_text(encoding="utf-8", errors="replace"))
+    parser.feed(_read_html_source(path))
     parser.close()
     parser._flush()
     return parser.blocks
@@ -437,48 +444,58 @@ def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
 
     if operation == "remove_blank_pages":
         src = fitz.open(first)
-        kept = []
-        total = src.page_count
-        for i in range(total):
-            _check(cancel_cb)
-            page = src.load_page(i)
-            text = (page.get_text("text") or "").strip()
-            has_text = len(text) >= 8
-            has_images = len(page.get_images(full=True)) > 0
-            has_drawings = len(page.get_drawings()) > 3
-            # also check if page is visually non-empty by small render sample
-            is_blank = not (has_text or has_images or has_drawings)
-            if not is_blank:
-                # extra safety: very tiny text but no ink
-                pix = page.get_pixmap(matrix=fitz.Matrix(0.2, 0.2), alpha=False)
+        out = None
+        try:
+            kept: list[int] = []
+            total = src.page_count
+            for i in range(total):
+                _check(cancel_cb)
+                page = src.load_page(i)
+                # Render at a readable sample density and count actual ink pixels.
+                # This treats text, images and vector drawings uniformly: a page
+                # with only a short line of text still has visible ink, while a
+                # white page (even with hidden text or metadata) does not.
+                pix = page.get_pixmap(matrix=fitz.Matrix(0.5, 0.5), alpha=False)
                 samples = pix.samples
-                # if almost all white
+                total_pixels = max(1, len(samples) // 3)
                 if samples:
-                    nonwhite = sum(1 for b in samples if b < 245)
-                    if nonwhite < max(30, len(samples) * 0.002):
-                        # looks blank
-                        pass
-                    else:
-                        kept.append(i)
+                    ink = 0
+                    for offset in range(0, len(samples) - 2, 3):
+                        if samples[offset] < 240 or samples[offset + 1] < 240 or samples[offset + 2] < 240:
+                            ink += 1
+                    threshold = max(10, total_pixels * 0.0002)
+                    has_ink = ink >= threshold
                 else:
+                    text = (page.get_text("text") or "").strip()
+                    has_ink = bool(text) or bool(page.get_images(full=True)) or bool(page.get_drawings())
+                if has_ink:
                     kept.append(i)
-            progress_cb(20 + int(60 * (i + 1) / max(1, total)), f"Scanned page {i + 1} of {total}")
-        if not kept:
-            # don't return empty doc; keep first page
-            kept = [0]
-        out = fitz.open()
-        for i in kept:
-            out.insert_pdf(src, from_page=i, to_page=i)
-        target = _output_path(out_dir, f"{_stem(first)}-no-blanks.pdf")
-        out.save(target, deflate=True, garbage=4)
-        out.close(); src.close()
-        return target, f"{_stem(first)}-no-blanks.pdf"
+                progress_cb(20 + int(60 * (i + 1) / max(1, total)), f"Scanned page {i + 1} of {total}")
+            if not kept:
+                raise ValueError("Every page in this PDF looks blank, so there is nothing left to keep.")
+            out = fitz.open()
+            for i in kept:
+                out.insert_pdf(src, from_page=i, to_page=i)
+            target = _output_path(out_dir, f"{_stem(first)}-no-blanks.pdf")
+            out.save(target, deflate=True, garbage=4)
+            return target, f"{_stem(first)}-no-blanks.pdf"
+        finally:
+            if out is not None:
+                out.close()
+            src.close()
 
     if operation == "split_pdf_by_size":
         reader = PdfReader(first)
+        if reader.is_encrypted and reader.decrypt("") == 0:
+            raise ValueError("This PDF is password protected. Unlock it first.")
         total = len(reader.pages)
-        max_mb = float(options.get("max_mb") or options.get("max_size_mb") or 2)
-        max_bytes = max(256 * 1024, int(max_mb * 1024 * 1024))
+        try:
+            max_mb = float(options.get("max_mb") or options.get("max_size_mb") or 2)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Max size per part must be a number.") from exc
+        if not (0.05 <= max_mb <= 500):
+            raise ValueError("Max size per part must be between 0.05 MB and 500 MB.")
+        max_bytes = max(64 * 1024, int(max_mb * 1024 * 1024))
         target = _output_path(out_dir, f"{_stem(first)}-size-split.zip")
         part = 1
         start = 0
@@ -1319,29 +1336,33 @@ def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
         mode = str(options.get("mode") or "redact")
         audit_only = mode == "audit"
         doc = fitz.open(first)
-        hits = 0
-        for page in doc:
-            _check(cancel_cb)
-            text = page.get_text("text") or ""
-            for match in rx.finditer(text):
-                part = match.group(0)
-                for rect in page.search_for(part):
-                    hits += 1
-                    if not audit_only:
-                        page.add_redact_annot(rect, fill=(0, 0, 0))
-            if not audit_only:
-                page.apply_redactions()
-        target = _output_path(out_dir, f"{_stem(first)}-{'audit' if mode == 'audit' else 'redacted'}.pdf")
-        if mode == "audit":
-            report = doc.new_page(width=430, height=280)
-            report.insert_text((28, 40), "Fileora Redact Audit", fontsize=16, color=(0.1, 0.1, 0.1))
-            report.insert_text((28, 72), f"Patterns matched: {hits}", fontsize=11, color=(0.2, 0.2, 0.2))
-            report.insert_text((28, 94), f"Scan mode: {scan}", fontsize=11, color=(0.2, 0.2, 0.2))
-            report.insert_text((28, 116), "Mode: audit only - original page text was kept.", fontsize=10, color=(0.3, 0.3, 0.3))
-        doc.save(target, deflate=True, garbage=4)
-        doc.close()
-        progress_cb(90, f"Matched {hits} PII patterns" if mode == "audit" else f"Redacted {hits} matches")
-        return target, Path(target).name
+        try:
+            if doc.needs_pass:
+                raise ValueError("This PDF is password protected. Unlock it before redaction.")
+            hits = 0
+            for page in doc:
+                _check(cancel_cb)
+                text = page.get_text("text") or ""
+                for match in rx.finditer(text):
+                    part = match.group(0)
+                    for rect in page.search_for(part):
+                        hits += 1
+                        if not audit_only:
+                            page.add_redact_annot(rect, fill=(0, 0, 0))
+                if not audit_only:
+                    page.apply_redactions()
+            target = _output_path(out_dir, f"{_stem(first)}-{'audit' if mode == 'audit' else 'redacted'}.pdf")
+            if mode == "audit":
+                report = doc.new_page(width=430, height=280)
+                report.insert_text((28, 40), "Fileora Redact Audit", fontsize=16, color=(0.1, 0.1, 0.1))
+                report.insert_text((28, 72), f"Patterns matched: {hits}", fontsize=11, color=(0.2, 0.2, 0.2))
+                report.insert_text((28, 94), f"Scan mode: {scan}", fontsize=11, color=(0.2, 0.2, 0.2))
+                report.insert_text((28, 116), "Mode: audit only - original page text was kept.", fontsize=10, color=(0.3, 0.3, 0.3))
+            doc.save(target, deflate=True, garbage=4)
+            progress_cb(90, f"Matched {hits} PII patterns" if mode == "audit" else f"Redacted {hits} matches")
+            return target, Path(target).name
+        finally:
+            doc.close()
 
     if operation == "id_card_make":
         image = _open_image(first)

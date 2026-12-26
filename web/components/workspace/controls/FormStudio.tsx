@@ -61,7 +61,7 @@ export default function FormStudio({ files, runConfig, setRunConfig }: ControlPr
         <FileInput size={16} aria-hidden="true" />
         <div>
           This PDF has no fillable AcroForm fields. You can still sign or annotate it with{" "}
-          <a href="/tools/protect-sign">Protect &amp; Sign</a>.
+          <a href="/protect-sign">Protect &amp; Sign</a>.
         </div>
       </div>
     );

@@ -92,7 +92,7 @@ export default function MobileBottomDock() {
           <Home size={18} />
           <span>Home</span>
         </a>
-        <button type="button" className={`mobile-dock__item ${pathname === "/tools" || pathname.startsWith("/tools/") ? "is-active" : ""}`} aria-label="All tools" onClick={() => { setQuickOpen(false); setSheetOpen(false); window.dispatchEvent(new CustomEvent("fileora:open-tools")); }}>
+        <button type="button" className={`mobile-dock__item ${pathname === "/tools" || pathname.startsWith("/tools/") || ALL_TOOLS.some((t) => pathname === `/${t.id}`) ? "is-active" : ""}`} aria-label="All tools" onClick={() => { setQuickOpen(false); setSheetOpen(false); window.dispatchEvent(new CustomEvent("fileora:open-tools")); }}>
           <LayoutGrid size={18} />
           <span>Tools</span>
         </button>

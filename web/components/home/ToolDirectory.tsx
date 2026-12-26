@@ -22,7 +22,7 @@ const INTENTS = [
   { id: "combine", label: "Combine & Cut", ids: new Set(["merge-pdf","split-pdf","extract-pdf-pages","rotate-pdf","add-page-numbers","print-studio","organize-pdf"]) },
   { id: "office", label: "Word & Excel", ids: new Set(["pdf-to-docx","docx-to-pdf","pptx-to-pdf","office-convert","convert-pdf","bank-to-excel","csv-to-xlsx","xlsx-to-csv","docx-to-text","pptx-to-text","txt-to-docx","txt-to-pdf","pdf-to-text","pdf-to-excel","pdf-to-ppt","excel-to-pdf","html-to-pdf","pdf-to-word"]) },
   { id: "ai", label: "AI & Translate", ids: new Set(["ai-pdf","study-ai","summarize-pdf","translate-pdf","ocr-pdf"]) },
-  { id: "secure", label: "Sign & Hide", ids: new Set(["protect-pdf","unlock-pdf","protect-sign","esign-studio","redact-audit","form-filler","bates-number","share-links","mail-merge","watermark-pdf","protect-unlock-pdf"]) },
+  { id: "secure", label: "Sign & Hide", ids: new Set(["protect-pdf","unlock-pdf","protect-sign","esign-studio","redact-audit","form-filler","bates-number","mail-merge","watermark-pdf","protect-unlock-pdf"]) },
 ] as const;
 
 const KEYWORD_SYNONYMS: Record<string, string[]> = {

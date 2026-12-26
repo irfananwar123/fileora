@@ -171,7 +171,7 @@ export default function AiStudio({ tool, files, options, runConfig, setRunConfig
             <div className="notice notice--info">
               <div>
                 No selectable text found - this looks like a scan. Try the{" "}
-                <a href="/tools/ocr-pdf">OCR PDF studio</a> first.
+                <a href="/ocr-pdf">OCR PDF studio</a> first.
               </div>
             </div>
           ) : null}

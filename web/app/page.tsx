@@ -87,7 +87,7 @@ export default function HomePage() {
 
           <div className="quick-grid">
             {quickTools().map((tool) => (
-              <a key={tool.id} className="quick-card" href={`/tools/${tool.id}`} style={accentStyle(tool)}>
+              <a key={tool.id} className="quick-card" href={`/${tool.id}`} style={accentStyle(tool)}>
                 <img className="quick-card__cover" src={coverSrc(tool.id)} alt="" loading="lazy" width={500} height={300} />
                 <div className="quick-card__content">
                   <span className="badge badge--soft">{categoryName(tool.category)}</span>
@@ -111,7 +111,7 @@ export default function HomePage() {
             <div className="section-head__copy">
               <span className="eyebrow eyebrow--paper">The full shelf</span>
               <h2 className="section-title" id="tools-title">
-                28 PDF tools, one shelf.
+                Every PDF tool, one shelf.
               </h2>
               <p className="section-sub">
                 Filter by what you are trying to do, or hit <span className="kbd">Ctrl K</span> anywhere and type

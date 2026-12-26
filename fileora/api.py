@@ -30,7 +30,9 @@ from .billing import (
     set_order_checkout,
     verify_cashfree_signature,
     cashfree_mode,
+    billing_cycle_for_duration,
     PRO_DURATION_DAYS,
+    YEARLY_DURATION_DAYS,
 )
 from .db import get_db, log_event, query_all, query_one, setting, utcnow
 from .entitlements import entitlements
@@ -72,6 +74,8 @@ def session_info():
     plan["effective"] = entitlements_payload["plan"]
     plan["planTier"] = entitlements_payload["planTier"]
     plan["planName"] = entitlements_payload["planName"]
+    plan["planLabel"] = entitlements_payload.get("planLabel", entitlements_payload["planName"])
+    plan["billingCycle"] = entitlements_payload.get("billingCycle")
     plan["subscriptionStatus"] = entitlements_payload["subscriptionStatus"]
     plan["currentPeriodEnd"] = entitlements_payload["currentPeriodEnd"]
     plan["autoRenew"] = entitlements_payload.get("autoRenew", False)
@@ -89,6 +93,8 @@ def session_info():
                 | {
                     "planTier": entitlements_payload["planTier"],
                     "planName": entitlements_payload["planName"],
+                    "planLabel": entitlements_payload.get("planLabel", entitlements_payload["planName"]),
+                    "billingCycle": entitlements_payload.get("billingCycle"),
                     "effectivePlan": entitlements_payload["plan"],
                     "subscriptionStatus": entitlements_payload["subscriptionStatus"],
                     "currentPeriodEnd": entitlements_payload["currentPeriodEnd"],
@@ -512,6 +518,16 @@ def billing_checkout():
         if str(data.get("offerCode") or data.get("offer") or "").strip():
             return jsonify({"error": "Unsupported offer."}), 400
         requested_tier = str(data.get("planTier") or data.get("tier") or "PRO_10").strip().upper()
+        billing_cycle = str(data.get("billingCycle") or data.get("cycle") or "").strip().lower()
+        if requested_tier in {"PRO_YEARLY", "PRO_YEAR", "YEARLY"}:
+            requested_tier = "PRO_10"
+            billing_cycle = billing_cycle or "yearly"
+        if billing_cycle in {"", "monthly", "month", "30d", "30-day", "30-days"}:
+            billing_cycle = "monthly"
+        elif billing_cycle in {"yearly", "year", "annual", "annually", "365d"}:
+            billing_cycle = "yearly"
+        else:
+            return jsonify({"error": "Unsupported billing cycle."}), 400
         tier_map = {
             "STARTER_3": ("Starter", max(1, int(config.get("STARTER_PRICE_INR", 249)))),
             "PLUS_5": ("Plus", max(1, int(config.get("PLUS_PRICE_INR", 449)))),
@@ -519,9 +535,16 @@ def billing_checkout():
         }
         if requested_tier not in tier_map:
             return jsonify({"error": "Unsupported plan tier."}), 400
-        plan_name, price_inr = tier_map[requested_tier]
+        if billing_cycle == "yearly":
+            if requested_tier != "PRO_10":
+                return jsonify({"error": "Yearly billing is available on the Pro plan only."}), 400
+            plan_name = "Pro Yearly"
+            price_inr = max(1, int(config.get("PRO_YEARLY_PRICE_INR", 1999)))
+            duration_days = YEARLY_DURATION_DAYS
+        else:
+            plan_name, price_inr = tier_map[requested_tier]
+            duration_days = PRO_DURATION_DAYS
         amount_paise = price_inr * 100
-        duration_days = PRO_DURATION_DAYS
         order_id = new_cashfree_order_id()
         try:
             insert_order(
@@ -588,6 +611,8 @@ def billing_checkout():
                 "mode": cashfree_mode(config),
                 "planTier": requested_tier,
                 "plan": plan_name,
+                "billingCycle": billing_cycle,
+                "durationDays": duration_days,
                 "amountInr": price_inr,
             }
         )
@@ -606,6 +631,8 @@ def _billing_order_payload(order, *, paid: bool, provider_status: str | None = N
         "amount": round(int(order["amount_paise"]) / 100, 2),
         "currency": order["currency"],
         "plan": order["plan"],
+        "durationDays": int(order["duration_days"] or 0),
+        "billingCycle": billing_cycle_for_duration(order["duration_days"]),
     }
     if provider_status:
         payload["providerStatus"] = provider_status
@@ -1019,6 +1046,7 @@ def billing_order_receipt(order_id: str):
         ("Status", str(order["status"])),
         ("Provider", str(order["provider"])),
         ("Paid at", str(order["paid_at"] or order["updated_at"] or "")),
+        ("Billing cycle", billing_cycle_for_duration(order["duration_days"]).capitalize()),
         ("Duration", f"{order['duration_days']} days"),
     ]:
         p.drawString(48, y, f"{label}:")
@@ -1043,7 +1071,12 @@ def billing_orders():
         "SELECT order_id,plan,amount_paise,currency,duration_days,status,provider,created_at,paid_at,updated_at FROM billing_orders WHERE user_id=? ORDER BY created_at DESC LIMIT 50",
         (user["id"],),
     ).fetchall()
-    return jsonify({"orders": [dict(r) for r in rows]})
+    orders = []
+    for row in rows:
+        item = dict(row)
+        item["billingCycle"] = billing_cycle_for_duration(item.get("duration_days"))
+        orders.append(item)
+    return jsonify({"orders": orders})
 
 @api_bp.post("/billing/cancel-renewal")
 @login_required

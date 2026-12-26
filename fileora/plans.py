@@ -101,13 +101,16 @@ LEGACY_PLAN_TO_TIER = {
     "plus_5": "PLUS_5",
     "pro": "PRO_10",
     "pro_10": "PRO_10",
+    "pro yearly": "PRO_10",
+    "pro_yearly": "PRO_10",
+    "yearly": "PRO_10",
     "team": "PRO_10",
     "enterprise": "PRO_10",
     "business": "PRO_10",
     "premium": "PRO_10",
 }
 
-PRO_PLAN_NAMES = {"pro", "team", "enterprise", "business", "premium", "plus", "plus_5", "starter", "starter_3", "pro_10"}
+PRO_PLAN_NAMES = {"pro", "pro yearly", "pro_yearly", "team", "enterprise", "business", "premium", "plus", "plus_5", "starter", "starter_3", "pro_10"}
 
 TIER_RANK = {"FREE": 0, "STARTER_3": 1, "PLUS_5": 2, "PRO_10": 3}
 
@@ -116,7 +119,7 @@ TIER_RANK = {"FREE": 0, "STARTER_3": 1, "PLUS_5": 2, "PRO_10": 3}
 # web/lib/plans/ui.ts requiredTierForTool().
 TOOL_TIER_REQUIREMENTS = {
     # added
-    "organize-pdf": "STARTER_3", "repair-pdfa": "PRO_10", "pdf-to-excel": "PRO_10", "pdf-to-ppt": "PRO_10", "excel-to-pdf": "STARTER_3", "html-to-pdf": "STARTER_3", "watermark-pdf": "STARTER_3", "protect-unlock-pdf": "STARTER_3", "pdf-to-word": "PLUS_5", "share-links": "PRO_10",
+    "organize-pdf": "STARTER_3", "repair-pdfa": "PRO_10", "pdf-to-excel": "PRO_10", "pdf-to-ppt": "PRO_10", "excel-to-pdf": "STARTER_3", "html-to-pdf": "STARTER_3", "watermark-pdf": "STARTER_3", "protect-unlock-pdf": "STARTER_3", "pdf-to-word": "PLUS_5",
     # FREE (browser/light tools)
     "merge-pdf": "FREE", "split-pdf": "FREE", "split-pdf-by-size": "FREE", "remove-blank-pages": "FREE", "id-card-maker": "FREE", "compress-pdf": "FREE",
     "rotate-pdf": "FREE", "extract-pdf-pages": "FREE", "inspect-pdf": "FREE",

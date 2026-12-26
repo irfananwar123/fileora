@@ -59,6 +59,7 @@ import {
 } from "@/lib/pdf/split";
 import { convertFiles, defaultConvertTarget, targetsForFile } from "@/lib/pdf/convert";
 import { buildSummaryResult } from "@/lib/pdf/ai";
+import { removeBlankPages } from "@/lib/pdf/blank";
 import { runOcr } from "@/lib/pdf/ocr";
 import { protectSignPdf } from "@/lib/pdf/protect";
 import { AuthRequiredError, runServerJob } from "@/lib/client/serverJobs";
@@ -385,6 +386,16 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
           }
           break;
         }
+        case "split-pdf-by-size": {
+          const sizeMb = Number(runConfig.splitSize ?? options.max_mb ?? 2) || 2;
+          const sized = await splitPdfBySize(rawFiles[0], sizeMb, report);
+          extraDetail.splitGroups = sized.groups;
+          output = sized.result;
+          break;
+        }
+        case "remove-blank-pages":
+          output = await removeBlankPages(rawFiles[0], report);
+          break;
         case "id-card-maker": {
           report(10, "Reading photo");
           const photo = rawFiles[0];
