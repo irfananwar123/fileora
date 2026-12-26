@@ -30,6 +30,6 @@
     <rect x="1000" y="170" rx="24" width="150" height="210" fill="#fff" fill-opacity="0.96"/>
     <rect x="1022" y="220" width="106" height="8" rx="4" fill="#CBD5E1"/><rect x="1022" y="244" width="90" height="8" rx="4" fill="#CBD5E1"/>
   </g>
-  <text x="72" y="700" font-family="Arial, Helvetica, sans-serif" font-size="44" font-weight="700" fill="#FFFFFF">Remove Blank Pages</text>
-  <text x="72" y="735" font-family="Arial, Helvetica, sans-serif" font-size="24" fill="rgba(255,255,255,0.86)">Auto-detect and delete empty pages from scanned PDFs</text>
+  <text x="64" y="320" font-family="Inter, Arial, Helvetica, sans-serif" font-size="72" font-weight="800" fill="#FFFFFF">Remove Blank Pages</text>
+  <text x="64" y="372" font-family="Inter, Arial, Helvetica, sans-serif" font-size="30" font-weight="500" fill="rgba(255,255,255,0.86)">Auto-detect and delete empty pages from scanned PDFs</text>
 </svg>
