@@ -29,7 +29,7 @@ export default function PrivacyInspector({ tool, files }: { tool: Tool; files: S
               </>
             ) : (
               <>
-                <Cpu size={12} aria-hidden="true" /> This browser
+                <Cpu size={12} aria-hidden="true" /> Local device
               </>
             )}
           </span>
@@ -70,8 +70,7 @@ export default function PrivacyInspector({ tool, files }: { tool: Tool; files: S
         </div>
       </div>
       <p className="field-hint">
-        Files are handled in memory. Nothing is uploaded unless a tool explicitly needs the secure server, and
-        results stay in your browser history only on this device.
+        Files are handled securely. Nothing is uploaded unless a tool explicitly needs the secure server.
       </p>
     </section>
   );
