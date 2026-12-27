@@ -7,11 +7,27 @@ import threading
 import uuid
 from datetime import datetime, timezone
 
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 from flask import current_app, g, jsonify, redirect, request, session, url_for
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
-from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.security import check_password_hash
 
 from .db import connect_db, query_one, utcnow
+from .logging_config import set_request_user_id
+
+# Argon2id is the only algorithm used for new password hashes. Parameters follow
+# current OWASP guidance (19 MiB is the minimum; 64 MiB / 3 passes is a safer
+# server-side default). Existing Werkzeug scrypt/pbkdf2 hashes remain valid and
+# are transparently upgraded on the next successful sign-in.
+PASSWORD_HASHER = PasswordHasher(
+    time_cost=3,
+    memory_cost=65536,
+    parallelism=4,
+    hash_len=32,
+    salt_len=16,
+)
+ARGON2ID_PREFIX = "$argon2id$"
 
 MOBILE_ACCESS_SALT = "fileora-mobile-access-v1"
 EMAIL_PATTERN = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,32}$")
@@ -27,22 +43,68 @@ _dummy_hash_lock = threading.Lock()
 _dummy_password_hash: str | None = None
 
 
+def hash_password(password: str) -> str:
+    """Return a new Argon2id hash. Never stored or logged in plaintext."""
+    return PASSWORD_HASHER.hash(str(password))
+
+
+def is_argon2id_hash(stored: str | None) -> bool:
+    return isinstance(stored, str) and stored.startswith(ARGON2ID_PREFIX)
+
+
+def check_stored_password(stored: str | None, password: str) -> bool:
+    """Verify a password against an Argon2id or legacy Werkzeug hash."""
+    if not isinstance(password, str) or len(password) > 1024:
+        password = ""
+    if not isinstance(stored, str) or not stored:
+        return False
+    if is_argon2id_hash(stored):
+        try:
+            return bool(PASSWORD_HASHER.verify(stored, password))
+        except (VerifyMismatchError, VerificationError, InvalidHashError):
+            return False
+    try:
+        return bool(check_password_hash(stored, password))
+    except (ValueError, TypeError):
+        return False
+
+
+def password_needs_rehash(stored: str | None) -> bool:
+    """True for legacy hashes and Argon2id hashes using outdated parameters."""
+    if not is_argon2id_hash(stored):
+        return True
+    try:
+        return bool(PASSWORD_HASHER.check_needs_rehash(str(stored)))
+    except (InvalidHashError, ValueError):
+        return True
+
+
+def upgrade_password_hash(conn, user_id: str, stored: str | None, password: str) -> bool:
+    """Lazily migrate a legacy hash after a successful sign-in.
+
+    Only called with the already-verified plaintext password. The UPDATE is
+    committed by the caller's normal transaction/log_event commit.
+    """
+    if not password_needs_rehash(stored):
+        return False
+    conn.execute("UPDATE users SET password_hash=? WHERE id=?", (hash_password(password), user_id))
+    return True
+
+
 def dummy_password_hash() -> str:
-    """One scrypt hash per process so unknown emails cost like real accounts."""
+    """One Argon2id hash per process so unknown emails cost like real accounts."""
     global _dummy_password_hash
     if _dummy_password_hash is None:
         with _dummy_hash_lock:
             if _dummy_password_hash is None:
-                _dummy_password_hash = generate_password_hash(secrets.token_urlsafe(32))
+                _dummy_password_hash = hash_password(secrets.token_urlsafe(32))
     return _dummy_password_hash
 
 
 def verify_password(row, password: str) -> bool:
     """Verify against the row hash, or a dummy hash when the user is missing."""
-    if not isinstance(password, str) or len(password) > 1024:
-        password = ""
     stored = row["password_hash"] if row is not None else dummy_password_hash()
-    matched = check_password_hash(stored, password)
+    matched = check_stored_password(stored, password)
     return bool(row is not None and matched)
 
 
@@ -159,6 +221,8 @@ def current_user() -> dict | None:
         # Cookie sessions keep precedence and website-only routes (/api/me,
         # /api/session, account, ...) never accept a Bearer header.
         user = mobile_user()
+    if user:
+        set_request_user_id(user.get("id"))
     g._current_user = user
     return user
 
@@ -248,6 +312,8 @@ def mobile_user() -> dict | None:
             # A database failure must never fall back to cookie authentication.
             current_app.logger.exception("Could not resolve the mobile bearer token")
             user = None
+    if user:
+        set_request_user_id(user.get("id"))
     g._mobile_user = user
     return user
 

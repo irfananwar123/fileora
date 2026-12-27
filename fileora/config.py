@@ -8,6 +8,14 @@ def _flag(name: str) -> bool:
     return os.environ.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _bounded_float(name: str, default: float, minimum: float, maximum: float) -> float:
+    try:
+        value = float(os.environ.get(name, str(default)))
+    except (TypeError, ValueError):
+        value = default
+    return max(minimum, min(maximum, value))
+
+
 def _environment() -> str:
     """Explicit FILEORA_ENV wins; otherwise Render deployments are production."""
     explicit = os.environ.get("FILEORA_ENV", "").strip().lower()
@@ -48,6 +56,10 @@ class Config:
     JOB_MAX_ATTEMPTS = max(1, int(os.environ.get("FILEORA_JOB_MAX_ATTEMPTS", "3")))
     JOB_TIMEOUT_SECONDS = max(30, int(os.environ.get("FILEORA_JOB_TIMEOUT", "480")))
     JOB_POLL_SECONDS = max(0.2, float(os.environ.get("FILEORA_JOB_POLL", "1")))
+    # Delayed retries after temporary worker errors: exponential backoff with
+    # jitter, persisted in jobs.next_attempt_at so restarts keep the delay.
+    JOB_RETRY_BASE_SECONDS = _bounded_float("FILEORA_JOB_RETRY_BASE_SECONDS", 2.0, 0.0, 300.0)
+    JOB_RETRY_MAX_SECONDS = _bounded_float("FILEORA_JOB_RETRY_MAX_SECONDS", 30.0, 0.0, 3600.0)
     MAX_PENDING_JOBS = max(1, int(os.environ.get("FILEORA_MAX_PENDING_JOBS", "25")))
     MAX_PENDING_JOBS_PER_USER = max(1, int(os.environ.get("FILEORA_MAX_PENDING_JOBS_PER_USER", "5")))
     STALE_JOB_MINUTES = max(5, int(os.environ.get("FILEORA_STALE_JOB_MINUTES", "15")))
@@ -67,12 +79,43 @@ class Config:
     STATIC_RATE_WINDOW = max(1, int(os.environ.get("FILEORA_STATIC_RATE_WINDOW", "60")))
     JOB_CREATE_RATE_LIMIT = max(1, int(os.environ.get("FILEORA_JOB_CREATE_RATE_LIMIT", "30")))
     JOB_CREATE_RATE_WINDOW = max(1, int(os.environ.get("FILEORA_JOB_CREATE_RATE_WINDOW", "60")))
+    # Per-user limits on expensive or externally-billed endpoints, so one
+    # account cannot exhaust CPU, bandwidth or provider API quota even when
+    # its requests arrive from many IP addresses.
+    INSPECT_RATE_LIMIT = max(1, int(os.environ.get("FILEORA_INSPECT_RATE_LIMIT", "60")))
+    INSPECT_RATE_WINDOW = max(1, int(os.environ.get("FILEORA_INSPECT_RATE_WINDOW", "60")))
+    DOWNLOAD_RATE_LIMIT = max(1, int(os.environ.get("FILEORA_DOWNLOAD_RATE_LIMIT", "120")))
+    DOWNLOAD_RATE_WINDOW = max(1, int(os.environ.get("FILEORA_DOWNLOAD_RATE_WINDOW", "60")))
+    BILLING_CHECKOUT_RATE_LIMIT = max(1, int(os.environ.get("FILEORA_BILLING_CHECKOUT_RATE_LIMIT", "10")))
+    BILLING_CHECKOUT_RATE_WINDOW = max(1, int(os.environ.get("FILEORA_BILLING_CHECKOUT_RATE_WINDOW", "300")))
+    BILLING_STATUS_RATE_LIMIT = max(1, int(os.environ.get("FILEORA_BILLING_STATUS_RATE_LIMIT", "60")))
+    BILLING_STATUS_RATE_WINDOW = max(1, int(os.environ.get("FILEORA_BILLING_STATUS_RATE_WINDOW", "60")))
+    PASSWORD_CHANGE_RATE_LIMIT = max(1, int(os.environ.get("FILEORA_PASSWORD_CHANGE_RATE_LIMIT", "10")))
+    PASSWORD_CHANGE_RATE_WINDOW = max(1, int(os.environ.get("FILEORA_PASSWORD_CHANGE_RATE_WINDOW", "300")))
     # Free-plan server jobs wait this long before processing when plan
     # enforcement is active; paid tiers have zero processing delay.
     FREE_SERVER_DELAY_MS = max(0, min(30000, int(os.environ.get("FILEORA_FREE_SERVER_DELAY_MS", "2500"))))
     # Streaming download chunk size for throttled tiers.
     DOWNLOAD_CHUNK_BYTES = max(4096, min(1024 * 1024, int(os.environ.get("FILEORA_DOWNLOAD_CHUNK_BYTES", "65536"))))
     FORCE_RATE_LIMITS = _flag("FILEORA_FORCE_RATE_LIMITS")
+    # Structured JSON logging level (DEBUG, INFO, WARNING, ERROR, CRITICAL).
+    LOG_LEVEL = os.environ.get("FILEORA_LOG_LEVEL", "INFO").strip().upper()
+    # OpenTelemetry tracing. Spans are always created when enabled; export via
+    # OTLP/HTTP is enabled by setting OTEL_EXPORTER_OTLP_TRACES_ENDPOINT (full
+    # traces URL) or OTEL_EXPORTER_OTLP_ENDPOINT (collector base URL).
+    OTEL_ENABLED = os.environ.get("FILEORA_OTEL_ENABLED", "1").strip().lower() not in {
+        "0", "false", "no", "off",
+    }
+    OTEL_SERVICE_NAME = os.environ.get("OTEL_SERVICE_NAME", "fileora").strip() or "fileora"
+    OTEL_EXPORTER_OTLP_ENDPOINT = (
+        os.environ.get("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")
+        or os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT")
+        or ""
+    ).strip()
+    try:
+        OTEL_SAMPLE_RATIO = min(1.0, max(0.0, float(os.environ.get("FILEORA_OTEL_SAMPLE_RATIO", "1.0"))))
+    except ValueError:
+        OTEL_SAMPLE_RATIO = 1.0
 
     # Mobile app authentication (Stage 1). Additive: the website keeps using
     # its Flask cookie session and CSRF token unchanged.
@@ -117,6 +160,12 @@ class Config:
     CASHFREE_WEBHOOK_SECRET = os.environ.get("CASHFREE_WEBHOOK_SECRET", "").strip()
     CASHFREE_API_VERSION = os.environ.get("CASHFREE_API_VERSION", "2026-01-01").strip()
     CASHFREE_DEFAULT_CUSTOMER_PHONE = os.environ.get("CASHFREE_DEFAULT_CUSTOMER_PHONE", "9999999999").strip()
+    # Outbound Cashfree HTTP calls: every call has a socket timeout. Only
+    # idempotent reads are retried; order creation is never auto-retried.
+    CASHFREE_TIMEOUT_SECONDS = _bounded_float("CASHFREE_TIMEOUT_SECONDS", 15.0, 1.0, 60.0)
+    CASHFREE_MAX_RETRIES = max(0, min(5, int(os.environ.get("CASHFREE_MAX_RETRIES", "2"))))
+    CASHFREE_RETRY_BASE_SECONDS = _bounded_float("CASHFREE_RETRY_BASE_SECONDS", 0.5, 0.0, 30.0)
+    CASHFREE_RETRY_MAX_SECONDS = _bounded_float("CASHFREE_RETRY_MAX_SECONDS", 8.0, 0.0, 120.0)
     CASHFREE_WEBHOOK_MAX_AGE_SECONDS = max(
         0, int(os.environ.get("CASHFREE_WEBHOOK_MAX_AGE_SECONDS", "3600"))
     )

@@ -17,6 +17,7 @@ from flask import Blueprint, current_app, jsonify, request
 from .db import connect_db, log_event, query_one, utcnow
 from .demo import is_legacy_demo_account
 from .entitlements import entitlements
+from .logging_config import set_request_user_id
 from .plans import used_high_tools_today, used_today
 from .rate_limit import clear_scope_key, limiter, retry_after_for, sleep_auth_delay
 from .security import (
@@ -27,6 +28,7 @@ from .security import (
     mobile_user,
     new_id,
     read_mobile_access_token,
+    upgrade_password_hash,
     verify_password,
 )
 
@@ -189,6 +191,11 @@ def login():
             return jsonify({"error": INVALID_CREDENTIALS}), 401
 
         _clear_rate_limit("login", f"{ip}|{email}")
+        set_request_user_id(row["id"])
+        try:
+            upgrade_password_hash(conn, row["id"], row["password_hash"], password)
+        except Exception:
+            current_app.logger.exception("Could not upgrade the stored mobile password hash")
         refresh = _new_refresh_token()
         session_id = new_id()
         now = utcnow()
@@ -296,6 +303,7 @@ def refresh():
             conn.commit()
             return jsonify({"error": INVALID_SESSION}), 401
 
+        set_request_user_id(user["id"])
         access = issue_mobile_access_token(row["id"], user["id"])
         log_event(conn, "mobile_refresh", "Mobile session refreshed", user["id"], request.remote_addr)
         return jsonify(
@@ -334,6 +342,7 @@ def logout():
         if row is None:
             return jsonify({"ok": True, "revoked": False})
 
+        set_request_user_id(row["user_id"])
         updated = conn.execute(
             "UPDATE mobile_sessions SET revoked_at=?, revoked_reason='logout' "
             "WHERE id=? AND revoked_at IS NULL",

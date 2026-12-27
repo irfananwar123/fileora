@@ -6,6 +6,8 @@ services:
     plan: free
     buildCommand: python -m pip install -r requirements.txt
     startCommand: gunicorn app:app --bind 0.0.0.0:$PORT
+    # Render gates new deploys on this endpoint and keeps the previous live
+    # deploy if the new instance never becomes healthy. See docs/DEPLOYMENT.md.
     healthCheckPath: /health
     envVars:
       - key: FILEORA_ENV

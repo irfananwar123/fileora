@@ -24,7 +24,6 @@ from pathlib import Path
 from urllib.parse import parse_qsl, urlparse
 
 from flask import Flask
-from werkzeug.security import check_password_hash, generate_password_hash
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -32,6 +31,7 @@ sys.path.insert(0, str(ROOT))
 from fileora.config import Config, DevelopmentConfig, ProductionConfig  # noqa: E402
 from fileora.db import connect_db, init_pool, query_one, utcnow  # noqa: E402
 from fileora.demo import LEGACY_DEMO_CREDENTIALS  # noqa: E402
+from fileora.security import check_stored_password, hash_password  # noqa: E402
 
 PRODUCTION = {"production", "staging", "prod"}
 
@@ -113,7 +113,7 @@ def status(conn, args) -> int:
     if row:
         print(f"Role: {row['role']}")
         if password:
-            matches = check_password_hash(row["password_hash"], password)
+            matches = check_stored_password(row["password_hash"], password)
             print(f"Password matches FILEORA_ADMIN_PASSWORD: {'yes' if matches else 'no'}")
         else:
             print("Password matches FILEORA_ADMIN_PASSWORD: (not checked, variable not set)")
@@ -121,7 +121,7 @@ def status(conn, args) -> int:
         demo = query_one(conn, "SELECT password_hash FROM users WHERE LOWER(email)=LOWER(?)", (demo_email,))
         if demo is None:
             state = "absent"
-        elif check_password_hash(demo["password_hash"], demo_password):
+        elif check_stored_password(demo["password_hash"], demo_password):
             state = "present with unchanged demo password (refused in production)"
         else:
             state = "present with a changed password"
@@ -163,12 +163,12 @@ def set_password(conn, args) -> int:
             return 1
         conn.execute(
             "INSERT INTO users (id,name,email,password_hash,role,plan,created_at) VALUES (?,?,?,?,?,?,?)",
-            (os.urandom(16).hex(), "Fileora Admin", email, generate_password_hash(password), "admin", "Team", utcnow()),
+            (os.urandom(16).hex(), "Fileora Admin", email, hash_password(password), "admin", "Team", utcnow()),
         )
         conn.commit()
         print("Administrator account created and password stored as a hash.")
         return 0
-    conn.execute("UPDATE users SET password_hash=? WHERE id=?", (generate_password_hash(password), row["id"]))
+    conn.execute("UPDATE users SET password_hash=? WHERE id=?", (hash_password(password), row["id"]))
     conn.commit()
     print("Administrator password updated (stored as a hash).")
     if os.environ.get("FILEORA_ADMIN_SYNC", "").strip().lower() in {"1", "true", "yes", "on"}:

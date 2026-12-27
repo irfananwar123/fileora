@@ -79,6 +79,13 @@ def clear_scope_key(scope: str, key: str) -> None:
     limiter.clear(f"{scope}|{key}")
 
 
+def user_retry_after(config, scope: str, user_id: str, limit: int, window: int) -> int | None:
+    """Per-authenticated-user limit. Tests stay fast unless limits are forced."""
+    if config.get("TESTING") and not config.get("FORCE_RATE_LIMITS"):
+        return None
+    return retry_after_for(scope, str(user_id), limit, window)
+
+
 def sleep_auth_delay(config, attempt: int = 1) -> None:
     """Small delay after failed credentials to slow bots without tying up workers."""
     try:

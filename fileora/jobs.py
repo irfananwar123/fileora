@@ -24,7 +24,8 @@ from .converters import ConversionCancelled, MAX_IMAGE_PIXELS, convert
 from .db import close_db, connect_db, get_db, is_postgres, log_event, query_all, query_one, setting, utcnow
 from .entitlements import entitled_user, resolve_effective_tier
 from .plans import PlanLimitError, check_job_allowed, has_feature_access, limits_for, required_tier_for_tool
-from .rate_limit import retry_after_for
+from .rate_limit import retry_after_for, user_retry_after
+from .resilience import future_utc_iso, retry_delay
 from .security import current_user, login_required, new_id
 from .tools import TOOL_MAP
 
@@ -152,9 +153,26 @@ def job_to_dict(row, user) -> dict:
     return data
 
 
+def _too_many_requests(retry: int, message: str = "Too many requests. Please wait a moment and try again."):
+    response = jsonify({"error": message})
+    response.status_code = 429
+    response.headers["Retry-After"] = str(retry)
+    return response
+
+
 @jobs_bp.route("/api/files/inspect", methods=["POST"])
 @login_required
 def inspect_file():
+    user = current_user()
+    retry = user_retry_after(
+        current_app.config,
+        "file-inspect",
+        user["id"],
+        int(current_app.config.get("INSPECT_RATE_LIMIT", 60)),
+        int(current_app.config.get("INSPECT_RATE_WINDOW", 60)),
+    )
+    if retry is not None:
+        return _too_many_requests(retry, "Too many file inspections. Please wait a moment and try again.")
     upload = request.files.get("file")
     if upload is None or not upload.filename:
         return jsonify({"error": "Choose a file to inspect."}), 400
@@ -469,11 +487,12 @@ def purge_all_jobs():
     user = current_user()
     conn = get_db("api:purge-all-jobs")
     rows = query_all(conn, "SELECT id FROM jobs WHERE user_id=?", (user["id"],))
-    uploads = Path(current_app.config["UPLOADS_DIR"]).resolve()
+    uploads = Path(current_app.config["UPLOAD_ROOT"]).resolve()
     deleted = 0
     for row in rows:
-        job_dir = (uploads / "jobs" / row["id"]).resolve()
-        if job_dir.exists() and str(job_dir).startswith(str(uploads)):
+        job_dir = (uploads / row["id"]).resolve()
+        # Only ever delete a direct child directory of the upload root.
+        if job_dir.parent == uploads and job_dir.exists():
             for f in job_dir.rglob("*"):
                 if f.is_file():
                     try:
@@ -498,12 +517,11 @@ def purge_all_jobs():
 def purge_job(job_id: str):
     row = _load_job(job_id)
     # Ownership already enforced by _load_job.
-    uploads = Path(current_app.config["UPLOADS_DIR"])
-    job_dir = (uploads / "jobs" / job_id).resolve()
-    uploads_root = uploads.resolve()
+    uploads_root = Path(current_app.config["UPLOAD_ROOT"]).resolve()
+    job_dir = (uploads_root / job_id).resolve()
     deleted = 0
-    # Only delete inside uploads/jobs/<job_id>.
-    if job_dir.exists() and str(job_dir).startswith(str(uploads_root)):
+    # Only delete the job's own directory directly under the upload root.
+    if job_dir.parent == uploads_root and job_dir.exists():
         for f in job_dir.rglob("*"):
             if f.is_file():
                 try:
@@ -527,10 +545,19 @@ def purge_job(job_id: str):
 @jobs_bp.route("/api/jobs/<job_id>/download")
 @login_required
 def download_job(job_id: str):
+    user = current_user()
+    retry = user_retry_after(
+        current_app.config,
+        "job-download",
+        user["id"],
+        int(current_app.config.get("DOWNLOAD_RATE_LIMIT", 120)),
+        int(current_app.config.get("DOWNLOAD_RATE_WINDOW", 60)),
+    )
+    if retry is not None:
+        return _too_many_requests(retry, "Too many downloads. Please wait a moment and try again.")
     row = _load_job(job_id)
     if not row["output_path"] or not Path(row["output_path"]).is_file():
         abort(404)
-    user = current_user()
     log_event(get_db(), "download", f"Downloaded {row['output_name'] or job_id}", user["id"], request.remote_addr)
     tier = resolve_effective_tier(user, current_app)
     kbps = limits_for(None, tier=tier).get("downloadKbps")
@@ -595,6 +622,16 @@ class JobManager:
         self.job_timeout = max(30, int(app.config.get("JOB_TIMEOUT_SECONDS", 480)))
         self.stale_minutes = max(5, int(app.config.get("STALE_JOB_MINUTES", 15)))
         self.poll_seconds = max(0.2, float(app.config.get("JOB_POLL_SECONDS", 1.0)))
+        self.retry_base_seconds = max(0.0, float(app.config.get("JOB_RETRY_BASE_SECONDS", 2.0)))
+        self.retry_max_seconds = max(0.0, float(app.config.get("JOB_RETRY_MAX_SECONDS", 30.0)))
+
+    def _retry_delay(self, attempt: int) -> float:
+        """Exponential backoff with jitter for the next worker attempt."""
+        return retry_delay(
+            attempt,
+            base_seconds=self.retry_base_seconds,
+            max_seconds=self.retry_max_seconds,
+        )
 
     def start(self) -> None:
         if self.running:
@@ -671,17 +708,24 @@ class JobManager:
                     row = conn.execute(
                         "UPDATE jobs SET status='VALIDATING', progress=25, "
                         "message='Validating conversion options…', heartbeat_at=?, "
-                        "started_at=COALESCE(started_at, ?), attempts=attempts+1 "
+                        "started_at=COALESCE(started_at, ?), next_attempt_at=NULL, attempts=attempts+1 "
                         "WHERE id = (SELECT id FROM jobs WHERE status='QUEUED' "
+                        "AND (next_attempt_at IS NULL OR next_attempt_at <= ?) "
                         "ORDER BY priority DESC, created_at ASC LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id",
-                        (now, now),
+                        (now, now, now),
                     ).fetchone()
                     conn.commit()
                     result = row["id"] if row else None
                 else:
                     # SQLite is single-process (development); a lock covers select+update.
                     with self._claim_lock:
-                        row = query_one(conn, "SELECT id FROM jobs WHERE status='QUEUED' ORDER BY priority DESC, created_at ASC LIMIT 1")
+                        row = query_one(
+                            conn,
+                            "SELECT id FROM jobs WHERE status='QUEUED' "
+                            "AND (next_attempt_at IS NULL OR next_attempt_at <= ?) "
+                            "ORDER BY priority DESC, created_at ASC LIMIT 1",
+                            (now,),
+                        )
                         if row is None:
                             conn.commit()
                             result = None
@@ -689,7 +733,7 @@ class JobManager:
                             updated = conn.execute(
                                 "UPDATE jobs SET status='VALIDATING', progress=25, "
                                 "message='Validating conversion options…', heartbeat_at=?, "
-                                "started_at=COALESCE(started_at, ?), attempts=attempts+1 "
+                                "started_at=COALESCE(started_at, ?), next_attempt_at=NULL, attempts=attempts+1 "
                                 "WHERE id=? AND status='QUEUED'",
                                 (now, now, row["id"]),
                             )
@@ -779,13 +823,13 @@ class JobManager:
                 conn = get_db("maintenance:recovery")
                 cutoff = (datetime.now(timezone.utc) - timedelta(minutes=self.stale_minutes)).isoformat()
                 exhausted = conn.execute(
-                    "UPDATE jobs SET status='FAILED', error=?, message='Job interrupted.', completed_at=?, heartbeat_at=? "
+                    "UPDATE jobs SET status='FAILED', error=?, message='Job interrupted.', completed_at=?, heartbeat_at=?, next_attempt_at=NULL "
                     "WHERE status IN ('VALIDATING','PROCESSING','FINALIZING') "
                     "AND COALESCE(heartbeat_at, started_at, created_at) < ? AND attempts >= ?",
                     ("The conversion was interrupted too many times. Please retry.", utcnow(), utcnow(), cutoff, self.max_attempts),
                 )
                 requeued = conn.execute(
-                    "UPDATE jobs SET status='QUEUED', progress=15, message=?, error=NULL, started_at=NULL, heartbeat_at=? "
+                    "UPDATE jobs SET status='QUEUED', progress=15, message=?, error=NULL, started_at=NULL, next_attempt_at=NULL, heartbeat_at=? "
                     "WHERE status IN ('VALIDATING','PROCESSING','FINALIZING') "
                     "AND COALESCE(heartbeat_at, started_at, created_at) < ? AND attempts < ?",
                     ("Resuming after an interruption…", utcnow(), cutoff, self.max_attempts),
@@ -855,13 +899,27 @@ class JobManager:
                     return
                 attempts = int(row["attempts"] or 1)
                 if attempts < self.max_attempts:
+                    delay = self._retry_delay(attempts)
+                    next_attempt = future_utc_iso(delay)
                     conn.execute(
-                        "UPDATE jobs SET status='QUEUED', progress=15, message=?, started_at=NULL, heartbeat_at=? WHERE id=?",
-                        (f"Retrying after an error (attempt {attempts + 1} of {self.max_attempts})…", utcnow(), job_id),
+                        "UPDATE jobs SET status='QUEUED', progress=15, message=?, error=?, "
+                        "started_at=NULL, next_attempt_at=?, heartbeat_at=? WHERE id=?",
+                        (
+                            f"Retrying after an error (attempt {attempts + 1} of {self.max_attempts}).",
+                            safe,
+                            next_attempt,
+                            utcnow(),
+                            job_id,
+                        ),
+                    )
+                    self.app.logger.warning(
+                        "Job %s requeued in %.2fs after an unexpected error (attempt %s/%s).",
+                        job_id, delay, attempts, self.max_attempts,
                     )
                 else:
                     conn.execute(
-                        "UPDATE jobs SET status='FAILED', error=?, message='Conversion failed.', completed_at=?, heartbeat_at=? WHERE id=?",
+                        "UPDATE jobs SET status='FAILED', error=?, message='Conversion failed.', "
+                        "completed_at=?, heartbeat_at=?, next_attempt_at=NULL WHERE id=?",
                         (safe, utcnow(), utcnow(), job_id),
                     )
                 conn.commit()
@@ -1005,15 +1063,33 @@ class JobManager:
         attempts = int(row["attempts"] or 1)
         retryable = not isinstance(exc, (ValueError, ProcessingTimeout))
         if retryable and attempts < self.max_attempts:
+            delay = self._retry_delay(attempts)
+            next_attempt = future_utc_iso(delay)
             conn.execute(
-                "UPDATE jobs SET status='QUEUED', progress=15, message=?, error=?, started_at=NULL, heartbeat_at=? WHERE id=?",
-                (f"Retrying after a temporary error (attempt {attempts + 1} of {self.max_attempts})…", safe, utcnow(), job_id),
+                "UPDATE jobs SET status='QUEUED', progress=15, message=?, error=?, "
+                "started_at=NULL, next_attempt_at=?, heartbeat_at=? WHERE id=?",
+                (
+                    f"Retrying after a temporary error (attempt {attempts + 1} of {self.max_attempts}).",
+                    safe,
+                    next_attempt,
+                    utcnow(),
+                    job_id,
+                ),
             )
-            log_event(conn, "job_retry", f"Retry {attempts + 1}/{self.max_attempts}: {safe[:200]}", row["user_id"])
-            self.app.logger.warning("Job %s requeued (attempt %s/%s): %s", job_id, attempts, self.max_attempts, safe[:200])
+            log_event(
+                conn,
+                "job_retry",
+                f"Retry {attempts + 1}/{self.max_attempts} in {delay:.1f}s: {safe[:200]}",
+                row["user_id"],
+            )
+            self.app.logger.warning(
+                "Job %s requeued in %.2fs (attempt %s/%s): %s",
+                job_id, delay, attempts, self.max_attempts, safe[:200],
+            )
         else:
             conn.execute(
-                "UPDATE jobs SET status='FAILED', error=?, message='Conversion failed.', progress=?, completed_at=?, heartbeat_at=? WHERE id=?",
+                "UPDATE jobs SET status='FAILED', error=?, message='Conversion failed.', progress=?, "
+                "completed_at=?, heartbeat_at=?, next_attempt_at=NULL WHERE id=?",
                 (safe, progress_value, utcnow(), utcnow(), job_id),
             )
             log_event(conn, "job_failed", f"Job failed: {safe[:200]}", row["user_id"])

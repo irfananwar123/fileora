@@ -27,6 +27,9 @@ from decimal import Decimal, InvalidOperation
 from urllib.parse import quote, urlparse
 
 from .db import query_one, utcnow
+from .logging_config import redact_text
+from .resilience import IDEMPOTENT_HTTP_METHODS, RETRYABLE_HTTP_STATUSES, parse_retry_after, retry_delay
+from .tracing import outbound_http_span, set_span_http_status
 
 logger = logging.getLogger(__name__)
 
@@ -184,30 +187,133 @@ def _customer_details(config, user: dict) -> dict:
     return details
 
 
-def _request_json(method: str, url: str, *, headers: dict, payload: dict | None = None, timeout: int = 15) -> dict:
+def _set_retry_attempt(span, attempt: int) -> None:
+    if span is None:
+        return
+    try:
+        span.set_attribute("fileora.retry.attempts", int(attempt))
+    except Exception:
+        pass
+
+
+def _request_json(
+    method: str,
+    url: str,
+    *,
+    headers: dict,
+    payload: dict | None = None,
+    timeout: float = 15,
+    max_retries: int = 0,
+    retry_base_seconds: float = 0.5,
+    retry_max_seconds: float = 8.0,
+) -> dict:
+    """Call a provider JSON endpoint with a timeout and safe retries.
+
+    Retries happen only for idempotent methods (GET/HEAD/OPTIONS) and only on
+    transient failures: network errors/timeouts and HTTP 408/425/429/5xx.
+    POST calls (such as creating a payment order) are attempted once so a
+    timeout can never duplicate an order or charge.
+    """
+    method_upper = str(method or "GET").upper()
+    idempotent = method_upper in IDEMPOTENT_HTTP_METHODS
+    retries = max(0, int(max_retries)) if idempotent else 0
+    attempts = retries + 1
+    base_seconds = max(0.0, float(retry_base_seconds or 0.0))
+    max_seconds = max(0.0, float(retry_max_seconds or 0.0))
+    try:
+        timeout_seconds = max(1.0, float(timeout))
+    except (TypeError, ValueError):
+        timeout_seconds = 15.0
     data = None
     if payload is not None:
         data = json.dumps(payload).encode("utf-8")
-    request = urllib.request.Request(url, data=data, method=method, headers=headers)
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            raw = response.read().decode("utf-8", "replace")
-        parsed = json.loads(raw or "{}")
-        if not isinstance(parsed, dict):
-            raise CashfreeError("The payment provider returned an unexpected response.", 502)
-        return parsed
-    except urllib.error.HTTPError as exc:
-        try:
-            detail = exc.read(2000).decode("utf-8", "replace")
-        except Exception:
-            detail = ""
-        logger.error("Cashfree %s request failed with HTTP %s: %s", method, exc.code, detail[:500])
-        raise CashfreeError("The payment provider did not accept the request. Please try again.", 502) from exc
-    except CashfreeError:
-        raise
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
-        logger.exception("Cashfree %s request could not be completed", method)
-        raise CashfreeError("The payment provider is temporarily unavailable. Please try again in a moment.", 503) from exc
+
+    with outbound_http_span(method_upper, url) as span:
+        for attempt in range(1, attempts + 1):
+            _set_retry_attempt(span, attempt)
+            request = urllib.request.Request(url, data=data, method=method_upper, headers=headers)
+            try:
+                with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
+                    status = getattr(response, "status", None)
+                    if status is None:
+                        getcode = getattr(response, "getcode", None)
+                        status = getcode() if callable(getcode) else None
+                    if status is not None:
+                        set_span_http_status(span, int(status))
+                    raw = response.read().decode("utf-8", "replace")
+                parsed = json.loads(raw or "{}")
+                if not isinstance(parsed, dict):
+                    raise CashfreeError("The payment provider returned an unexpected response.", 502)
+                return parsed
+            except urllib.error.HTTPError as exc:
+                try:
+                    detail = exc.read(2000).decode("utf-8", "replace")
+                except Exception:
+                    detail = ""
+                finally:
+                    try:
+                        exc.close()
+                    except Exception:
+                        pass
+                transient = int(exc.code) in RETRYABLE_HTTP_STATUSES
+                if transient and attempt < attempts:
+                    hint = parse_retry_after(exc.headers.get("Retry-After") if exc.headers else None)
+                    if hint is None or hint <= max_seconds:
+                        delay = retry_delay(
+                            attempt,
+                            base_seconds=base_seconds,
+                            max_seconds=max_seconds,
+                        )
+                        if hint is not None:
+                            delay = min(max_seconds, max(delay, hint))
+                        logger.warning(
+                            "Cashfree %s request failed with HTTP %s; retrying in %.2fs (attempt %s/%s).",
+                            method_upper,
+                            exc.code,
+                            delay,
+                            attempt + 1,
+                            attempts,
+                        )
+                        if delay > 0:
+                            time.sleep(delay)
+                        continue
+                    logger.warning(
+                        "Cashfree %s request failed with HTTP %s; provider Retry-After %.1fs exceeds retry limit, not retrying.",
+                        method_upper,
+                        exc.code,
+                        hint,
+                    )
+                set_span_http_status(span, int(exc.code), error=True)
+                logger.error(
+                    "Cashfree %s request failed with HTTP %s: %s",
+                    method_upper,
+                    exc.code,
+                    redact_text(detail)[:500],
+                )
+                raise CashfreeError("The payment provider did not accept the request. Please try again.", 502) from exc
+            except CashfreeError:
+                raise
+            except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+                if attempt < attempts:
+                    delay = retry_delay(
+                        attempt,
+                        base_seconds=base_seconds,
+                        max_seconds=max_seconds,
+                    )
+                    logger.warning(
+                        "Cashfree %s request failed (%s); retrying in %.2fs (attempt %s/%s).",
+                        method_upper,
+                        type(exc).__name__,
+                        delay,
+                        attempt + 1,
+                        attempts,
+                    )
+                    if delay > 0:
+                        time.sleep(delay)
+                    continue
+                logger.exception("Cashfree %s request could not be completed", method_upper)
+                raise CashfreeError("The payment provider is temporarily unavailable. Please try again in a moment.", 503) from exc
+    raise CashfreeError("The payment provider is temporarily unavailable. Please try again in a moment.", 503)
 
 
 def create_cashfree_order(
@@ -242,6 +348,9 @@ def create_cashfree_order(
             "x-client-secret": secret,
         },
         payload=payload,
+        timeout=float(_setting(config, "CASHFREE_TIMEOUT_SECONDS", 15)),
+        # Order creation is not idempotent: never retry it automatically.
+        max_retries=0,
     )
     if not response.get("payment_session_id"):
         logger.error("Cashfree order response lacked payment_session_id for %s", order_id)
@@ -260,6 +369,10 @@ def fetch_cashfree_order(config, order_id: str) -> dict:
             "x-client-id": app_id,
             "x-client-secret": secret,
         },
+        timeout=float(_setting(config, "CASHFREE_TIMEOUT_SECONDS", 15)),
+        max_retries=int(_setting(config, "CASHFREE_MAX_RETRIES", 2)),
+        retry_base_seconds=float(_setting(config, "CASHFREE_RETRY_BASE_SECONDS", 0.5)),
+        retry_max_seconds=float(_setting(config, "CASHFREE_RETRY_MAX_SECONDS", 8.0)),
     )
     return response
 

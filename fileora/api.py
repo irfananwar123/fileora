@@ -8,7 +8,6 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from flask import Blueprint, current_app, jsonify, request
-from werkzeug.security import check_password_hash, generate_password_hash
 
 from .billing import (
     BillingConfigError,
@@ -38,10 +37,12 @@ from .db import get_db, log_event, query_all, query_one, setting, utcnow
 from .entitlements import entitlements
 from .jobs import job_to_dict
 from .plans import plan_payload
+from .rate_limit import user_retry_after
 from .security import (
     admin_required,
     csrf_token,
     current_user,
+    hash_password,
     login_required,
     normalize_email,
     valid_email,
@@ -154,9 +155,13 @@ def ads():
 def _pagination() -> tuple[int, int]:
     try:
         page = max(1, int(request.args.get("page", 1)))
-    except ValueError:
+    except (TypeError, ValueError):
         page = 1
-    return page, min(100, max(1, int(request.args.get("per_page", 10))))
+    try:
+        per_page = min(100, max(1, int(request.args.get("per_page", 10))))
+    except (TypeError, ValueError):
+        per_page = 10
+    return page, per_page
 
 
 def _bool(value) -> bool:
@@ -166,6 +171,13 @@ def _bool(value) -> bool:
 def _int(value) -> int:
     """PostgreSQL SUM(BIGINT) returns Decimal; keep JSON numeric on both engines."""
     return int(value or 0)
+
+
+def _too_many_requests(retry: int, message: str = "Too many requests. Please wait a moment and try again."):
+    response = jsonify({"error": message})
+    response.status_code = 429
+    response.headers["Retry-After"] = str(retry)
+    return response
 
 
 @api_bp.get("/tools")
@@ -260,6 +272,15 @@ def update_profile():
 @login_required
 def update_password():
     user = current_user()
+    retry = user_retry_after(
+        current_app.config,
+        "password-change",
+        user["id"],
+        int(current_app.config.get("PASSWORD_CHANGE_RATE_LIMIT", 10)),
+        int(current_app.config.get("PASSWORD_CHANGE_RATE_WINDOW", 300)),
+    )
+    if retry is not None:
+        return _too_many_requests(retry, "Too many password change attempts. Please wait a few minutes and try again.")
     data = request.get_json(silent=True) or {}
     current = str(data.get("current", ""))
     new = str(data.get("new", ""))
@@ -272,7 +293,7 @@ def update_password():
     if new == current:
         return jsonify({"error": "Choose a new password that is different from the current one."}), 400
     conn = get_db()
-    conn.execute("UPDATE users SET password_hash=? WHERE id=?", (generate_password_hash(new), user["id"]))
+    conn.execute("UPDATE users SET password_hash=? WHERE id=?", (hash_password(new), user["id"]))
     log_event(conn, "password_changed", "Password changed", user["id"], request.remote_addr)
     return jsonify({"ok": True})
 
@@ -444,14 +465,18 @@ def change_role(user_id: str):
     role = data.get("role")
     if role not in {"user", "admin"}:
         return jsonify({"error": "Invalid role."}), 400
+    if user_id == current_user()["id"]:
+        # Prevents accidental self-lockout and the last-admin race; another
+        # administrator must perform any role change for this account.
+        return jsonify({"error": "You cannot change your own administrator role."}), 400
     conn = get_db()
-    target = query_one(conn, "SELECT id FROM users WHERE id=?", (user_id,))
+    target = query_one(conn, "SELECT id,role FROM users WHERE id=?", (user_id,))
     if not target:
         return jsonify({"error": "User not found."}), 404
-    admin = query_one(conn, "SELECT COUNT(*) AS n FROM users WHERE role='admin'")["n"]
-    current = query_one(conn, "SELECT role FROM users WHERE id=?", (user_id,))
-    if current["role"] == "admin" and role == "user" and admin <= 1:
-        return jsonify({"error": "At least one administrator must remain."}), 400
+    if target["role"] == "admin" and role == "user":
+        admin = query_one(conn, "SELECT COUNT(*) AS n FROM users WHERE role='admin'")["n"]
+        if admin <= 1:
+            return jsonify({"error": "At least one administrator must remain."}), 400
     conn.execute("UPDATE users SET role=? WHERE id=?", (role, user_id))
     log_event(conn, "role_changed", f"Role changed to {role}", current_user()["id"], request.remote_addr)
     return jsonify({"ok": True})
@@ -500,9 +525,18 @@ def billing_checkout():
             ),
             403,
         )
+    user = current_user()
+    retry = user_retry_after(
+        current_app.config,
+        "billing-checkout",
+        user["id"],
+        int(current_app.config.get("BILLING_CHECKOUT_RATE_LIMIT", 10)),
+        int(current_app.config.get("BILLING_CHECKOUT_RATE_WINDOW", 300)),
+    )
+    if retry is not None:
+        return _too_many_requests(retry, "Too many checkout attempts. Please wait a few minutes and try again.")
     data = request.get_json(silent=True) or {}
     provider = str(data.get("provider", "cashfree")).strip().lower()
-    user = current_user()
 
     if provider == "cashfree":
         config = current_app.config
@@ -659,6 +693,16 @@ def billing_order_status(order_id: str):
         return jsonify(_billing_order_payload(order, paid=False, provider_status="REFUNDED"))
     if order["status"] == "FAILED":
         return jsonify(_billing_order_payload(order, paid=False, provider_status="FAILED"))
+
+    retry = user_retry_after(
+        current_app.config,
+        "billing-status",
+        user["id"],
+        int(current_app.config.get("BILLING_STATUS_RATE_LIMIT", 60)),
+        int(current_app.config.get("BILLING_STATUS_RATE_WINDOW", 60)),
+    )
+    if retry is not None:
+        return _too_many_requests(retry, "Too many payment status checks. Please wait a moment and try again.")
 
     config = current_app.config
     try:
@@ -1006,7 +1050,13 @@ def admin_simulate_tier():
     if tier:
         resp.set_cookie("fileora_sim_tier", tier, httponly=True, samesite="Lax", secure=bool(current_app.config.get("SESSION_COOKIE_SECURE")), path="/")
     else:
-        resp.delete_cookie("fileora_sim_tier", path="/")
+        resp.delete_cookie(
+            "fileora_sim_tier",
+            path="/",
+            httponly=True,
+            samesite="Lax",
+            secure=bool(current_app.config.get("SESSION_COOKIE_SECURE")),
+        )
     return resp
 from io import BytesIO
 from flask import send_file

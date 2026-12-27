@@ -7,3 +7,9 @@ venv/
 instance/
 .pytest_cache/
 .DS_Store
+
+# Local test output and scratch databases must never be committed.
+/pytest_output*.txt
+/test_output.txt
+/tmp_test/
+/backups/

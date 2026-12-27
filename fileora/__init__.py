@@ -6,21 +6,32 @@ import atexit
 import gzip
 import logging
 import secrets
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from flask import Flask, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, g, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.middleware.proxy_fix import ProxyFix
-from werkzeug.security import check_password_hash, generate_password_hash
 
 from .client_ip import verify_signed_client_ip
 from .config import Config, DevelopmentConfig, ProductionConfig
 from .db import close_db, connect_db, init_db, init_pool, is_postgres, query_one
 from .demo import DEMO_ACCOUNTS
 from .jobs import JobManager
+from .logging_config import (
+    REQUEST_ID_HEADER,
+    configure_logging,
+    current_log_user_id,
+    current_request_id,
+    reset_request_context,
+    resolve_request_id,
+    set_request_context,
+    set_request_user_id,
+)
 from .rate_limit import retry_after_for
-from .security import bearer_token, csrf_token, native_bearer_api_path
+from .security import bearer_token, check_stored_password, csrf_token, hash_password, native_bearer_api_path
+from .tracing import configure_tracing, end_request_trace, finish_request_span, start_request_span
 
 logger = logging.getLogger(__name__)
 DEV_SECRET = "fileora-dev-secret-change-me"
@@ -49,6 +60,10 @@ def create_app(config_object=None) -> Flask:
         if not app.config.get("DATABASE_URL"):
             raise RuntimeError("DATABASE_URL must be configured for PostgreSQL in production.")
 
+    configure_logging(app)
+    configure_tracing(app)
+    access_logger = logging.getLogger("fileora.access")
+
     upload_root = Path(app.config.get("FILEORA_UPLOAD_ROOT") or (root / "instance" / "files"))
     app.config["UPLOAD_ROOT"] = str(upload_root)
     upload_root.mkdir(parents=True, exist_ok=True)
@@ -58,6 +73,26 @@ def create_app(config_object=None) -> Flask:
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=count, x_proto=count, x_host=count, x_port=count)
 
     app.teardown_appcontext(close_db)
+
+    @app.before_request
+    def assign_request_id():
+        """Correlate every request with a validated or generated ID."""
+        request_id = resolve_request_id(request.headers.get(REQUEST_ID_HEADER))
+        g._request_id = request_id
+        g._request_started = time.perf_counter()
+        g._request_initial_uid = session.get("uid")
+        set_request_context(request_id, None)
+        return None
+
+    @app.before_request
+    def start_request_trace():
+        start_request_span(app)
+        return None
+
+    @app.teardown_request
+    def clear_request_logging_context(error):
+        end_request_trace(error)
+        reset_request_context()
 
     @app.before_request
     def trust_cloudflare_client_ip():
@@ -171,7 +206,7 @@ def create_app(config_object=None) -> Flask:
         if request.endpoint == "static" or request.path.startswith("/static/"):
             return None
         csrf_token()  # Ensure every session has a token for meta tags/forms.
-        if request.path.startswith("/api/webhooks/"):
+        if request.endpoint == "api.billing_webhook":
             return None  # Billing providers authenticate with their own signatures.
         if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
             origin = request.headers.get("Origin")
@@ -246,6 +281,13 @@ def create_app(config_object=None) -> Flask:
         }
 
     @app.after_request
+    def attach_request_id(response):
+        request_id = getattr(g, "_request_id", None) or current_request_id()
+        if request_id:
+            response.headers.setdefault(REQUEST_ID_HEADER, request_id)
+        return response
+
+    @app.after_request
     def security_headers(response):
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
@@ -301,6 +343,41 @@ def create_app(config_object=None) -> Flask:
         response.headers["Content-Encoding"] = "gzip"
         response.headers["Content-Length"] = str(len(compressed))
         response.headers["Vary"] = "Accept-Encoding"
+        return response
+
+    @app.after_request
+    def finish_request_trace(response):
+        finish_request_span(response, user_id=current_log_user_id())
+        return response
+
+    @app.after_request
+    def log_request(response):
+        """Emit one structured access log per non-static request."""
+        path = request.path or "/"
+        if request.endpoint == "static" or path.startswith("/static/"):
+            return response
+        started = getattr(g, "_request_started", None)
+        duration_ms = round((time.perf_counter() - started) * 1000, 2) if started is not None else None
+        user = getattr(g, "_current_user", None) or getattr(g, "_mobile_user", None)
+        uid = user.get("id") if isinstance(user, dict) else None
+        uid = (
+            uid
+            or session.get("uid")
+            or getattr(g, "_request_initial_uid", None)
+            or current_log_user_id()
+        )
+        set_request_user_id(str(uid) if uid else None)
+        http = {
+            "method": request.method,
+            "path": path[:300],
+            "status": int(response.status_code),
+            "duration_ms": duration_ms,
+        }
+        access_logger.log(
+            logging.ERROR if response.status_code >= 500 else logging.INFO,
+            "request completed",
+            extra={"http": http},
+        )
         return response
 
     from .api import api_bp
@@ -376,7 +453,7 @@ def _seed(app: Flask) -> None:
             _bootstrap_admin(app, conn, now)
         elif query_one(conn, "SELECT COUNT(*) AS n FROM users")["n"] == 0:
             users = [
-                (uuid.uuid4().hex, name, email, generate_password_hash(password), role, plan, now)
+                (uuid.uuid4().hex, name, email, hash_password(password), role, plan, now)
                 for name, email, password, role, plan in DEMO_ACCOUNTS
             ]
             conn.executemany(
@@ -414,24 +491,24 @@ def _bootstrap_admin(app: Flask, conn, now: str) -> None:
         conn.execute(
             "INSERT INTO users (id,name,email,password_hash,role,plan,created_at) "
             "VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
-            (uuid.uuid4().hex, "Fileora Admin", email, generate_password_hash(password), "admin", "Team", now),
+            (uuid.uuid4().hex, "Fileora Admin", email, hash_password(password), "admin", "Team", now),
         )
         logger.info("Production administrator account created from environment variables.")
         return
 
     if app.config.get("FILEORA_ADMIN_SYNC"):
-        password_matches = check_password_hash(row["password_hash"], password)
+        password_matches = check_stored_password(row["password_hash"], password)
         if not password_matches or row["role"] != "admin":
             conn.execute(
                 "UPDATE users SET role='admin', password_hash=? WHERE id=?",
-                (generate_password_hash(password), row["id"]),
+                (hash_password(password), row["id"]),
             )
             logger.info("Production administrator credentials synchronized from environment variables.")
         return
 
     if row["role"] != "admin":
         logger.warning("The configured administrator email belongs to a non-admin account; run scripts/manage_admin.py promote.")
-    elif not check_password_hash(row["password_hash"], password):
+    elif not check_stored_password(row["password_hash"], password):
         logger.warning(
             "An administrator exists for the configured email but its password differs from FILEORA_ADMIN_PASSWORD; "
             "set FILEORA_ADMIN_SYNC=1 or run scripts/manage_admin.py set-password."

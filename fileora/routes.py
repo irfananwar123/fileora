@@ -5,7 +5,6 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from flask import Blueprint, Response, abort, current_app, flash, jsonify, redirect, render_template, request, send_from_directory, session, url_for
-from werkzeug.security import generate_password_hash
 
 from .db import get_db, is_postgres, log_event, query_one, utcnow
 from .demo import is_legacy_demo_account
@@ -14,11 +13,13 @@ from .security import (
     admin_required,
     csrf_token,
     current_user,
+    hash_password,
     login_required,
     login_user,
     logout_user,
     new_id,
     normalize_email,
+    upgrade_password_hash,
     valid_email,
     validate_password,
     verify_password,
@@ -314,6 +315,10 @@ def login():
             sleep_auth_delay(current_app, 1)
             return render_login(401)
         clear_scope_key("web-login", f"{ip}|{email}")
+        try:
+            upgrade_password_hash(conn, row["id"], row["password_hash"], password)
+        except Exception:
+            current_app.logger.exception("Could not upgrade the stored password hash")
         conn.execute("UPDATE users SET last_login_at=? WHERE id=?", (utcnow(), row["id"]))
         log_event(conn, "login", "Signed in", row["id"], request.remote_addr)
         login_user(row["id"], row["role"])
@@ -366,7 +371,7 @@ def register():
                         user_id = new_id()
                         conn.execute(
                             "INSERT INTO users (id,name,email,password_hash,role,plan,created_at,last_login_at) VALUES (?,?,?,?,?,?,?,?)",
-                            (user_id, name, email, generate_password_hash(password), "user", "Free", utcnow(), utcnow()),
+                            (user_id, name, email, hash_password(password), "user", "Free", utcnow(), utcnow()),
                         )
                         log_event(conn, "registered", "New account created", user_id, request.remote_addr)
                         login_user(user_id, "user")

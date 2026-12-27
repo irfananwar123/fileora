@@ -138,7 +138,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     created_at TEXT NOT NULL,
     started_at TEXT,
     completed_at TEXT,
-    heartbeat_at TEXT
+    heartbeat_at TEXT,
+    next_attempt_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_jobs_user_created ON jobs(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
@@ -201,7 +202,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     created_at TEXT NOT NULL,
     started_at TEXT,
     completed_at TEXT,
-    heartbeat_at TEXT
+    heartbeat_at TEXT,
+    next_attempt_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_jobs_user_created ON jobs(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
@@ -765,6 +767,7 @@ def ensure_schema_upgrades() -> None:
                 "ALTER TABLE jobs ADD COLUMN IF NOT EXISTS heartbeat_at TEXT",
                 "ALTER TABLE jobs ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0",
                 "ALTER TABLE jobs ADD COLUMN IF NOT EXISTS priority INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE jobs ADD COLUMN IF NOT EXISTS next_attempt_at TEXT",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS pro_expires_at TEXT",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_tier TEXT NOT NULL DEFAULT 'FREE'",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS subscription_status TEXT NOT NULL DEFAULT 'INACTIVE'",
@@ -797,6 +800,8 @@ def ensure_schema_upgrades() -> None:
             conn.execute("ALTER TABLE jobs ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0")
         if "priority" not in columns:
             conn.execute("ALTER TABLE jobs ADD COLUMN priority INTEGER NOT NULL DEFAULT 0")
+        if "next_attempt_at" not in columns:
+            conn.execute("ALTER TABLE jobs ADD COLUMN next_attempt_at TEXT")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_jobs_queue ON jobs(status, priority, created_at)")
         user_columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
         if "pro_expires_at" not in user_columns:
