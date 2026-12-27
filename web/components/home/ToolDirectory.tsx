@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { ArrowUpRight, Lock, Search } from "lucide-react";
 import {
+  ALL_TOOLS,
   CATEGORIES,
   MASCOTS,
   TOOLS,
@@ -49,7 +50,7 @@ function matches(tool: Tool, query: string): boolean {
   return [...expanded].every((part) => haystack.includes(part));
 }
 
-export default function ToolDirectory() {
+export default function ToolDirectory({ includeExtras = false }: { includeExtras?: boolean }) {
   const { account, accountReady, plan } = useStudio();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
@@ -57,6 +58,7 @@ export default function ToolDirectory() {
   const [view, setView] = useState<"my" | "all">("all");
   const guestLocked = accountReady && !account;
   const myTier: PlanTier = (plan.planTier as PlanTier) || (plan.effective === "PRO" ? "PRO_10" : "FREE");
+  const sourceTools = includeExtras ? ALL_TOOLS : TOOLS;
 
   // "My plan tools" keeps tier-gated tools the user may actually use:
   // tier rank must be satisfied, and FREE users may run one high-tier
@@ -69,7 +71,7 @@ export default function ToolDirectory() {
   };
 
   const filtered = useMemo(
-    () => TOOLS.filter((tool) => {
+    () => sourceTools.filter((tool) => {
       if (category !== "all" && tool.category !== category) return false;
       const intentDef = INTENTS.find((i) => i.id === intent);
       if (intentDef?.ids && !intentDef.ids.has(tool.id)) return false;
@@ -77,7 +79,7 @@ export default function ToolDirectory() {
       if (view === "my") return canUseToolByTier(tool.id);
       return true;
     }),
-    [query, category, intent, view, myTier],
+    [sourceTools, query, category, intent, view, myTier],
   );
 
   return (
@@ -92,6 +94,19 @@ export default function ToolDirectory() {
             onClick={() => { setIntent(entry.id); setCategory("all"); }}
           >
             {entry.label}
+          </button>
+        ))}
+      </div>
+      <div className="filter-row filter-row--chips filter-row--categories" role="group" aria-label="Filter tools by category">
+        {CATEGORIES.map((entry) => (
+          <button
+            key={entry.id}
+            type="button"
+            className={`chip${category === entry.id ? " is-active" : ""}`}
+            aria-pressed={category === entry.id}
+            onClick={() => { setCategory(entry.id); setIntent("all"); }}
+          >
+            {entry.name}
           </button>
         ))}
       </div>
@@ -112,7 +127,7 @@ export default function ToolDirectory() {
             <button type="button" className={`chip ${view === "all" ? "is-active" : ""}`} onClick={() => setView("all")}>All Plans</button>
           </div>
           <span className="tool-toolbar__count num">
-            {filtered.length} of {TOOLS.length} tools
+            {filtered.length} of {sourceTools.length} tools
           </span>
         </div>
       </div>

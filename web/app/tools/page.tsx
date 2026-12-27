@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import ToolDirectory from "@/components/home/ToolDirectory";
-import StudioExtras from "@/components/home/StudioExtras";
-import { STUDIO_EXTRAS } from "@/lib/tools";
+import { ALL_TOOLS, STUDIO_EXTRAS } from "@/lib/tools";
 
 export const metadata: Metadata = {
   title: "All PDF tools",
@@ -14,11 +13,12 @@ export default function ToolsPage() {
       <section className="hero" style={{ paddingBottom: 0 }}>
         <div className="shell">
           <div className="section-head__copy" style={{ maxWidth: 780 }}>
-            <span className="eyebrow eyebrow--lime">31 core tools + {STUDIO_EXTRAS.length} studio extras</span>
+            <span className="eyebrow eyebrow--lime">All {ALL_TOOLS.length} tools - {ALL_TOOLS.length - STUDIO_EXTRAS.length} core + {STUDIO_EXTRAS.length} studio</span>
             <h1 className="section-title">Every PDF chore, one shelf.</h1>
             <p className="section-sub">
-              Browse by category or search by what you are trying to do. Each card opens a dedicated workspace with
-              live previews, mascots and private processing.
+              Search all {ALL_TOOLS.length} tools, filter by task or category, or tap All tools above for the
+              full-screen quick switcher. Each card opens a dedicated workspace with live previews, mascots and
+              private processing.
             </p>
           </div>
         </div>
@@ -26,9 +26,7 @@ export default function ToolsPage() {
 
       <section className="section" aria-label="All tools">
         <div className="shell">
-          <ToolDirectory />
-
-          <StudioExtras />
+          <ToolDirectory includeExtras />
         </div>
       </section>
     </>

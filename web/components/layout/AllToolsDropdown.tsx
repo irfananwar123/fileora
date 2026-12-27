@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Search, Star } from "lucide-react";
+import { Search, Star, X } from "lucide-react";
 import { ALL_TOOLS, CATEGORIES } from "@/lib/tools";
 
 function groupByCategory() {
@@ -114,7 +114,9 @@ export default function AllToolsDropdown() {
             <strong>All Tools</strong>
             <span>{ALL_TOOLS.length} tools</span>
           </div>
-          <button type="button" className="tools-dd__close" aria-label="Close" onClick={() => setOpen(false)}>×</button>
+          <button type="button" className="tools-dd__close" aria-label="Close" onClick={() => setOpen(false)}>
+            <X size={20} aria-hidden="true" />
+          </button>
         </div>
 
         <div className="tools-dd__layout">

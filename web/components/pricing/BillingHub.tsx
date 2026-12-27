@@ -26,7 +26,8 @@ import {
   type PlanUi,
 } from "@/lib/plans/ui";
 import { mobileFetch } from "@/lib/client/mobileAuth";
-import { startPlanCheckout } from "@/lib/client/billing";
+import { fetchBillingOrderStatus, startPlanCheckout } from "@/lib/client/billing";
+import { clearServerSessionCache } from "@/lib/client/serverJobs";
 
 function formatLimit(value: number | null, suffix: string) {
   return value === null ? `Unlimited ${suffix}` : `${value} ${suffix}`;
@@ -52,22 +53,98 @@ function priceFor(plan: PlanUi, currency: "USD" | "INR") {
 }
 
 export default function BillingHub() {
-  const { account, plan, refreshAccount, nativeApp, openAuth, toast } = useStudio() as any;
+  const { account, accountReady, plan, refreshAccount, nativeApp, openAuth, toast } = useStudio() as any;
   const [currency, setCurrency] = useState<"USD" | "INR">("INR");
   const [compareOpen, setCompareOpen] = useState(true);
   const [simTier, setSimTier] = useState<PlanTier>((plan.planTier as PlanTier) || "FREE");
   const [orders, setOrders] = useState<BillingOrder[]>([]);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [payNotice, setPayNotice] = useState<{ text: string; tone: "info" | "success" | "error"; orderId?: string } | null>(null);
+  const [returnOrderId] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      return new URLSearchParams(window.location.search).get("order_id");
+    } catch {
+      return null;
+    }
+  });
   const isAdmin = Boolean(account?.role === "admin");
   const adsEnabled = !(plan.adFree || isAdmin);
 
-  useEffect(() => {
+  async function loadOrders() {
     if (!account) { setOrders([]); return; }
-    mobileFetch("/api/billing/orders", { cache: "no-store" })
-      .then((r) => r.json())
-      .then((d) => setOrders(Array.isArray(d?.orders) ? d.orders : []))
-      .catch(() => setOrders([]));
+    try {
+      const response = await mobileFetch("/api/billing/orders", { cache: "no-store" });
+      const data = (await response.json().catch(() => ({}))) as { orders?: BillingOrder[] };
+      setOrders(Array.isArray(data?.orders) ? data.orders : []);
+    } catch {
+      setOrders([]);
+    }
+  }
+
+  useEffect(() => {
+    void loadOrders();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account?.id]);
+
+  async function verifyOrder(orderId: string, nativeOutcome?: "verified" | "failed") {
+    setBusyKey("status");
+    setPayNotice({ tone: "info", orderId, text: "Confirming your payment securely with the server." });
+    try {
+      const result = await fetchBillingOrderStatus(orderId);
+      if (result.requiresAuth) {
+        clearServerSessionCache();
+        refreshAccount?.();
+        setPayNotice({ tone: "error", orderId, text: result.error || "Sign in with the account used for payment to confirm this order." });
+        return;
+      }
+      if (result.error) {
+        setPayNotice({ tone: "error", orderId, text: result.error });
+        return;
+      }
+      if (result.paid) {
+        if (returnOrderId) {
+          try {
+            const url = new URL(window.location.href);
+            url.searchParams.delete("order_id");
+            window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+          } catch {
+            /* URL cleanup is optional */
+          }
+        }
+        setPayNotice({ tone: "success", text: "Payment confirmed. Your plan is active and limits are updated." });
+        toast?.("Payment confirmed. Your plan is active.", "success");
+        clearServerSessionCache();
+        await refreshAccount?.();
+        await loadOrders();
+        return;
+      }
+      if (result.status === "FAILED" || result.status === "REFUNDED") {
+        setPayNotice({ tone: "error", orderId, text: "Payment was not completed. No paid plan was activated." });
+        await loadOrders();
+        return;
+      }
+      setPayNotice({
+        tone: "info",
+        orderId,
+        text: nativeOutcome === "failed"
+          ? "Payment was cancelled or not completed. If money was deducted, check the payment status again in a moment."
+          : "Payment is not confirmed yet. If you completed payment, check the status again in a moment.",
+      });
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  useEffect(() => {
+    if (!returnOrderId || !accountReady) return;
+    if (!account) {
+      setPayNotice({ tone: "info", orderId: returnOrderId, text: "Sign in with the account used for payment to confirm your order." });
+      return;
+    }
+    void verifyOrder(returnOrderId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [returnOrderId, accountReady, account?.id]);
 
   async function applySim(next: PlanTier | "") {
     setSimTier((next || "FREE") as PlanTier);
@@ -87,6 +164,7 @@ export default function BillingHub() {
     const isFree = optionTier(option) === "FREE";
     if (isFree) return;
     setBusyKey(key);
+    setPayNotice(null);
     try {
       const result = await startPlanCheckout({
         planTier: planTierOf(option),
@@ -99,10 +177,17 @@ export default function BillingHub() {
           else window.location.href = `/login?next=${encodeURIComponent("/billing")}`;
           return;
         }
+        setPayNotice({ tone: "error", text: result.error });
         toast?.(result.error, "error");
+        return;
+      }
+      if (result.orderId) {
+        await verifyOrder(result.orderId, result.nativeOutcome);
       }
     } catch (e) {
-      toast?.(e instanceof Error ? e.message : "Checkout could not be started.", "error");
+      const message = e instanceof Error ? e.message : "Checkout could not be started.";
+      setPayNotice({ tone: "error", text: message });
+      toast?.(message, "error");
     } finally {
       setBusyKey(null);
     }
@@ -136,6 +221,33 @@ export default function BillingHub() {
 
   return (
     <div className="billing-hub">
+      {payNotice ? (
+        <div
+          className={`notice ${payNotice.tone === "error" ? "notice--warn" : "notice--info"}`}
+          role="status"
+          aria-live="polite"
+          style={{ marginBottom: 16 }}
+        >
+          <div>
+            <strong>
+              {payNotice.tone === "success" ? "Payment confirmed." : payNotice.tone === "error" ? "Payment not confirmed." : "Confirming payment."}
+            </strong>{" "}
+            {payNotice.text}
+            {payNotice.orderId && payNotice.tone !== "success" ? (
+              <button
+                type="button"
+                className="btn btn--small"
+                style={{ marginLeft: 10 }}
+                disabled={busyKey === "status"}
+                onClick={() => void verifyOrder(payNotice.orderId!)}
+              >
+                {busyKey === "status" ? "Checking..." : "Check payment status"}
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
       {isAdmin ? (
         <div className="billing-sim" aria-label="Admin tier preview simulator">
           <div>

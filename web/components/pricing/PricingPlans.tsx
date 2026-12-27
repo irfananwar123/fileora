@@ -24,7 +24,7 @@ export default function PricingPlans() {
   const [orderState, setOrderState] = useState<"idle" | "checking" | "pending" | "paid" | "failed">("idle");
   const [paymentNotice, setPaymentNotice] = useState<{ tone: "info" | "success" | "error"; title: string; text: string } | null>(null);
 
-  const checkOrderStatus = async (id: string) => {
+  const checkOrderStatus = async (id: string, nativeCancelled = false) => {
     setBusyKey("status");
     setOrderState("checking");
     setPaymentNotice({
@@ -70,8 +70,10 @@ export default function PricingPlans() {
       setOrderState("pending");
       setPaymentNotice({
         tone: "info",
-        title: "Payment pending.",
-        text: "The order is not marked paid yet. If you completed payment, check again in a moment.",
+        title: nativeCancelled ? "Payment not completed." : "Payment pending.",
+        text: nativeCancelled
+          ? "The checkout was cancelled or not completed. If money was deducted, check the payment status again in a moment."
+          : "The order is not marked paid yet. If you completed payment, check again in a moment.",
       });
     } catch (error) {
       setOrderState("failed");
@@ -117,6 +119,11 @@ export default function PricingPlans() {
         }
         setNotice(result.error);
         toast(result.error, "error");
+        return;
+      }
+      if (result.orderId) {
+        setOrderId(result.orderId);
+        await checkOrderStatus(result.orderId, result.nativeOutcome === "failed");
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : "Checkout could not be started.";

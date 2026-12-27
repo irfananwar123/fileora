@@ -1,4 +1,5 @@
 import { mobileFetch } from "@/lib/client/mobileAuth";
+import { startNativeCashfreeCheckout } from "@/lib/client/nativeCheckout";
 import { clearServerSessionCache, getServerSession } from "@/lib/client/serverJobs";
 
 type CashfreeCheckout = {
@@ -12,7 +13,16 @@ declare global {
   }
 }
 
-export type CheckoutResult = { ok: true } | { ok: false; error: string; requiresAuth?: boolean };
+export type CheckoutResult =
+  | { ok: true; orderId?: string; nativeOutcome?: "verified" | "failed" }
+  | { ok: false; error: string; requiresAuth?: boolean };
+
+export type BillingOrderStatus = {
+  status: string;
+  paid: boolean;
+  requiresAuth?: boolean;
+  error?: string;
+};
 
 async function loadCashfreeSdk(): Promise<void> {
   if (window.Cashfree) return;
@@ -58,7 +68,7 @@ export async function startPlanCheckout(opts: {
     }),
   });
   const data = (await response.json().catch(() => ({}))) as {
-    url?: string; paymentSessionId?: string; mode?: string; error?: string; plan?: string; billingCycle?: string;
+    url?: string; orderId?: string; paymentSessionId?: string; mode?: string; error?: string; plan?: string; billingCycle?: string;
   };
 
   if (response.status === 401) {
@@ -70,6 +80,30 @@ export async function startPlanCheckout(opts: {
   }
 
   if (data.paymentSessionId) {
+    if (opts.nativeApp) {
+      if (!data.orderId) {
+        return { ok: false, error: "The payment provider returned an incomplete checkout session. Please try again." };
+      }
+      try {
+        const outcome = await startNativeCashfreeCheckout({
+          orderId: data.orderId,
+          paymentSessionId: data.paymentSessionId,
+          mode: data.mode === "production" ? "production" : "sandbox",
+        });
+        return {
+          ok: true,
+          orderId: outcome.orderId,
+          nativeOutcome: outcome.verified ? "verified" : "failed",
+        };
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error && error.message
+            ? error.message
+            : "In-app checkout could not be opened. Please try again.",
+        };
+      }
+    }
     await loadCashfreeSdk();
     const cashfree = window.Cashfree?.({ mode: data.mode === "production" ? "production" : "sandbox" });
     if (!cashfree) return { ok: false, error: "The payment SDK is unavailable in this browser." };
@@ -81,4 +115,35 @@ export async function startPlanCheckout(opts: {
     return { ok: true };
   }
   return { ok: false, error: "The payment provider returned no checkout session. Please try again." };
+}
+
+/**
+ * Verifies a Fileora order with the backend (which in turn checks Cashfree).
+ * Never trusts a client-side "success" callback to activate a plan.
+ */
+export async function fetchBillingOrderStatus(orderId: string): Promise<BillingOrderStatus> {
+  let response: Response;
+  try {
+    response = await mobileFetch(`/api/billing/orders/${encodeURIComponent(orderId)}`, { cache: "no-store" });
+  } catch (error) {
+    return {
+      status: "UNKNOWN",
+      paid: false,
+      error: error instanceof Error ? error.message : "We could not confirm this payment yet.",
+    };
+  }
+  const data = (await response.json().catch(() => ({}))) as { paid?: boolean; status?: string; error?: string };
+  if (response.status === 401) {
+    return {
+      status: "UNKNOWN",
+      paid: false,
+      requiresAuth: true,
+      error: "Sign in with the account used for payment to confirm this order.",
+    };
+  }
+  if (!response.ok) {
+    return { status: "UNKNOWN", paid: false, error: data.error || "We could not confirm this payment yet." };
+  }
+  const status = String(data.status || "PENDING").toUpperCase();
+  return { status, paid: Boolean(data.paid) && status === "PAID" };
 }

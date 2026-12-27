@@ -27,6 +27,7 @@ import CommandPalette from "./CommandPalette";
 import RecentDrawer from "./RecentDrawer";
 import MascotCrew from "@/components/mascots/MascotCrew";
 import AllToolsDropdown from "@/components/layout/AllToolsDropdown";
+import MobileToolsLauncher from "@/components/layout/MobileToolsLauncher";
 import PiPJobMonitor from "@/components/workspace/PiPJobMonitor";
 import BatchQueueDock from "@/components/ui/BatchQueueDock";
 import { ALL_TOOLS } from "@/lib/tools";
@@ -365,6 +366,8 @@ export default function StudioShell({ children }: { children: ReactNode }) {
           </div>
         ) : null}
       </header>
+
+      <MobileToolsLauncher />
 
       <main>{children}</main>
 
