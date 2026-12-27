@@ -11,6 +11,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { useStudio } from "@/components/providers/StudioProvider";
+import OpenToolsLink from "@/components/layout/OpenToolsLink";
 import ToolGlyph from "@/components/ui/ToolGlyph";
 import { deleteRecentFile, downloadBlob, stashPendingFiles } from "@/lib/client/fileStore";
 import { fetchAuthorizedBlob, mobileFetch } from "@/lib/client/mobileAuth";
@@ -531,9 +532,9 @@ export default function HistoryDashboard() {
                 <History size={26} aria-hidden="true" />
                 <strong>No history yet</strong>
                 <span>Run any tool and the file appears here instantly. Files stay on your device unless you choose a cloud-powered tool.</span>
-                <a className="btn btn--small btn--primary" href="/tools">
+                <OpenToolsLink className="btn btn--small btn--primary">
                   Browse tools
-                </a>
+                </OpenToolsLink>
               </div>
             )}
           </div>

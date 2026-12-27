@@ -3,6 +3,7 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 import { ArrowUpRight, Sparkles } from "lucide-react";
 import UniversalDropzone from "./UniversalDropzone";
+import OpenToolsLink from "@/components/layout/OpenToolsLink";
 import RollingNumber from "@/components/ui/RollingNumber";
 import { useStudio } from "@/components/providers/StudioProvider";
 import { formatBytes, ALL_TOOLS } from "@/lib/tools";
@@ -111,9 +112,9 @@ export default function FloatingWidgets() {
             </span>
           )}
         </div>
-        <a className="widget__link" href="/tools">
+        <OpenToolsLink className="widget__link">
           All {ALL_TOOLS.length} tools <ArrowUpRight size={13} aria-hidden="true" />
-        </a>
+        </OpenToolsLink>
       </aside>
     </div>
   );

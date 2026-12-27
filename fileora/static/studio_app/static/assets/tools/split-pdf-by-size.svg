@@ -3,7 +3,7 @@
     <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#312E81"/>
       <stop offset="55%" stop-color="#6366F1"/>
-      <stop offset="100%" stop-color="#22C55E"/>
+      <stop offset="100%" stop-color="#3B82F6"/>
     </linearGradient>
     <radialGradient id="glow" cx="30%" cy="25%" r="60%">
       <stop offset="0%" stop-color="rgba(255,255,255,0.30)"/>
@@ -58,6 +58,6 @@
     <text x="745" y="560" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="700" fill="#166534">1.8 MB</text>
   </g>
 
-  <text x="72" y="700" font-family="Arial, Helvetica, sans-serif" font-size="44" font-weight="700" fill="#FFFFFF">Split PDF by Size</text>
-  <text x="72" y="735" font-family="Arial, Helvetica, sans-serif" font-size="24" fill="rgba(255,255,255,0.86)">Make portal-ready parts under 2 MB, 1 MB, or any limit</text>
+  <text x="64" y="320" font-family="Inter, Arial, Helvetica, sans-serif" font-size="72" font-weight="800" fill="#FFFFFF">Split PDF by Size</text>
+  <text x="64" y="372" font-family="Inter, Arial, Helvetica, sans-serif" font-size="30" font-weight="500" fill="rgba(255,255,255,0.86)">Make portal-ready parts under 2 MB, 1 MB, or any limit</text>
 </svg>

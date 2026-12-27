@@ -28,13 +28,16 @@ export default function MobileToolsLauncher() {
           onClick={openTools}
         >
           <span className="mobile-tools-launcher__icon" aria-hidden="true">
-            <LayoutGrid size={18} />
+            <LayoutGrid size={19} />
           </span>
           <span className="mobile-tools-launcher__copy">
+            <span className="mobile-tools-launcher__kicker">Tool library · {ALL_TOOLS.length} tools</span>
             <strong>All tools</strong>
-            <small>Search all {ALL_TOOLS.length} tools by task</small>
+            <small>Search by task — merge, OCR, sign, convert</small>
           </span>
-          <ChevronRight size={18} aria-hidden="true" />
+          <span className="mobile-tools-launcher__go" aria-hidden="true">
+            <ChevronRight size={17} />
+          </span>
         </button>
       </div>
     </div>

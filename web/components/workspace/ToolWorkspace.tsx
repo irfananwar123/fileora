@@ -10,6 +10,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useStudio } from "@/components/providers/StudioProvider";
+import OpenToolsLink from "@/components/layout/OpenToolsLink";
 import { Mascot } from "@/components/mascots/Mascot";
 import Dropzone, { matchesAccept } from "./Dropzone";
 import OptionControls from "./OptionControls";
@@ -573,7 +574,7 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
         <nav className="breadcrumb" aria-label="Breadcrumb">
           <a href="/">Home</a>
           <span aria-hidden="true">›</span>
-          <a href="/tools">All tools</a>
+          <OpenToolsLink>All tools</OpenToolsLink>
           <span aria-hidden="true">›</span>
           <span>{tool.name}</span>
         </nav>

@@ -79,9 +79,6 @@ export default function HomePage() {
             </div>
             <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
               <AllToolsMenu />
-              <a className="btn btn--small" href="/tools">
-                All tools <ArrowRight size={14} aria-hidden="true" />
-              </a>
             </div>
           </div>
 

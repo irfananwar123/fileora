@@ -4,7 +4,7 @@
     <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#064E3B"/>
       <stop offset="52%" stop-color="#10B981"/>
-      <stop offset="100%" stop-color="#A3E635"/>
+      <stop offset="100%" stop-color="#059669"/>
     </linearGradient>
     <radialGradient id="glow" cx="30%" cy="25%" r="60%">
       <stop offset="0%" stop-color="rgba(255,255,255,0.32)"/>

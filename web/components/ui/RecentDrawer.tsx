@@ -2,6 +2,7 @@
 
 import { Download, ExternalLink, History, RotateCcw, Trash2, X } from "lucide-react";
 import { useStudio } from "@/components/providers/StudioProvider";
+import OpenToolsLink from "@/components/layout/OpenToolsLink";
 import { downloadBlob, stashPendingFiles } from "@/lib/client/fileStore";
 import { navigateTo } from "@/lib/client/runtime";
 import { formatBytes, getTool } from "@/lib/tools";
@@ -114,9 +115,9 @@ export default function RecentDrawer() {
             <p className="drawer__hint">
               Run any tool once and it will appear here — inputs and results — so you can reuse or re-download them instantly.
             </p>
-            <a className="btn btn--small btn--primary" href="/tools" onClick={() => setDrawerOpen(false)}>
+            <OpenToolsLink className="btn btn--small btn--primary" onBeforeOpen={() => setDrawerOpen(false)}>
               Browse 57 tools
-            </a>
+            </OpenToolsLink>
           </div>
         )}
       </aside>

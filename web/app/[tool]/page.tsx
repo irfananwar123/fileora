@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import ToolWorkspace from "@/components/workspace/ToolWorkspace";
+import OpenToolsLink from "@/components/layout/OpenToolsLink";
 import { getToolConfig, TOOL_SLUGS, SITE_URL } from "@/lib/tools-config";
 import { ALL_TOOLS } from "@/lib/tools";
 
@@ -99,7 +100,7 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
               <span className="eyebrow eyebrow--violet">More useful tools</span>
               <h2 className="tool-related-top__title">Try another popular tool</h2>
             </div>
-            <a className="btn btn--small btn--ghost" href="/tools">See all tools</a>
+            <OpenToolsLink className="btn btn--small btn--ghost">See all tools</OpenToolsLink>
           </div>
           <div className="tool-related-top__grid">
             {related.map((t) => (
@@ -175,7 +176,7 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
             {related.map((t) => (
               <a key={t.id} className="chip" href={`/${t.id}`}>{t.name}</a>
             ))}
-            <a className="chip chip--primary" href="/tools">All tools</a>
+            <OpenToolsLink className="chip chip--primary">All tools</OpenToolsLink>
           </div>
         </div>
       </section>

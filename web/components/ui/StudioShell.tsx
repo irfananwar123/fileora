@@ -329,8 +329,9 @@ export default function StudioShell({ children }: { children: ReactNode }) {
                 <button type="button" className="mobile-nav__featured" onClick={() => { setMenuOpen(false); openToolsMenu(); }}>
                   <span className="mobile-nav__featured-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg></span>
                   <span className="mobile-nav__featured-text">
-                    <strong>Browse all tools</strong>
-                    <small>Open the full tools menu</small>
+                    <span className="mobile-nav__featured-kicker">Tool library · {ALL_TOOLS.length} tools</span>
+                    <strong>All tools</strong>
+                    <small>Search by task — merge, OCR, sign, convert</small>
                   </span>
                 </button>
                 <div className="mobile-nav__row">

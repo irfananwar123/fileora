@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import ToolWorkspace from "@/components/workspace/ToolWorkspace";
+import OpenToolsLink from "@/components/layout/OpenToolsLink";
 import { getToolConfig, TOOL_SLUGS, SITE_URL } from "@/lib/tools-config";
 import { ALL_TOOLS, getTool } from "@/lib/tools";
 
@@ -85,7 +86,7 @@ export default async function LegacyToolPage({ params }: { params: Promise<{ slu
           <div className="tool-seo__bottom-links" aria-label="More tools">
             <span className="tool-seo__bottom-label">More useful tools:</span>
             {related.map((t) => (<a key={t.id} className="chip" href={`/${t.id}`}>{t.name}</a>))}
-            <a className="chip chip--primary" href="/tools">All tools</a>
+            <OpenToolsLink className="chip chip--primary">All tools</OpenToolsLink>
           </div>
         </div>
       </section>
