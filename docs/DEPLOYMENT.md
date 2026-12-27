@@ -280,3 +280,11 @@ the paired version.
 - Rollback eligibility depends on Render retaining the target build artifact;
   very old deploys (or free builds older than 7 days) may not be rollback
   targets. The Git revert + redeploy path remains available.
+
+## Scaling, load balancing and Phase 5 notes
+
+See [docs/SCALING.md](SCALING.md) for the architecture constraints of the
+single-instance Render free deployment, what already supports horizontal
+scaling (stateless request handling, database-backed job queue, idempotency
+keys, circuit breaker, dead-letter requeue), and which pieces would require a
+paid service (shared Redis cache, multi-instance minimum, managed queue).

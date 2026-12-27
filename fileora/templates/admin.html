@@ -64,6 +64,20 @@
           <div class="stat-card"><div class="stat-card__label">Storage on disk</div><div class="stat-card__value text-sm" data-summary="storageBytes">—</div></div>
           <div class="stat-card"><div class="stat-card__label">Events (24h)</div><div class="stat-card__value text-sm" data-summary="events24h">—</div></div>
         </div>
+
+        <div class="card" data-metrics-card>
+          <div class="card__header"><div class="card__title">Reliability</div><span class="text-sm subtle" data-metrics-status>Loading...</span></div>
+          <div class="card__body stack">
+            <div class="admin-stat-grid">
+              <div class="stat-card"><div class="stat-card__label">p95 latency</div><div class="stat-card__value" data-metrics="p95">—</div><div class="stat-card__note">Threshold <span data-metrics="p95Threshold">—</span> ms</div></div>
+              <div class="stat-card"><div class="stat-card__label">5xx error rate</div><div class="stat-card__value" data-metrics="errorRate">—</div><div class="stat-card__note">Threshold <span data-metrics="errorThreshold">—</span>%</div></div>
+              <div class="stat-card"><div class="stat-card__label">Requests</div><div class="stat-card__value" data-metrics="requests">—</div><div class="stat-card__note">p50 <span data-metrics="p50">—</span> ms</div></div>
+              <div class="stat-card"><div class="stat-card__label">Alerts</div><div class="stat-card__value" data-metrics="alerts">—</div><div class="stat-card__note">Rolling window</div></div>
+            </div>
+            <div class="text-xs subtle" data-metrics-alerts></div>
+            <div class="stack" data-metrics-routes><div class="skeleton skeleton--line"></div></div>
+          </div>
+        </div>
       </section>
 
       <section class="admin-view" data-admin-view="users" role="tabpanel">
@@ -152,5 +166,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/admin.js', v=5) }}" defer></script>
+<script src="{{ url_for('static', filename='js/admin.js', v=7) }}" defer></script>
 {% endblock %}

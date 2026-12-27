@@ -52,7 +52,7 @@ export default async function LegacyToolPage({ params }: { params: Promise<{ slu
             {related.map((t) => (
               <a key={t.id} className="tool-related-top__card" href={`/${t.id}`}>
                 <span className="tool-related-top__img">
-                  <img src={`/images/tools/${t.id}.svg`} alt="" loading="lazy" width={56} height={56} />
+                  <img src={`/images/tools/${t.id}.svg`} alt="" loading="lazy" decoding="async" width={56} height={56} />
                 </span>
                 <span className="tool-related-top__meta">
                   <span className="tool-related-top__name">{t.name}</span>
@@ -71,7 +71,7 @@ export default async function LegacyToolPage({ params }: { params: Promise<{ slu
             <p className="tool-seo__sub">{config.seo.subtitle}</p>
           </div>
           <div className="tool-seo__steps">
-            <article className="tool-seo__step"><div className="tool-seo__step-num">01</div><div className="tool-seo__step-icon" aria-hidden="true"><img src={`/images/tools/${config.slug}.svg`} alt="" width={44} height={44} loading="lazy" /></div><h3>Upload your file</h3><p>Select your file and choose the {config.name} options that fit your task.</p></article>
+            <article className="tool-seo__step"><div className="tool-seo__step-num">01</div><div className="tool-seo__step-icon" aria-hidden="true"><img src={`/images/tools/${config.slug}.svg`} alt="" width={44} height={44} loading="lazy" decoding="async" /></div><h3>Upload your file</h3><p>Select your file and choose the {config.name} options that fit your task.</p></article>
             <article className="tool-seo__step"><div className="tool-seo__step-num">02</div><div className="tool-seo__step-icon tool-seo__step-icon--accent" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg></div><h3>Process securely</h3><p>Fileora runs the workflow with clear plan limits and server-side account checks.</p></article>
             <article className="tool-seo__step"><div className="tool-seo__step-num">03</div><div className="tool-seo__step-icon tool-seo__step-icon--ok" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 6 9 17l-5-5"/></svg></div><h3>Download result</h3><p>Get your output fast and continue with another tool when you need it.</p></article>
           </div>

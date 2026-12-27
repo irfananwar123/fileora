@@ -51,7 +51,7 @@ export default function ProMembership() {
             <span className="pro-splash__ring pro-splash__ring--2" />
             <span className="pro-splash__ring pro-splash__ring--3" />
             <span className="pro-splash__core">
-              <img src="/static/assets/logo-mark.svg" alt="" width={30} height={30} />
+              <img src="/static/assets/logo-mark.svg" alt="" width={30} height={30} decoding="async" />
             </span>
             <span className="pro-splash__badge">
               <Zap size={12} /> {isPaid ? planName.toUpperCase() : "FREE"}

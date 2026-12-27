@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { ArrowUpRight, Search, Star, X } from "lucide-react";
 import { ALL_TOOLS, CATEGORIES, categoryName, type Tool } from "@/lib/tools";
 import { requiredTierForTool, tierLabel } from "@/lib/plans/ui";
+import { useDebouncedValue } from "@/lib/hooks/useDebouncedValue";
 
 function groupByCategory() {
   return CATEGORIES.filter((c) => c.id !== "all").map((c) => ({
@@ -43,7 +44,7 @@ function ToolRow({
       onClick={onSelect}
     >
       <span className="tools-dd__icon">
-        <img src={`/images/tools/${tool.id}.svg`} alt="" loading="lazy" width={40} height={40} />
+        <img src={`/images/tools/${tool.id}.svg`} alt="" loading="lazy" decoding="async" width={40} height={40} />
       </span>
       <span className="tools-dd__text">
         <span className="tools-dd__name">{tool.name}</span>
@@ -61,6 +62,7 @@ export default function AllToolsDropdown() {
   const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
+  const debouncedQ = useDebouncedValue(q, 120);
   const [cat, setCat] = useState("all");
   const [activeId, setActiveId] = useState<string>(ALL_TOOLS[0]?.id || "merge-pdf");
   const [pins, setPins] = useState<string[]>([]);
@@ -119,7 +121,7 @@ export default function AllToolsDropdown() {
   };
 
   const filteredGroups = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = debouncedQ.trim().toLowerCase();
     return GROUPS.map((g) => ({
       ...g,
       tools: g.tools.filter((t) => {
@@ -132,7 +134,7 @@ export default function AllToolsDropdown() {
         );
       }),
     })).filter((g) => g.tools.length > 0);
-  }, [q, cat]);
+  }, [debouncedQ, cat]);
 
   const flat = useMemo(() => filteredGroups.flatMap((g) => g.tools), [filteredGroups]);
   useEffect(() => {
@@ -194,7 +196,7 @@ export default function AllToolsDropdown() {
               <input
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder={`Search ${ALL_TOOLS.length} tools — merge, OCR, sign...`}
+                placeholder={`Search ${ALL_TOOLS.length} tools - merge, OCR, sign...`}
                 aria-label="Search tools"
               />
               {q ? (
@@ -267,7 +269,7 @@ export default function AllToolsDropdown() {
 
               {filteredGroups.length === 0 ? (
                 <div className="tools-dd__empty">
-                  <strong>No tools match{q.trim() ? ` “${q.trim()}”` : " these filters"}.</strong>
+                  <strong>No tools match{debouncedQ.trim() ? ` "${debouncedQ.trim()}"` : " these filters"}.</strong>
                   <span>Try “merge”, “compress”, “ocr”, “sign” or clear the filters.</span>
                   <button type="button" className="btn btn--small" onClick={() => { setQ(""); setCat("all"); }}>
                     Reset filters
@@ -281,7 +283,7 @@ export default function AllToolsDropdown() {
             {active ? (
               <>
                 <div className="tools-dd__preview-media">
-                  <img src={`/images/tools/${active.id}.svg`} alt={active.name} />
+                  <img src={`/images/tools/${active.id}.svg`} alt={active.name} width={500} height={300} decoding="async" />
                 </div>
                 <div className="tools-dd__preview-body">
                   <div className="tools-dd__preview-kicker">

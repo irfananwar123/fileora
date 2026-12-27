@@ -5,6 +5,11 @@ from __future__ import annotations
 import atexit
 import gzip
 import logging
+
+try:  # Optional: Brotli is preferred when the client accepts it; gzip is the fallback.
+    import brotli as _brotli
+except Exception:  # pragma: no cover - depends on optional wheel availability
+    _brotli = None
 import secrets
 import time
 import uuid
@@ -29,6 +34,7 @@ from .logging_config import (
     set_request_context,
     set_request_user_id,
 )
+from .metrics import record_request as record_request_metrics
 from .rate_limit import retry_after_for
 from .security import bearer_token, check_stored_password, csrf_token, hash_password, native_bearer_api_path
 from .tracing import configure_tracing, end_request_trace, finish_request_span, start_request_span
@@ -323,10 +329,36 @@ def create_app(config_object=None) -> Flask:
 
     @app.after_request
     def compress_response(response):
-        """Gzip text assets in-process; no extra dependency or paid service."""
+        """Compress text assets with Brotli, falling back to gzip.
+
+        Brotli is used only when the optional ``brotli`` package is installed
+        and the client explicitly accepts ``br``. Every compressible response
+        carries ``Vary: Accept-Encoding`` so shared caches never mix encodings.
+        """
         if response.status_code not in {200, 404} or response.headers.get("Content-Encoding"):
             return response
-        if response.mimetype not in compressible or not request.accept_encodings["gzip"]:
+        if response.mimetype not in compressible:
+            return response
+        vary = [part.strip() for part in response.headers.get("Vary", "").split(",") if part.strip()]
+        if "Accept-Encoding" not in vary:
+            vary.append("Accept-Encoding")
+            response.headers["Vary"] = ", ".join(vary)
+        accept_encodings = request.accept_encodings
+
+        def _accepts(token: str) -> bool:
+            # A listed encoding with q=0 is explicitly refused.
+            try:
+                return float(accept_encodings[token] or 0) > 0
+            except Exception:
+                return False
+
+        wants_brotli = (
+            _brotli is not None
+            and bool(app.config.get("COMPRESSION_BROTLI", True))
+            and _accepts("br")
+        )
+        wants_gzip = _accepts("gzip")
+        if not wants_brotli and not wants_gzip:
             return response
         if response.direct_passthrough:
             response.direct_passthrough = False
@@ -336,13 +368,24 @@ def create_app(config_object=None) -> Flask:
             return response
         if len(data) < 700:
             return response
-        compressed = gzip.compress(data, 6)
-        if len(compressed) >= len(data):
+        encoding = "gzip"
+        compressed = b""
+        if wants_brotli:
+            try:
+                compressed = _brotli.compress(data, quality=4)
+                encoding = "br"
+            except Exception:
+                compressed = b""
+        if (not compressed or len(compressed) >= len(data)) and wants_gzip:
+            candidate = gzip.compress(data, 6)
+            if len(candidate) < len(data) and (not compressed or len(candidate) < len(compressed)):
+                compressed = candidate
+                encoding = "gzip"
+        if not compressed or len(compressed) >= len(data):
             return response
         response.set_data(compressed)
-        response.headers["Content-Encoding"] = "gzip"
+        response.headers["Content-Encoding"] = encoding
         response.headers["Content-Length"] = str(len(compressed))
-        response.headers["Vary"] = "Accept-Encoding"
         return response
 
     @app.after_request
@@ -378,6 +421,20 @@ def create_app(config_object=None) -> Flask:
             "request completed",
             extra={"http": http},
         )
+        if path not in {"/health", "/metrics"}:
+            try:
+                route_rule = request.url_rule.rule if request.url_rule is not None else (
+                    request.endpoint or "unmatched"
+                )
+                record_request_metrics(
+                    method=request.method,
+                    route=route_rule,
+                    status=int(response.status_code),
+                    duration_ms=duration_ms or 0.0,
+                    config=app.config,
+                )
+            except Exception:
+                logger.exception("Could not record request metrics")
         return response
 
     from .api import api_bp

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import secrets
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -8,6 +9,7 @@ from flask import Blueprint, Response, abort, current_app, flash, jsonify, redir
 
 from .db import get_db, is_postgres, log_event, query_one, utcnow
 from .demo import is_legacy_demo_account
+from .metrics import prometheus_metrics_text
 from .rate_limit import clear_scope_key, retry_after_for, sleep_auth_delay
 from .security import (
     admin_required,
@@ -408,6 +410,27 @@ def dashboard():
 @admin_required
 def admin():
     return render_template("admin.html", section="admin")
+
+
+@routes_bp.get("/metrics")
+def metrics():
+    """Prometheus text metrics (optionally protected by FILEORA_METRICS_TOKEN)."""
+    expected = str(current_app.config.get("METRICS_TOKEN") or "")
+    if expected:
+        supplied = request.headers.get("X-Metrics-Token", "")
+        authorization = request.headers.get("Authorization", "")
+        if not supplied and authorization.lower().startswith("bearer "):
+            supplied = authorization[7:].strip()
+        if not secrets.compare_digest(supplied, expected):
+            response = Response("Metrics token required.\n", status=401, mimetype="text/plain")
+            response.headers["WWW-Authenticate"] = 'Bearer realm="metrics"'
+            return response
+    response = Response(
+        prometheus_metrics_text(current_app.config),
+        content_type="text/plain; version=0.0.4; charset=utf-8",
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @routes_bp.get("/health")

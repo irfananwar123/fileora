@@ -85,7 +85,7 @@ export default function HomePage() {
           <div className="quick-grid">
             {quickTools().map((tool) => (
               <a key={tool.id} className="quick-card" href={`/${tool.id}`} style={accentStyle(tool)}>
-                <img className="quick-card__cover" src={coverSrc(tool.id)} alt="" loading="lazy" width={500} height={300} />
+                <img className="quick-card__cover" src={coverSrc(tool.id)} alt="" loading="lazy" decoding="async" width={500} height={300} />
                 <div className="quick-card__content">
                   <span className="badge badge--soft">{categoryName(tool.category)}</span>
                   <h3 className="quick-card__title">{tool.name}</h3>

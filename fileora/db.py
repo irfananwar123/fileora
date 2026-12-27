@@ -262,6 +262,7 @@ CREATE TABLE IF NOT EXISTS billing_orders (
     status TEXT NOT NULL DEFAULT 'CREATED',
     payment_session_id TEXT,
     provider_payment_id TEXT,
+    idempotency_key TEXT,
     paid_at TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -777,7 +778,9 @@ def ensure_schema_upgrades() -> None:
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS cancel_at_period_end INTEGER NOT NULL DEFAULT 0",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS provider_subscription_id TEXT",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS next_billing_at TEXT",
+                "ALTER TABLE billing_orders ADD COLUMN IF NOT EXISTS idempotency_key TEXT",
                 "CREATE INDEX IF NOT EXISTS idx_jobs_queue ON jobs(status, priority, created_at)",
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_billing_orders_idem ON billing_orders(user_id, idempotency_key) WHERE idempotency_key IS NOT NULL",
             ]
             for statement in upgrade_statements:
                 statement = _pg_upgrade_statement(statement)
@@ -803,6 +806,13 @@ def ensure_schema_upgrades() -> None:
         if "next_attempt_at" not in columns:
             conn.execute("ALTER TABLE jobs ADD COLUMN next_attempt_at TEXT")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_jobs_queue ON jobs(status, priority, created_at)")
+        order_columns = {row["name"] for row in conn.execute("PRAGMA table_info(billing_orders)").fetchall()}
+        if "idempotency_key" not in order_columns:
+            conn.execute("ALTER TABLE billing_orders ADD COLUMN idempotency_key TEXT")
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_billing_orders_idem "
+            "ON billing_orders(user_id, idempotency_key) WHERE idempotency_key IS NOT NULL"
+        )
         user_columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
         if "pro_expires_at" not in user_columns:
             conn.execute("ALTER TABLE users ADD COLUMN pro_expires_at TEXT")

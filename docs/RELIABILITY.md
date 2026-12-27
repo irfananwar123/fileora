@@ -108,3 +108,84 @@ update rolls back both and a provider retry can apply it exactly once
   verifies end-to-end bounded retries.
 - `tests/test_security_hardening.py` verifies existing Cashfree billing flows
   still pass with timeouts/retry wiring.
+
+## Provider circuit breaker (Phase 5)
+
+`fileora/circuit_breaker.py` adds a small dependency-free per-worker circuit
+breaker used by Cashfree calls in `fileora/billing.py`:
+
+- After `CASHFREE_CIRCUIT_FAILURE_THRESHOLD` (default `5`) consecutive failed
+  outbound calls (network errors, timeouts, HTTP 408/425/429/5xx, or a
+  non-JSON/unexpected provider response), the breaker opens.
+- While open, calls fail fast with HTTP `503` ("payment provider is temporarily
+  unavailable") without contacting Cashfree, protecting request threads during
+  an outage.
+- After `CASHFREE_CIRCUIT_RESET_SECONDS` (default `30`), one half-open probe is
+  allowed through. Success closes the breaker; failure reopens it.
+- HTTP 4xx responses mean the provider is reachable and do not trip the
+  breaker; a successful call resets the failure count.
+
+The breaker is per process (like the metrics buffer); with multiple Gunicorn
+workers each worker opens independently after its own threshold. It is
+configured through `CASHFREE_CIRCUIT_FAILURE_THRESHOLD` and
+`CASHFREE_CIRCUIT_RESET_SECONDS` (also settable via `app.config`).
+
+## Dead-letter queue and admin requeue
+
+Jobs that exhaust `JOB_MAX_ATTEMPTS` retries (or are recovered as stale after
+exhausting attempts) remain `FAILED` and emit a `job_dead_letter` audit event.
+The failed jobs form the dead-letter queue:
+
+- `GET /api/admin/dlq` - bounded list (50 most recent `FAILED` jobs) with
+  attempt counts and owner email.
+- `POST /api/admin/jobs/<job_id>/requeue` - admin-only, CSRF-protected; resets
+  the job to `QUEUED`, clears `error`/timestamps and `attempts`, wakes the
+  worker, and writes a `job_requeued` event. Only `FAILED` jobs can be
+  requeued (`409` otherwise, `404` when missing).
+- The admin Jobs table renders a "Requeue" button for `FAILED` rows.
+
+No new table is needed; the queue is the existing `jobs` table filtered by
+status, so there is no migration for DLQ support.
+
+## Checkout idempotency keys
+
+`POST /api/billing/checkout` accepts an optional `Idempotency-Key` header
+(8-128 characters of `[A-Za-z0-9._:-]`). The web client sends a generated key
+per checkout attempt.
+
+- The key is stored on the order (`billing_orders.idempotency_key`) with a
+  unique partial index on `(user_id, idempotency_key)`.
+- Replaying the same key with the same plan/amount returns the original
+  `orderId`/`paymentSessionId` with `Idempotency-Replayed: true` and does not
+  call Cashfree again.
+- Reusing a key with different checkout details, or after a `FAILED`/expired
+  attempt or `PAID` order, returns `409` and does not create a new provider
+  order. Clients should start a fresh checkout with a new key.
+- Requests without the header still work (backward compatible).
+
+### Schema migration and rollback plan (idempotency)
+
+```sql
+ALTER TABLE billing_orders ADD COLUMN idempotency_key TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_billing_orders_idem
+  ON billing_orders(user_id, idempotency_key)
+  WHERE idempotency_key IS NOT NULL;
+```
+
+Applied automatically and idempotently by `ensure_schema_upgrades()` on startup
+(PostgreSQL `ADD COLUMN IF NOT EXISTS`, SQLite `PRAGMA table_info` check). The
+column is nullable and additive; existing orders keep working.
+
+**Rollback:** deploy the previous application version (it ignores the column).
+Optionally, after reverting code, run
+`DROP INDEX IF EXISTS idx_billing_orders_idem;` and
+`ALTER TABLE billing_orders DROP COLUMN IF EXISTS idempotency_key;` on
+PostgreSQL (SQLite 3.35+ supports `DROP COLUMN` for the column after dropping
+the index). Leaving the column/index in place is safe. Take a logical backup
+with `python scripts/backup.py` before deploying if a restore path is desired.
+
+### Verification
+
+`tests/test_fast_scalable.py` covers circuit-breaker state transitions,
+fast-fail without provider calls, 4xx not tripping the breaker, checkout key
+replay/conflict/failed/paid cases and the DLQ list/requeue flow.

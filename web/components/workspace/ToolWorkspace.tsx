@@ -739,7 +739,7 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
                             <div key={item.id} className="staged-card">
                               <div className="staged-card__frame">
                                 {item.thumb ? (
-                                  <img src={item.thumb} alt="" />
+                                  <img src={item.thumb} alt="" decoding="async" />
                                 ) : (
                                   <span className="staged-card__placeholder">
                                     {item.file.name.split(".").pop()?.toUpperCase() ?? "FILE"}
@@ -869,7 +869,7 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
               <div className="related-list">
                 {related.map((next) => (
                   <a key={next.id} className="related-item" href={`/${next.id}`}>
-                    <img src={coverSrc(next.id)} alt="" loading="lazy" />
+                    <img src={coverSrc(next.id)} alt="" loading="lazy" decoding="async" width={44} height={44} />
                     <span>{next.name}</span>
                     <ArrowRight size={13} aria-hidden="true" />
                   </a>

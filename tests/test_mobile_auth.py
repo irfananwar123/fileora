@@ -78,6 +78,8 @@ class MobileAuthTests(unittest.TestCase):
                 "MOBILE_REFRESH_TTL",
                 "MOBILE_AUTH_RATE_LIMIT",
                 "MOBILE_AUTH_RATE_WINDOW",
+                "REGISTER_RATE_LIMIT",
+                "REGISTER_RATE_WINDOW",
                 "CORS_ALLOWED_ORIGINS",
             )
         }
@@ -197,6 +199,101 @@ class MobileAuthTests(unittest.TestCase):
         self.assertEqual(limited.status_code, 429)
         self.assertIn("Retry-After", limited.headers)
         self.assertEqual(self.login().status_code, 429)
+
+    # --- register --------------------------------------------------------
+    def new_email(self) -> str:
+        return f"signup-{uuid.uuid4().hex[:10]}@fileora.test"
+
+    def register(self, **overrides):
+        payload = {
+            "name": "New Mobile User",
+            "email": self.new_email(),
+            "password": "StrongPass123!",
+            "deviceName": "Test phone",
+        }
+        payload.update(overrides)
+        return self.client.post("/api/mobile/auth/register", json=payload)
+
+    def test_register_creates_argon2id_account_and_returns_token_pair(self):
+        email = self.new_email()
+        response = self.register(email=email)
+        self.assertEqual(response.status_code, 201, response.get_data(as_text=True))
+        data = response.get_json()
+        self.assertEqual(data["tokenType"], "Bearer")
+        self.assertTrue(data["accessToken"])
+        self.assertTrue(data["refreshToken"])
+        self.assertEqual(data["user"]["email"], email)
+        self.assertEqual(data["user"]["name"], "New Mobile User")
+        self.assertEqual(data["user"]["role"], "user")
+        self.assertEqual(data["user"]["plan"], "Free")
+        body = response.get_data(as_text=True).lower()
+        self.assertNotIn("password_hash", body)
+        self.assertNotIn("strongpass123", body)
+        self.assertNotIn("Set-Cookie", response.headers)
+
+        user = self.db_one("SELECT * FROM users WHERE email=?", (email,))
+        self.assertIsNotNone(user)
+        self.assertTrue(user["password_hash"].startswith("$argon2id$"))
+        self.assertNotIn("StrongPass123!", user["password_hash"])
+        session = self.db_one("SELECT * FROM mobile_sessions WHERE user_id=?", (user["id"],))
+        self.assertIsNotNone(session)
+        self.assertEqual(session["refresh_token_hash"], sha256(data["refreshToken"]))
+        event = self.db_one(
+            "SELECT type FROM events WHERE user_id=? ORDER BY id DESC LIMIT 1", (user["id"],)
+        )
+        self.assertEqual(event["type"], "registered")
+        self.assertEqual(self.me(data["accessToken"]).status_code, 200)
+
+        login = self.login(password="StrongPass123!", email=email)
+        self.assertEqual(login.status_code, 200, login.get_data(as_text=True))
+
+    def test_register_rejects_duplicate_email_case_insensitively(self):
+        first = self.register(email="dupe-mobile@fileora.test")
+        self.assertEqual(first.status_code, 201, first.get_data(as_text=True))
+        duplicate = self.register(email="DUPE-MOBILE@fileora.test")
+        self.assertEqual(duplicate.status_code, 409)
+        self.assertIn("already exists", duplicate.get_json()["error"])
+        count = self.db_one(
+            "SELECT COUNT(*) AS n FROM users WHERE LOWER(email)=?", ("dupe-mobile@fileora.test",)
+        )
+        self.assertEqual(count["n"], 1)
+
+    def test_register_validates_name_email_and_password(self):
+        self.assertEqual(self.register(name=" ").status_code, 400)
+        self.assertEqual(self.register(email="not-an-email").status_code, 400)
+        weak = self.register(password="short")
+        self.assertEqual(weak.status_code, 400)
+        self.assertIn("at least", weak.get_json()["error"])
+        no_digit = self.register(password="onlylettershere")
+        self.assertEqual(no_digit.status_code, 400)
+        self.assertEqual(self.register(password=12345678).status_code, 400)
+
+    def test_register_is_rate_limited_per_ip(self):
+        self.app.config["REGISTER_RATE_LIMIT"] = 2
+        reset_rate_limits()
+        self.assertEqual(self.register().status_code, 201)
+        self.assertEqual(self.register().status_code, 201)
+        limited = self.register()
+        self.assertEqual(limited.status_code, 429)
+        self.assertIn("Retry-After", limited.headers)
+
+    def test_register_cors_preflight_is_allowed_for_android_origin(self):
+        response = self.client.options(
+            "/api/mobile/auth/register",
+            headers={
+                "Origin": "https://localhost",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "content-type",
+            },
+        )
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(response.headers["Access-Control-Allow-Origin"], "https://localhost")
+        blocked = self.client.post(
+            "/api/mobile/auth/register",
+            json={"name": "Evil", "email": self.new_email(), "password": "StrongPass123!"},
+            headers={"Origin": "https://evil.example"},
+        )
+        self.assertEqual(blocked.status_code, 403)
 
     # --- access token ----------------------------------------------------
     def test_access_token_authenticates_mobile_me(self):

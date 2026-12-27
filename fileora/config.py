@@ -125,6 +125,28 @@ class Config:
     except ValueError:
         OTEL_SAMPLE_RATIO = 1.0
 
+    # Brotli with gzip fallback for text responses (Brotli only applies when
+    # the optional ``brotli`` package is installed).
+    COMPRESSION_BROTLI = os.environ.get("FILEORA_COMPRESSION_BROTLI", "1").strip().lower() not in {
+        "0", "false", "no", "off",
+    }
+
+    # Reliability metrics, p95 latency / error-rate alert thresholds and the
+    # optional admin dashboard/metrics endpoint guard. No paid dependencies.
+    METRICS_WINDOW_SECONDS = max(10, int(os.environ.get("FILEORA_METRICS_WINDOW_SECONDS", "300")))
+    METRICS_P95_THRESHOLD_MS = _bounded_float(
+        "FILEORA_METRICS_P95_THRESHOLD_MS", 1500.0, 1.0, 600000.0
+    )
+    METRICS_ERROR_RATE_THRESHOLD = _bounded_float(
+        "FILEORA_METRICS_ERROR_RATE_THRESHOLD", 0.02, 0.0, 1.0
+    )
+    METRICS_MIN_SAMPLES = max(1, int(os.environ.get("FILEORA_METRICS_MIN_SAMPLES", "20")))
+    METRICS_ALERT_COOLDOWN_SECONDS = max(
+        0, int(os.environ.get("FILEORA_METRICS_ALERT_COOLDOWN_SECONDS", "300"))
+    )
+    METRICS_TOKEN = os.environ.get("FILEORA_METRICS_TOKEN", "").strip()
+    ALERT_WEBHOOK_URL = os.environ.get("FILEORA_ALERT_WEBHOOK_URL", "").strip()
+
     # Mobile app authentication (Stage 1). Additive: the website keeps using
     # its Flask cookie session and CSRF token unchanged.
     MOBILE_ACCESS_TTL = max(1, int(os.environ.get("FILEORA_MOBILE_ACCESS_TTL", "900")))
@@ -179,6 +201,14 @@ class Config:
     CASHFREE_MAX_RETRIES = max(0, min(5, int(os.environ.get("CASHFREE_MAX_RETRIES", "2"))))
     CASHFREE_RETRY_BASE_SECONDS = _bounded_float("CASHFREE_RETRY_BASE_SECONDS", 0.5, 0.0, 30.0)
     CASHFREE_RETRY_MAX_SECONDS = _bounded_float("CASHFREE_RETRY_MAX_SECONDS", 8.0, 0.0, 120.0)
+    # Per-worker circuit breaker: after repeated transient provider failures,
+    # fail fast for a cooldown instead of retrying a dependency known to be down.
+    CASHFREE_CIRCUIT_FAILURE_THRESHOLD = max(
+        1, int(os.environ.get("CASHFREE_CIRCUIT_FAILURE_THRESHOLD", "5"))
+    )
+    CASHFREE_CIRCUIT_RESET_SECONDS = _bounded_float(
+        "CASHFREE_CIRCUIT_RESET_SECONDS", 30.0, 1.0, 600.0
+    )
     CASHFREE_WEBHOOK_MAX_AGE_SECONDS = max(
         0, int(os.environ.get("CASHFREE_WEBHOOK_MAX_AGE_SECONDS", "3600"))
     )

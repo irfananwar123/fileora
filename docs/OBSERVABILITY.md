@@ -131,3 +131,85 @@ not fail requests. The endpoint and headers are never logged.
    access record (`http.status`, `http.duration_ms`).
 3. Use `trace_id` / `span_id` in the trace backend to inspect the request and
    child Cashfree spans, latency and error status.
+
+## Latency, error-rate metrics and alerts (no paid service)
+
+An in-process metrics module (`fileora/metrics.py`, standard library only) keeps
+a bounded ring buffer of the most recent 5,000 request samples and computes
+rolling-window statistics. It never stores request/response bodies, query
+strings, headers, user IDs or IP addresses.
+
+### Endpoints
+
+| Endpoint | Access | Format |
+| --- | --- | --- |
+| `GET /metrics` | Public by default; when `FILEORA_METRICS_TOKEN` is set, requires `X-Metrics-Token: <token>` or `Authorization: Bearer <token>` (otherwise `401` with `WWW-Authenticate`) | Prometheus text exposition format, `Cache-Control: no-store` |
+| `GET /api/admin/metrics` | Admin session (same gate as other `/api/admin/*` endpoints) | JSON snapshot for the admin dashboard Reliability card |
+| `/health` | Public | Liveness/readiness JSON (not included in metrics samples) |
+
+`/metrics` itself and `/health` are excluded from request sampling so
+monitoring probes do not skew latency or error rate.
+
+### What is measured
+
+- Requests per rolling window (`FILEORA_METRICS_WINDOW_SECONDS`, default 300 s).
+- Latency percentiles `p50`, `p95`, `p99` in milliseconds (nearest-rank over the
+  ring buffer).
+- 5xx error rate, status-class buckets (`2xx`, `3xx`, `4xx`, `5xx`), and
+  top routes by p95 latency (at most 15 routes; route templates such as
+  `/api/jobs/<job_id>` keep cardinality low).
+- Lifetime counters (total requests, total 5xx) since process start.
+
+The admin Reliability card polls `/api/admin/metrics` every 30 seconds only
+while the browser tab is visible and shows p95, error rate, request count,
+recent alerts and per-route p95 bars.
+
+### Built-in alerts
+
+Alerts are evaluated on each sampled request, throttled to at most once every
+5 seconds:
+
+- `p95 latency` exceeds `FILEORA_METRICS_P95_THRESHOLD_MS` (default `1500` ms).
+- `5xx error rate` exceeds `FILEORA_METRICS_ERROR_RATE_THRESHOLD` (default
+  `0.02`, i.e. 2%).
+- Both require at least `FILEORA_METRICS_MIN_SAMPLES` samples (default `20`)
+  in the window so a single cold-start error does not page anyone.
+
+When triggered, the app logs a structured `ERROR` line from logger
+`fileora.metrics` and, if `FILEORA_ALERT_WEBHOOK_URL` is set, POSTs a small JSON
+payload `{"text": "..."}` (Slack/Discord-compatible incoming-webhook shape) from
+a daemon thread with a 5-second timeout. Only `http(s)` URLs are accepted, the
+webhook URL is never logged, and a failing webhook never affects requests.
+Alerts are rate-limited by `FILEORA_METRICS_ALERT_COOLDOWN_SECONDS` (default
+`300` s).
+
+### Configuration
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `FILEORA_METRICS_WINDOW_SECONDS` | `300` | Rolling window for percentiles and error rate |
+| `FILEORA_METRICS_P95_THRESHOLD_MS` | `1500` | Latency alert threshold |
+| `FILEORA_METRICS_ERROR_RATE_THRESHOLD` | `0.02` | 5xx rate alert threshold (0-1) |
+| `FILEORA_METRICS_MIN_SAMPLES` | `20` | Minimum samples before alerting |
+| `FILEORA_METRICS_ALERT_COOLDOWN_SECONDS` | `300` | Minimum seconds between identical alerts |
+| `FILEORA_METRICS_TOKEN` | unset | Optional bearer/header token protecting `/metrics` |
+| `FILEORA_ALERT_WEBHOOK_URL` | unset | Optional Slack/Discord-compatible webhook for alert delivery |
+
+### Scope and limits
+
+- Metrics are **per worker process** (each Gunicorn worker has its own ring
+  buffer), so the admin card and `/metrics` describe the worker that served the
+  request. For fleet-wide dashboards, scrape `/metrics` from every instance with
+  a Prometheus-compatible collector or aggregate the logs; a hosted APM/metrics
+  service is optional and paid, and is not required for the built-in alerts.
+- Counters reset on restart and when a worker is recycled. Use the structured
+  logs or an external TSDB when you need long-term retention.
+- `FILEORA_ALERT_WEBHOOK_URL` and `FILEORA_METRICS_TOKEN` are redacted from logs
+  by the logging configuration.
+
+### Verification
+
+`tests/test_metrics.py` covers percentile math, ring-buffer bounds, rolling
+window expiry, 5xx error rate, route summaries, alert thresholds/cooldown,
+webhook URL validation and failure isolation, `/metrics` token guard, and the
+admin JSON endpoint.

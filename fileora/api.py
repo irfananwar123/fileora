@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
+import re
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -36,6 +38,7 @@ from .billing import (
 from .db import get_db, log_event, query_all, query_one, setting, utcnow
 from .entitlements import entitlements, payments_operator_enabled
 from .jobs import job_to_dict
+from .metrics import snapshot as metrics_snapshot
 from .plans import plan_payload
 from .rate_limit import user_retry_after
 from .security import (
@@ -164,6 +167,55 @@ def _pagination() -> tuple[int, int]:
     return page, per_page
 
 
+def _encode_cursor(payload: dict) -> str:
+    """Opaque, signed pagination cursor (tampering is rejected, not trusted)."""
+    raw = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    signature = hmac.new(
+        str(current_app.config.get("SECRET_KEY", "")).encode("utf-8"), raw, hashlib.sha256
+    ).hexdigest()[:24]
+    token = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+    return f"{token}.{signature}"
+
+
+def _decode_cursor(token: str) -> dict | None:
+    try:
+        part, signature = token.split(".", 1)
+        raw = base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))
+        expected = hmac.new(
+            str(current_app.config.get("SECRET_KEY", "")).encode("utf-8"), raw, hashlib.sha256
+        ).hexdigest()[:24]
+        if not hmac.compare_digest(signature, expected):
+            return None
+        data = json.loads(raw.decode("utf-8"))
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def _cursor_or_error(expected_keys: tuple[str, ...]):
+    """Return (cursor, error_response). Missing cursor yields (None, None)."""
+    token = request.args.get("cursor", "").strip()
+    if not token:
+        return None, None
+    if len(token) > 512:
+        return None, (jsonify({"error": "Invalid cursor."}), 400)
+    data = _decode_cursor(token)
+    if data is None or any(key not in data for key in expected_keys):
+        return None, (jsonify({"error": "Invalid cursor."}), 400)
+    for key in expected_keys:
+        if not isinstance(data[key], (str, int)):
+            return None, (jsonify({"error": "Invalid cursor."}), 400)
+    return data, None
+
+
+def _slice_page(rows, per_page: int, cursor_builder):
+    """Fetch per_page + 1 rows, returning (rows, has_more, next_cursor)."""
+    has_more = len(rows) > per_page
+    page_rows = rows[:per_page]
+    next_cursor = cursor_builder(page_rows[-1]) if has_more and page_rows else None
+    return page_rows, has_more, next_cursor
+
+
 def _bool(value) -> bool:
     return value in (1, True, "1", "true", "True")
 
@@ -235,16 +287,36 @@ def my_jobs():
     if query:
         where.append("source_names LIKE ?")
         params.append(f"%{query}%")
+    cursor, cursor_error = _cursor_or_error(("c", "id"))
+    if cursor_error:
+        return cursor_error
+    list_where = list(where)
+    list_params = list(params)
+    if cursor:
+        list_where.append("(created_at < ? OR (created_at = ? AND id < ?))")
+        list_params.extend([cursor["c"], cursor["c"], cursor["id"]])
     clause = " AND ".join(where)
+    list_clause = " AND ".join(list_where)
     total = query_one(conn, f"SELECT COUNT(*) AS n FROM jobs WHERE {clause}", tuple(params))["n"]
-    rows = query_all(
-        conn,
-        f"SELECT * FROM jobs WHERE {clause} ORDER BY created_at DESC LIMIT ? OFFSET ?",
-        tuple(params) + (per_page, (page - 1) * per_page),
+    if cursor:
+        rows = query_all(
+            conn,
+            f"SELECT * FROM jobs WHERE {list_clause} ORDER BY created_at DESC, id DESC LIMIT ?",
+            tuple(list_params) + (per_page + 1,),
+        )
+    else:
+        rows = query_all(
+            conn,
+            f"SELECT * FROM jobs WHERE {list_clause} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+            tuple(list_params) + (per_page + 1, (page - 1) * per_page),
+        )
+    page_rows, has_more, next_cursor = _slice_page(
+        rows, per_page, lambda row: _encode_cursor({"c": row["created_at"], "id": row["id"]})
     )
     return jsonify({
-        "jobs": [job_to_dict(row, user) for row in rows],
+        "jobs": [job_to_dict(row, user) for row in page_rows],
         "total": total, "page": page, "perPage": per_page,
+        "nextCursor": next_cursor, "hasMore": has_more,
     })
 
 
@@ -333,6 +405,13 @@ def admin_summary():
     })
 
 
+@api_bp.get("/admin/metrics")
+@admin_required
+def admin_metrics():
+    """Rolling-window p95 latency and error-rate snapshot for this worker."""
+    return jsonify(metrics_snapshot(current_app.config))
+
+
 @api_bp.get("/admin/users")
 @admin_required
 def admin_users():
@@ -347,19 +426,41 @@ def admin_users():
     if role in {"user", "admin"}:
         where.append("u.role=?")
         params.append(role)
+    cursor, cursor_error = _cursor_or_error(("c", "id"))
+    if cursor_error:
+        return cursor_error
+    list_where = list(where)
+    list_params = list(params)
+    if cursor:
+        list_where.append("(u.created_at < ? OR (u.created_at = ? AND u.id < ?))")
+        list_params.extend([cursor["c"], cursor["c"], cursor["id"]])
     clause = " WHERE " + " AND ".join(where) if where else ""
+    list_clause = " WHERE " + " AND ".join(list_where) if list_where else ""
     total = query_one(conn, f"SELECT COUNT(*) AS n FROM users u{clause}", tuple(params))["n"]
-    rows = query_all(
-        conn,
-        f"""SELECT u.id,u.name,u.email,u.role,u.plan,u.created_at,u.last_login_at,
-            COUNT(j.id) AS jobs, COALESCE(SUM(j.total_bytes),0) AS bytes
-            FROM users u LEFT JOIN jobs j ON j.user_id=u.id{clause}
-            GROUP BY u.id ORDER BY u.created_at DESC LIMIT ? OFFSET ?""",
-        tuple(params) + (per_page, (page - 1) * per_page),
+    if cursor:
+        rows = query_all(
+            conn,
+            f"""SELECT u.id,u.name,u.email,u.role,u.plan,u.created_at,u.last_login_at,
+                COUNT(j.id) AS jobs, COALESCE(SUM(j.total_bytes),0) AS bytes
+                FROM users u LEFT JOIN jobs j ON j.user_id=u.id{list_clause}
+                GROUP BY u.id ORDER BY u.created_at DESC, u.id DESC LIMIT ?""",
+            tuple(list_params) + (per_page + 1,),
+        )
+    else:
+        rows = query_all(
+            conn,
+            f"""SELECT u.id,u.name,u.email,u.role,u.plan,u.created_at,u.last_login_at,
+                COUNT(j.id) AS jobs, COALESCE(SUM(j.total_bytes),0) AS bytes
+                FROM users u LEFT JOIN jobs j ON j.user_id=u.id{list_clause}
+                GROUP BY u.id ORDER BY u.created_at DESC, u.id DESC LIMIT ? OFFSET ?""",
+            tuple(list_params) + (per_page + 1, (page - 1) * per_page),
+        )
+    page_rows, has_more, next_cursor = _slice_page(
+        rows, per_page, lambda row: _encode_cursor({"c": row["created_at"], "id": row["id"]})
     )
     return jsonify({
-        "users": [{**dict(row), "bytes": _int(row["bytes"])} for row in rows], "total": total,
-        "page": page, "perPage": per_page,
+        "users": [{**dict(row), "bytes": _int(row["bytes"])} for row in page_rows], "total": total,
+        "page": page, "perPage": per_page, "nextCursor": next_cursor, "hasMore": has_more,
     })
 
 
@@ -377,20 +478,42 @@ def admin_jobs():
     if status in {"COMPLETED", "FAILED", "PROCESSING", "VALIDATING", "CANCELLED"}:
         where.append("j.status=?")
         params.append(status)
+    cursor, cursor_error = _cursor_or_error(("c", "id"))
+    if cursor_error:
+        return cursor_error
+    list_where = list(where)
+    list_params = list(params)
+    if cursor:
+        list_where.append("(j.created_at < ? OR (j.created_at = ? AND j.id < ?))")
+        list_params.extend([cursor["c"], cursor["c"], cursor["id"]])
     clause = " WHERE " + " AND ".join(where) if where else ""
+    list_clause = " WHERE " + " AND ".join(list_where) if list_where else ""
     total = query_one(
         conn, f"SELECT COUNT(*) AS n FROM jobs j JOIN users u ON u.id=j.user_id{clause}", tuple(params)
     )["n"]
-    rows = query_all(
-        conn,
-        f"""SELECT j.*, u.name AS user_name, u.email AS user_email FROM jobs j
-            JOIN users u ON u.id=j.user_id{clause}
-            ORDER BY j.created_at DESC LIMIT ? OFFSET ?""",
-        tuple(params) + (per_page, (page - 1) * per_page),
+    if cursor:
+        rows = query_all(
+            conn,
+            f"""SELECT j.*, u.name AS user_name, u.email AS user_email FROM jobs j
+                JOIN users u ON u.id=j.user_id{list_clause}
+                ORDER BY j.created_at DESC, j.id DESC LIMIT ?""",
+            tuple(list_params) + (per_page + 1,),
+        )
+    else:
+        rows = query_all(
+            conn,
+            f"""SELECT j.*, u.name AS user_name, u.email AS user_email FROM jobs j
+                JOIN users u ON u.id=j.user_id{list_clause}
+                ORDER BY j.created_at DESC, j.id DESC LIMIT ? OFFSET ?""",
+            tuple(list_params) + (per_page + 1, (page - 1) * per_page),
+        )
+    page_rows, has_more, next_cursor = _slice_page(
+        rows, per_page, lambda row: _encode_cursor({"c": row["created_at"], "id": row["id"]})
     )
     return jsonify({
-        "jobs": [{**job_to_dict(row, current_user()), "user": row["user_email"], "userName": row["user_name"]} for row in rows],
+        "jobs": [{**job_to_dict(row, current_user()), "user": row["user_email"], "userName": row["user_name"]} for row in page_rows],
         "total": total, "page": page, "perPage": per_page,
+        "nextCursor": next_cursor, "hasMore": has_more,
     })
 
 
@@ -404,18 +527,96 @@ def admin_events():
     if q:
         where.append("(type LIKE ? OR message LIKE ?)")
         params.extend([f"%{q}%", f"%{q}%"])
+    cursor, cursor_error = _cursor_or_error(("id",))
+    if cursor_error:
+        return cursor_error
+    try:
+        cursor_id = int(cursor["id"]) if cursor else None
+    except (TypeError, ValueError):
+        return jsonify({"error": "Invalid cursor."}), 400
+    list_where = list(where)
+    list_params = list(params)
+    if cursor_id is not None:
+        list_where.append("e.id < ?")
+        list_params.append(cursor_id)
     clause = " WHERE " + " AND ".join(where) if where else ""
-    total = query_one(conn, f"SELECT COUNT(*) AS n FROM events{clause}", tuple(params))["n"]
-    rows = query_all(
-        conn,
-        f"""SELECT e.*, u.email AS user_email FROM events e LEFT JOIN users u ON u.id=e.user_id
-            {clause} ORDER BY e.id DESC LIMIT ? OFFSET ?""",
-        tuple(params) + (per_page, (page - 1) * per_page),
+    list_clause = " WHERE " + " AND ".join(list_where) if list_where else ""
+    total = query_one(conn, f"SELECT COUNT(*) AS n FROM events e{clause}", tuple(params))["n"]
+    if cursor_id is not None:
+        rows = query_all(
+            conn,
+            f"""SELECT e.*, u.email AS user_email FROM events e LEFT JOIN users u ON u.id=e.user_id
+                {list_clause} ORDER BY e.id DESC LIMIT ?""",
+            tuple(list_params) + (per_page + 1,),
+        )
+    else:
+        rows = query_all(
+            conn,
+            f"""SELECT e.*, u.email AS user_email FROM events e LEFT JOIN users u ON u.id=e.user_id
+                {list_clause} ORDER BY e.id DESC LIMIT ? OFFSET ?""",
+            tuple(list_params) + (per_page + 1, (page - 1) * per_page),
+        )
+    page_rows, has_more, next_cursor = _slice_page(
+        rows, per_page, lambda row: _encode_cursor({"id": int(row["id"])})
     )
     return jsonify({
-        "events": [{key: row[key] for key in row.keys()} for row in rows],
+        "events": [{key: row[key] for key in row.keys()} for row in page_rows],
         "total": total, "page": page, "perPage": per_page,
+        "nextCursor": next_cursor, "hasMore": has_more,
     })
+
+
+@api_bp.get("/admin/dlq")
+@admin_required
+def admin_dead_letter_jobs():
+    """Bounded list of FAILED jobs (dead-letter queue) available for requeue."""
+    conn = get_db()
+    rows = query_all(
+        conn,
+        """SELECT j.*, u.email AS user_email FROM jobs j
+           LEFT JOIN users u ON u.id=j.user_id
+           WHERE j.status='FAILED'
+           ORDER BY j.completed_at DESC, j.id DESC LIMIT 50""",
+    )
+    total = query_one(conn, "SELECT COUNT(*) AS n FROM jobs WHERE status='FAILED'")["n"]
+    return jsonify({
+        "jobs": [
+            {
+                **job_to_dict(row, current_user()),
+                "user": row["user_email"],
+                "attempts": int(row["attempts"] or 0),
+            }
+            for row in rows
+        ],
+        "total": int(total),
+        "limit": 50,
+    })
+
+
+@api_bp.post("/admin/jobs/<job_id>/requeue")
+@admin_required
+def admin_requeue_job(job_id: str):
+    """Move a FAILED job out of the dead-letter state and back to the queue."""
+    conn = get_db()
+    row = query_one(conn, "SELECT id,status FROM jobs WHERE id=?", (job_id,))
+    if not row:
+        return jsonify({"error": "Job not found."}), 404
+    if row["status"] != "FAILED":
+        return jsonify({"error": "Only failed jobs can be requeued."}), 409
+    conn.execute(
+        """UPDATE jobs SET status='QUEUED', progress=15, message='Requeued by an administrator.',
+           error=NULL, attempts=0, cancel_requested=0, started_at=NULL, completed_at=NULL,
+           next_attempt_at=NULL, heartbeat_at=? WHERE id=? AND status='FAILED'""",
+        (utcnow(), job_id),
+    )
+    log_event(conn, "job_requeued", f"Job {job_id} requeued from dead-letter queue", current_user()["id"], request.remote_addr)
+    manager = current_app.extensions.get("job_manager")
+    if manager is not None:
+        try:
+            manager.notify()
+        except Exception:
+            pass
+    return jsonify({"ok": True, "jobId": job_id, "status": "QUEUED"})
 
 
 @api_bp.get("/admin/settings")
@@ -512,6 +713,63 @@ def change_plan(user_id: str):
     return jsonify({"ok": True, "plan": plan})
 
 
+IDEMPOTENCY_KEY_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{8,128}$")
+
+
+def _plan_tier_for_order(order) -> str:
+    duration = int(order["duration_days"] or 0)
+    if duration > PRO_DURATION_DAYS:
+        return "PRO_10"
+    name = str(order["plan"] or "").strip().lower()
+    return {"starter": "STARTER_3", "plus": "PLUS_5", "pro": "PRO_10"}.get(name, "PRO_10")
+
+
+def _idempotent_checkout_response(order, *, plan_name: str, price_inr: int, duration_days: int, config):
+    """Return the original checkout for a repeated Idempotency-Key.
+
+    Never creates a second provider order or charges again. A key reused with
+    different plan/price parameters is rejected; a failed attempt tells the
+    client to start a fresh checkout with a new key.
+    """
+    if order["status"] == "PAID":
+        return (
+            jsonify(
+                {
+                    "error": "This checkout has already been completed.",
+                    "orderId": order["order_id"],
+                    "paid": True,
+                }
+            ),
+            409,
+        )
+    if order["status"] in {"FAILED", "REFUNDED", "EXPIRED"}:
+        return jsonify({"error": "This checkout attempt did not complete. Please start a new checkout."}), 409
+    if (
+        int(order["amount_paise"]) != int(price_inr) * 100
+        or int(order["duration_days"] or 0) != int(duration_days)
+        or str(order["plan"]) != str(plan_name)
+    ):
+        return jsonify({"error": "Idempotency key was already used with different checkout details."}), 409
+    session_id = str(order["payment_session_id"] or "").strip()
+    if not session_id:
+        return jsonify({"error": "This checkout is already being started. Please wait a moment and try again."}), 409
+    response = jsonify(
+        {
+            "provider": "cashfree",
+            "orderId": order["order_id"],
+            "paymentSessionId": session_id,
+            "mode": cashfree_mode(config),
+            "planTier": _plan_tier_for_order(order),
+            "plan": order["plan"],
+            "billingCycle": billing_cycle_for_duration(order["duration_days"]),
+            "durationDays": int(order["duration_days"] or 0),
+            "amountInr": int(order["amount_paise"]) // 100,
+        }
+    )
+    response.headers["Idempotency-Replayed"] = "true"
+    return response
+
+
 @api_bp.post("/billing/checkout")
 @login_required
 def billing_checkout():
@@ -579,6 +837,23 @@ def billing_checkout():
             plan_name, price_inr = tier_map[requested_tier]
             duration_days = PRO_DURATION_DAYS
         amount_paise = price_inr * 100
+        idempotency_key = request.headers.get("Idempotency-Key", "").strip()
+        if idempotency_key and not IDEMPOTENCY_KEY_PATTERN.fullmatch(idempotency_key):
+            return jsonify({"error": "Invalid Idempotency-Key header."}), 400
+        if idempotency_key:
+            existing = query_one(
+                conn,
+                "SELECT * FROM billing_orders WHERE provider='cashfree' AND user_id=? AND idempotency_key=?",
+                (user["id"], idempotency_key),
+            )
+            if existing:
+                return _idempotent_checkout_response(
+                    existing,
+                    plan_name=plan_name,
+                    price_inr=price_inr,
+                    duration_days=duration_days,
+                    config=config,
+                )
         order_id = new_cashfree_order_id()
         try:
             insert_order(
@@ -589,12 +864,28 @@ def billing_checkout():
                 duration_days=duration_days,
                 plan=plan_name,
                 plan_tier=requested_tier,
+                idempotency_key=idempotency_key or None,
             )
         except Exception:
             try:
                 conn.rollback()
             except Exception:
                 pass
+            if idempotency_key:
+                # A concurrent request with the same key won the insert race.
+                existing = query_one(
+                    conn,
+                    "SELECT * FROM billing_orders WHERE provider='cashfree' AND user_id=? AND idempotency_key=?",
+                    (user["id"], idempotency_key),
+                )
+                if existing:
+                    return _idempotent_checkout_response(
+                        existing,
+                        plan_name=plan_name,
+                        price_inr=price_inr,
+                        duration_days=duration_days,
+                        config=config,
+                    )
             current_app.logger.exception("Could not persist Fileora billing order")
             return jsonify({"error": "Could not start checkout. Please try again."}), 503
 

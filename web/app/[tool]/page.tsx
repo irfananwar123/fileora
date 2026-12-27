@@ -106,7 +106,7 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
             {related.map((t) => (
               <a key={t.id} className="tool-related-top__card" href={`/${t.id}`}>
                 <span className="tool-related-top__img">
-                  <img src={`/images/tools/${t.id}.svg`} alt="" loading="lazy" width={56} height={56} />
+                  <img src={`/images/tools/${t.id}.svg`} alt="" loading="lazy" decoding="async" width={56} height={56} />
                 </span>
                 <span className="tool-related-top__meta">
                   <span className="tool-related-top__name">{t.name}</span>
@@ -130,7 +130,7 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
             <article className="tool-seo__step">
               <div className="tool-seo__step-num">01</div>
               <div className="tool-seo__step-icon" aria-hidden="true">
-                <img src={`/images/tools/${config.slug}.svg`} alt="" width={44} height={44} loading="lazy" />
+                <img src={`/images/tools/${config.slug}.svg`} alt="" width={44} height={44} loading="lazy" decoding="async" />
               </div>
               <h3>Upload your file</h3>
               <p>Select your file and choose the {config.name} options that fit your task.</p>

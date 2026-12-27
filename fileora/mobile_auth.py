@@ -22,13 +22,17 @@ from .plans import used_high_tools_today, used_today
 from .rate_limit import clear_scope_key, limiter, retry_after_for, sleep_auth_delay
 from .security import (
     bearer_token,
+    hash_password,
     iso_expired,
     issue_mobile_access_token,
     mobile_login_required,
     mobile_user,
     new_id,
+    normalize_email,
     read_mobile_access_token,
     upgrade_password_hash,
+    valid_email,
+    validate_password,
     verify_password,
 )
 
@@ -155,6 +159,26 @@ def _token_payload(user, access: str, refresh: str, refresh_seconds: int, conn=N
     }
 
 
+def _start_session(conn, user, data: dict, ip: str | None):
+    refresh = _new_refresh_token()
+    session_id = new_id()
+    now = utcnow()
+    refresh_ttl = int(current_app.config.get("MOBILE_REFRESH_TTL", 2592000))
+    expires = _future_iso(refresh_ttl)
+    device_name = str(data.get("deviceName", "")).strip()[:120] or None
+    conn.execute(
+        "INSERT INTO mobile_sessions "
+        "(id,user_id,refresh_token_hash,previous_refresh_token_hash,created_at,last_used_at,"
+        "expires_at,revoked_at,revoked_reason,device_name,ip) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        (session_id, user["id"], _hash_token(refresh), None, now, now, expires, None, None,
+         device_name, ip),
+    )
+    conn.execute("UPDATE users SET last_login_at=? WHERE id=?", (now, user["id"]))
+    access = issue_mobile_access_token(session_id, user["id"])
+    return access, refresh, refresh_ttl
+
+
 @mobile_bp.after_request
 def _no_store(response):
     response.headers["Cache-Control"] = "no-store"
@@ -196,29 +220,67 @@ def login():
             upgrade_password_hash(conn, row["id"], row["password_hash"], password)
         except Exception:
             current_app.logger.exception("Could not upgrade the stored mobile password hash")
-        refresh = _new_refresh_token()
-        session_id = new_id()
-        now = utcnow()
-        expires = _future_iso(int(current_app.config.get("MOBILE_REFRESH_TTL", 2592000)))
-        device_name = str(data.get("deviceName", "")).strip()[:120] or None
-        conn.execute(
-            "INSERT INTO mobile_sessions "
-            "(id,user_id,refresh_token_hash,previous_refresh_token_hash,created_at,last_used_at,"
-            "expires_at,revoked_at,revoked_reason,device_name,ip) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-            (session_id, row["id"], _hash_token(refresh), None, now, now, expires, None, None,
-             device_name, request.remote_addr),
-        )
-        conn.execute("UPDATE users SET last_login_at=? WHERE id=?", (now, row["id"]))
+        access, refresh, refresh_ttl = _start_session(conn, row, data, request.remote_addr)
         log_event(conn, "mobile_login", "Signed in from the mobile app", row["id"], request.remote_addr)
-        access = issue_mobile_access_token(session_id, row["id"])
-        return jsonify(
-            _token_payload(
-                row, access, refresh,
-                int(current_app.config.get("MOBILE_REFRESH_TTL", 2592000)),
-                conn,
+        return jsonify(_token_payload(row, access, refresh, refresh_ttl, conn))
+    finally:
+        conn.close()
+
+
+@mobile_bp.post("/auth/register")
+def register():
+    data = request.get_json(silent=True) or {}
+    name = str(data.get("name", "")).strip()[:100]
+    email = normalize_email(data.get("email", ""))
+    raw_password = data.get("password", "")
+    password = raw_password if isinstance(raw_password, str) else ""
+
+    ip = request.remote_addr or "unknown"
+    limit = int(current_app.config.get("REGISTER_RATE_LIMIT", 5))
+    window = int(current_app.config.get("REGISTER_RATE_WINDOW", 3600))
+    retry_after = retry_after_for("mobile-register", ip, limit, window)
+    if retry_after is not None:
+        response = jsonify({"error": RATE_LIMITED})
+        response.status_code = 429
+        response.headers["Retry-After"] = str(retry_after)
+        return response
+
+    if len(name) < 2:
+        return jsonify({"error": "Please enter your name."}), 400
+    if not valid_email(email):
+        return jsonify({"error": "Please enter a valid email address."}), 400
+    password_error = validate_password(password, email)
+    if password_error:
+        return jsonify({"error": password_error}), 400
+
+    conn = connect_db()
+    try:
+        if query_one(conn, "SELECT id FROM users WHERE LOWER(email)=LOWER(?)", (email,)):
+            return jsonify({"error": "An account with that email already exists."}), 409
+        user_id = new_id()
+        now = utcnow()
+        try:
+            conn.execute(
+                "INSERT INTO users (id,name,email,password_hash,role,plan,created_at,last_login_at) "
+                "VALUES (?,?,?,?,?,?,?,?)",
+                (user_id, name, email, hash_password(password), "user", "Free", now, now),
             )
-        )
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            if query_one(conn, "SELECT id FROM users WHERE LOWER(email)=LOWER(?)", (email,)):
+                return jsonify({"error": "An account with that email already exists."}), 409
+            current_app.logger.exception("Mobile registration failed")
+            return jsonify({
+                "error": "Registration is temporarily unavailable. Please try again in a moment."
+            }), 503
+        row = query_one(conn, f"SELECT {USER_SELECT} FROM users WHERE id=?", (user_id,))
+        set_request_user_id(user_id)
+        access, refresh, refresh_ttl = _start_session(conn, row, data, request.remote_addr)
+        log_event(conn, "registered", "New account created", user_id, request.remote_addr)
+        return jsonify(_token_payload(row, access, refresh, refresh_ttl, conn)), 201
     finally:
         conn.close()
 

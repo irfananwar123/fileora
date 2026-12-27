@@ -132,15 +132,9 @@ export function refreshAccessToken(force = false): Promise<string | null> {
   return refreshInFlight;
 }
 
-export async function mobileLogin(email: string, password: string): Promise<MobileUser | null> {
-  const response = await apiFetch("/api/mobile/auth/login", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password, deviceName: platformName() }),
-    cache: "no-store",
-  });
+async function finishMobileAuth(response: Response, fallbackError: string): Promise<MobileUser | null> {
   const data = (await response.json().catch(() => ({}))) as TokenPayload & { error?: string };
-  if (!response.ok) throw new Error(data.error || "Sign-in failed.");
+  if (!response.ok) throw new Error(data.error || fallbackError);
   try {
     await applyTokens(data);
   } catch {
@@ -148,6 +142,26 @@ export async function mobileLogin(email: string, password: string): Promise<Mobi
     throw new Error("Secure token storage is unavailable on this device.");
   }
   return cachedUser;
+}
+
+export async function mobileLogin(email: string, password: string): Promise<MobileUser | null> {
+  const response = await apiFetch("/api/mobile/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password, deviceName: platformName() }),
+    cache: "no-store",
+  });
+  return finishMobileAuth(response, "Sign-in failed.");
+}
+
+export async function mobileRegister(name: string, email: string, password: string): Promise<MobileUser | null> {
+  const response = await apiFetch("/api/mobile/auth/register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, email, password, deviceName: platformName() }),
+    cache: "no-store",
+  });
+  return finishMobileAuth(response, "We could not create your account.");
 }
 
 export async function mobileLogout(): Promise<void> {

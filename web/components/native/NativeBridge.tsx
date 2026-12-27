@@ -28,6 +28,12 @@ export default function NativeBridge() {
 
   useEffect(() => {
     if (!nativeApp) return;
+    document.body.classList.add("native-app");
+    return () => document.body.classList.remove("native-app");
+  }, [nativeApp]);
+
+  useEffect(() => {
+    if (!nativeApp) return;
     let cancelled = false;
     let remove: (() => void) | null = null;
     void import("@capacitor/app").then(async ({ App }) => {
@@ -63,8 +69,9 @@ export default function NativeBridge() {
   useEffect(() => {
     if (!nativeApp) return;
     void import("@capacitor/status-bar").then(({ StatusBar, Style }) => {
+      // Style.Dark = light status-bar text for dark backgrounds.
       void StatusBar.setStyle({ style: theme === "dark" ? Style.Dark : Style.Light });
-      void StatusBar.setBackgroundColor({ color: theme === "dark" ? "#060606" : "#ECE4D4" });
+      void StatusBar.setBackgroundColor({ color: theme === "dark" ? "#141215" : "#E9E4E6" });
     });
   }, [nativeApp, theme]);
 

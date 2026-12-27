@@ -50,6 +50,8 @@ _SECRET_CONFIG_KEYS = (
     "RAZORPAY_WEBHOOK_SECRET",
     "CLOUDFLARE_PROXY_SECRET",
     "FILEORA_ADMIN_PASSWORD",
+    "METRICS_TOKEN",
+    "ALERT_WEBHOOK_URL",
 )
 _known_secrets: set[str] = set()
 _secret_lock = threading.Lock()

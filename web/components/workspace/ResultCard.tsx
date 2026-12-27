@@ -65,7 +65,7 @@ function ResultPreview({ result }: { result: ResultFile }) {
       <div className="result-preview__pages">
         {images.map((src, index) => (
           <div key={index} className="result-preview__page">
-            <img src={src} alt={`Result preview ${index + 1}`} />
+            <img src={src} alt={`Result preview ${index + 1}`} decoding="async" />
           </div>
         ))}
       </div>

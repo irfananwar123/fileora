@@ -15,6 +15,7 @@ import {
 import { useStudio } from "@/components/providers/StudioProvider";
 import ToolGlyph from "@/components/ui/ToolGlyph";
 import ToolVisualPreview, { TOOL_PREVIEW_META } from "@/components/tools/ToolVisualPreview";
+import { useDebouncedValue } from "@/lib/hooks/useDebouncedValue";
 import { requiredTierForTool, tierLabel, TIER_RANK, type PlanTier } from "@/lib/plans/ui";
 
 const INTENTS = [
@@ -53,6 +54,7 @@ function matches(tool: Tool, query: string): boolean {
 export default function ToolDirectory({ includeExtras = false }: { includeExtras?: boolean }) {
   const { account, accountReady, plan } = useStudio();
   const [query, setQuery] = useState("");
+  const debouncedQuery = useDebouncedValue(query, 140);
   const [category, setCategory] = useState("all");
   const [intent, setIntent] = useState<string>("all");
   const [view, setView] = useState<"my" | "all">("all");
@@ -75,11 +77,11 @@ export default function ToolDirectory({ includeExtras = false }: { includeExtras
       if (category !== "all" && tool.category !== category) return false;
       const intentDef = INTENTS.find((i) => i.id === intent);
       if (intentDef?.ids && !intentDef.ids.has(tool.id)) return false;
-      if (!matches(tool, query)) return false;
+      if (!matches(tool, debouncedQuery)) return false;
       if (view === "my") return canUseToolByTier(tool.id);
       return true;
     }),
-    [sourceTools, query, category, intent, view, myTier],
+    [sourceTools, debouncedQuery, category, intent, view, myTier],
   );
 
   return (
@@ -142,7 +144,7 @@ export default function ToolDirectory({ includeExtras = false }: { includeExtras
         </div>
       ) : null}
 
-      <div className="tool-grid" data-tool-grid="true">
+      <div className="tool-grid" data-tool-grid="true" aria-busy={query !== debouncedQuery}>
         {filtered.map((tool) => {
           const locked = guestLocked && !isGuestTool(tool.id);
           const requiredTier = requiredTierForTool(tool.id);

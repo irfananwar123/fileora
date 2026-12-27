@@ -26,14 +26,14 @@ const config: CapacitorConfig = {
     SplashScreen: {
       launchShowDuration: 800,
       launchAutoHide: true,
-      backgroundColor: "#ECE4D4",
+      backgroundColor: "#E9E4E6",
       androidScaleType: "CENTER_CROP",
       showSpinner: false,
     },
     StatusBar: {
       overlaysWebView: false,
       style: "LIGHT",
-      backgroundColor: "#ECE4D4",
+      backgroundColor: "#E9E4E6",
     },
     Keyboard: {
       resizeOnFullScreen: true,

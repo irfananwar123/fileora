@@ -133,7 +133,7 @@ export default function StudioShell({ children }: { children: ReactNode }) {
           </div>
           <a className="brand" href="/" aria-label="Fileora Studio home">
             <span className="brand__mark">
-              <img src="/static/assets/logo-mark.svg" alt="" width={30} height={30} />
+              <img src="/static/assets/logo-mark.svg" alt="" width={30} height={30} decoding="async" />
             </span>
             <span className="brand__word">
               Fileora
@@ -378,7 +378,7 @@ export default function StudioShell({ children }: { children: ReactNode }) {
             <div className="footer-col">
               <a className="brand" href="/">
                 <span className="brand__mark">
-                  <img src="/static/assets/logo-mark.svg" alt="" width={30} height={30} />
+                  <img src="/static/assets/logo-mark.svg" alt="" width={30} height={30} decoding="async" />
                 </span>
                 <span className="brand__word">
                   Fileora

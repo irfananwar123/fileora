@@ -211,23 +211,43 @@ function TrendChart({ days }: { days: DayBucket[] }) {
 export default function HistoryDashboard() {
   const { recent, account, plan, refreshRecent, toast, nativeApp } = useStudio();
   const [serverJobs, setServerJobs] = useState<ServerJob[]>([]);
+  const [serverLoading, setServerLoading] = useState(false);
+  // Optimistically hidden local rows; released again after `recent` updates.
+  const [pendingRemoval, setPendingRemoval] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     if (!account) {
       setServerJobs([]);
+      setServerLoading(false);
       return;
     }
     let cancelled = false;
+    setServerLoading(true);
     mobileFetch("/api/me/jobs?per_page=8", { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
       .then((data: { jobs?: ServerJob[] } | null) => {
         if (!cancelled && data?.jobs) setServerJobs(data.jobs);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setServerLoading(false);
+      });
     return () => {
       cancelled = true;
     };
   }, [account]);
+
+  useEffect(() => {
+    if (!pendingRemoval.size) return;
+    const localIds = new Set(recent.map((item) => item.id));
+    setPendingRemoval((prev) => {
+      const next = new Set<string>();
+      prev.forEach((id) => {
+        if (localIds.has(id)) next.add(id);
+      });
+      return next.size === prev.size ? prev : next;
+    });
+  }, [recent, pendingRemoval]);
 
   const rows = useMemo<HistoryRow[]>(() => {
     const local: HistoryRow[] = recent.map((item) => ({
@@ -321,30 +341,74 @@ export default function HistoryDashboard() {
     }
   };
 
-  const removeLocal = async (row: HistoryRow) => {
-    if (row.source !== "local") return;
-    await deleteRecentFile(row.id);
-    refreshRecent();
-    toast("Removed from history.");
-  };
-
-  const purgeServer = async (row: HistoryRow) => {
-    if (row.source !== "server" || !row.serverId) return;
+  const refreshServerJobs = async () => {
     try {
-      const res = await mobileFetch(`/api/jobs/${row.serverId}/purge`, { method: "POST" });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(data.error || "Could not delete processed files.");
-      toast("Processed files deleted for this job.", "success");
-      // refresh server jobs
       const r = await mobileFetch("/api/jobs?limit=20");
       if (r.ok) {
         const d = (await r.json()) as { jobs?: ServerJob[] };
         setServerJobs(d.jobs ?? []);
       }
-    } catch (error) {
-      toast(error instanceof Error ? error.message : "Could not delete processed files.", "error");
+    } catch {
+      /* Keep the optimistic list until the next load. */
     }
   };
+
+  const removeLocal = async (row: HistoryRow) => {
+    if (row.source !== "local") return;
+    // Hide immediately, then release the row again only if deleting failed.
+    setPendingRemoval((prev) => new Set(prev).add(row.id));
+    try {
+      await deleteRecentFile(row.id);
+      refreshRecent();
+      toast("Removed from history.");
+    } catch (error) {
+      setPendingRemoval((prev) => {
+        const next = new Set(prev);
+        next.delete(row.id);
+        return next;
+      });
+      toast(error instanceof Error ? error.message : "Could not remove that item.", "error");
+    }
+  };
+
+  const purgeServer = async (row: HistoryRow) => {
+    if (row.source !== "server" || !row.serverId) return;
+    const serverId = row.serverId;
+    const previous = serverJobs;
+    setServerJobs((jobs) => jobs.filter((job) => job.id !== serverId));
+    try {
+      const res = await mobileFetch(`/api/jobs/${serverId}/purge`, { method: "POST" });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error || "Could not delete processed files.");
+    } catch (error) {
+      setServerJobs(previous);
+      toast(error instanceof Error ? error.message : "Could not delete processed files.", "error");
+      return;
+    }
+    toast("Processed files deleted for this job.", "success");
+    await refreshServerJobs();
+  };
+
+  const clearProcessed = async () => {
+    const previous = serverJobs;
+    setServerJobs([]);
+    try {
+      const res = await mobileFetch("/api/jobs/purge-all", { method: "POST" });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error || "Could not delete processed files.");
+    } catch (error) {
+      setServerJobs(previous);
+      toast(error instanceof Error ? error.message : "Could not delete processed files.", "error");
+      return;
+    }
+    toast("Processed files deleted.", "success");
+    await refreshServerJobs();
+  };
+
+  const displayRows = pendingRemoval.size
+    ? rows.filter((row) => !(row.source === "local" && pendingRemoval.has(row.id)))
+    : rows;
+  const showSkeleton = serverLoading && Boolean(account);
 
   return (
     <section className="section" id="history" data-live-panel aria-labelledby="history-title">
@@ -362,16 +426,7 @@ export default function HistoryDashboard() {
           </div>
           <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center"}}>
             {account ? (
-              <button type="button" className="btn btn--small btn--ghost" onClick={async () => {
-                try {
-                  const res = await mobileFetch('/api/jobs/purge-all', { method: 'POST' });
-                  const data = await res.json().catch(() => ({} as any));
-                  if (!res.ok) throw new Error((data as any).error || 'Could not delete processed files.');
-                  toast('Processed files deleted.', 'success');
-                  const r = await mobileFetch('/api/jobs?limit=20');
-                  if (r.ok) { const d = await r.json() as {jobs?: ServerJob[]}; setServerJobs(d.jobs ?? []); }
-                } catch (e) { toast(e instanceof Error ? e.message : 'Could not delete processed files.', 'error'); }
-              }}>
+              <button type="button" className="btn btn--small btn--ghost" onClick={() => void clearProcessed()}>
                 <Trash2 size={14} aria-hidden="true" /> Clear processed files
               </button>
             ) : null}
@@ -436,11 +491,11 @@ export default function HistoryDashboard() {
               <span className="history-card__title">
                 <History size={15} aria-hidden="true" /> Recent documents
               </span>
-              <span className="badge num">{rows.length} entries</span>
+              <span className="badge num" aria-live="polite">{displayRows.length} entries</span>
             </div>
-            {rows.length ? (
-              <ul className="history-list">
-                {rows.slice(0, 7).map((row) => {
+            {displayRows.length || showSkeleton ? (
+              <ul className="history-list" aria-busy={showSkeleton} data-history-list="true">
+                {displayRows.slice(0, 7).map((row) => {
                   const tool = getTool(row.toolId);
                   const done = row.status === "Completed" || row.status === "On device";
                   return (
@@ -526,6 +581,18 @@ export default function HistoryDashboard() {
                     </li>
                   );
                 })}
+                {showSkeleton
+                  ? Array.from({ length: displayRows.length ? 2 : 3 }, (_, index) => (
+                      <li className="history-row history-row--skeleton" key={`history-skeleton-${index}`} aria-hidden="true">
+                        <span className="history-skeleton history-skeleton--icon" />
+                        <span className="history-row__main">
+                          <span className="history-skeleton history-skeleton--line" />
+                          <span className="history-skeleton history-skeleton--short" />
+                        </span>
+                        <span className="history-skeleton history-skeleton--pill" />
+                      </li>
+                    ))
+                  : null}
               </ul>
             ) : (
               <div className="history-empty">

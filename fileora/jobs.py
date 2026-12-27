@@ -839,6 +839,11 @@ class JobManager:
                     self.app.logger.warning("Requeued %s interrupted job(s).", requeued.rowcount)
                     self.wake.set()
                 if exhausted.rowcount:
+                    log_event(
+                        conn,
+                        "job_dead_letter",
+                        f"{exhausted.rowcount} interrupted job(s) exhausted retries and moved to dead-letter state",
+                    )
                     self.app.logger.warning("Marked %s interrupted job(s) as failed after retries.", exhausted.rowcount)
             except Exception:
                 if conn is not None:
@@ -893,7 +898,7 @@ class JobManager:
         with self.app.app_context():
             conn = get_db("job:failure")
             try:
-                row = query_one(conn, "SELECT attempts,status FROM jobs WHERE id=?", (job_id,))
+                row = query_one(conn, "SELECT attempts,status,user_id FROM jobs WHERE id=?", (job_id,))
                 if row is None or row["status"] in TERMINAL_STATUSES:
                     conn.rollback()
                     return
@@ -921,6 +926,12 @@ class JobManager:
                         "UPDATE jobs SET status='FAILED', error=?, message='Conversion failed.', "
                         "completed_at=?, heartbeat_at=?, next_attempt_at=NULL WHERE id=?",
                         (safe, utcnow(), utcnow(), job_id),
+                    )
+                    log_event(
+                        conn,
+                        "job_dead_letter",
+                        f"Job moved to dead-letter queue after {attempts} attempt(s): {safe[:160]}",
+                        row["user_id"],
                     )
                 conn.commit()
             except Exception:
@@ -1093,6 +1104,13 @@ class JobManager:
                 (safe, progress_value, utcnow(), utcnow(), job_id),
             )
             log_event(conn, "job_failed", f"Job failed: {safe[:200]}", row["user_id"])
+            if retryable and attempts >= self.max_attempts:
+                log_event(
+                    conn,
+                    "job_dead_letter",
+                    f"Job {job_id} moved to dead-letter queue after {attempts} attempt(s): {safe[:160]}",
+                    row["user_id"],
+                )
             self.app.logger.error("Job %s failed: %s", job_id, safe[:200])
 
     @staticmethod

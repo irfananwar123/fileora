@@ -43,10 +43,22 @@ async function loadCashfreeSdk(): Promise<void> {
   });
 }
 
+function newIdempotencyKey(): string {
+  try {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return `ck_${crypto.randomUUID()}`;
+    }
+  } catch {
+    /* fall through */
+  }
+  return `ck_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 14)}`;
+}
+
 export async function startPlanCheckout(opts: {
   planTier: string;
   billingCycle?: "monthly" | "yearly";
   nativeApp: boolean;
+  idempotencyKey?: string;
 }): Promise<CheckoutResult> {
   const session = await getServerSession(true);
   if (!session.user) {
@@ -56,7 +68,10 @@ export async function startPlanCheckout(opts: {
     return { ok: false, error: "Online checkout is currently unavailable. Please contact support." };
   }
 
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "Idempotency-Key": opts.idempotencyKey || newIdempotencyKey(),
+  };
   if (!opts.nativeApp) headers["X-CSRF-Token"] = session.csrfToken;
   const response = await mobileFetch("/api/billing/checkout", {
     method: "POST",

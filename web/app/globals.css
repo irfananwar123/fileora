@@ -3121,6 +3121,23 @@ button.chip:hover { background: var(--paper); color: var(--ink); transform: tran
 .history-empty { display: grid; justify-items: center; gap: 8px; text-align: center; padding: 30px 16px; color: var(--muted); }
 .history-empty strong { color: var(--ink); font-size: 15px; }
 .history-empty span { font-size: 12.5px; max-width: 420px; }
+.history-skeleton {
+  display: block;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(20, 18, 21, 0.06) 25%, rgba(20, 18, 21, 0.12) 37%, rgba(20, 18, 21, 0.06) 63%);
+  background-size: 400% 100%;
+  animation: history-shimmer 1.4s ease infinite;
+}
+.history-skeleton--icon { width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0; }
+.history-skeleton--line { width: 48%; height: 11px; }
+.history-skeleton--short { width: 30%; height: 9px; margin-top: 5px; }
+.history-skeleton--pill { width: 64px; height: 20px; margin-left: auto; flex-shrink: 0; }
+.history-row--skeleton { pointer-events: none; animation: none; }
+.history-row--skeleton .history-row__main { display: grid; gap: 0; }
+@keyframes history-shimmer { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .history-skeleton { animation: none; background: rgba(20, 18, 21, 0.08); }
+}
 .quota-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; padding: 7px 0; border-bottom: 1px dashed var(--line-soft); }
 .quota-row:last-of-type { border-bottom: 0; }
 .quota-row span { color: var(--muted); font-weight: 500; }
@@ -3623,9 +3640,22 @@ button.chip:hover { background: var(--paper); color: var(--ink); transform: tran
 
 
 /* ------------------------- native Android integration --------------------- */
-.mobile-auth { gap: 12px; }
+.mobile-auth {
+  gap: 12px;
+  width: min(460px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  background:
+    radial-gradient(120% 70% at 100% 0%, rgba(216, 243, 107, 0.22), transparent 55%),
+    var(--paper);
+}
+.mobile-auth__hero { display: grid; gap: 6px; padding-right: 28px; }
 .mobile-auth .field { display: grid; gap: 6px; }
 .mobile-auth .field__label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -3633,6 +3663,112 @@ button.chip:hover { background: var(--paper); color: var(--ink); transform: tran
   color: var(--muted);
 }
 .mobile-auth .input { width: 100%; padding: 12px 14px; font: inherit; }
+.mobile-auth__tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--cream-deep);
+  border: 1px solid var(--line-soft);
+}
+.mobile-auth__tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+.mobile-auth__tab.is-active {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+}
+.mobile-auth__tab:disabled { cursor: default; opacity: 0.7; }
+.mobile-auth__control { position: relative; display: block; }
+.mobile-auth__control > svg {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.mobile-auth__control .input { padding: 12px 14px 12px 38px; }
+.mobile-auth__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.mobile-auth__toggle:hover { color: var(--ink); }
+.mobile-auth__strength { display: grid; gap: 7px; margin-top: -2px; }
+.mobile-auth__meter { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.mobile-auth__meter i {
+  display: block;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--line);
+  transition: background 0.18s ease;
+}
+.mobile-auth__meter i[data-on="true"] { background: var(--green); }
+.mobile-auth__strength[data-strength="3"] .mobile-auth__meter i[data-on="true"] { background: var(--green); }
+.mobile-auth__checks { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.mobile-auth__checks span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.mobile-auth__checks span svg { opacity: 0.35; }
+.mobile-auth__checks span[data-on="true"] { color: var(--green); }
+.mobile-auth__checks span[data-on="true"] svg { opacity: 1; }
+.mobile-auth__submit { width: 100%; justify-content: center; min-height: 46px; }
+.mobile-auth__foot { align-items: center; justify-content: space-between; }
+.mobile-auth__foot p { margin: 0; font-size: 12.5px; color: var(--muted); }
+.mobile-auth__foot .text-link { color: var(--ink); font-weight: 700; }
+.mobile-auth__trust {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 2px 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.mobile-auth__trust svg { flex: 0 0 auto; margin-top: 1px; }
+@media (max-width: 420px) {
+  .mobile-auth__foot { flex-direction: column-reverse; align-items: stretch; }
+  .mobile-auth__foot .btn { width: 100%; }
+  .mobile-auth__foot p { text-align: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mobile-auth__tab,
+  .mobile-auth__meter i { transition: none; }
+}
 .footer-link-button,
 .text-link {
   appearance: none;
@@ -3647,7 +3783,13 @@ button.chip:hover { background: var(--paper); color: var(--ink); transform: tran
 @supports (padding: env(safe-area-inset-top)) {
   .site-header { padding-top: env(safe-area-inset-top); }
   .site-footer { padding-bottom: env(safe-area-inset-bottom); }
+  .native-app .site-footer { padding-bottom: calc(26px + env(safe-area-inset-bottom)); }
+  .native-app .mobile-auth { padding-bottom: calc(22px + env(safe-area-inset-bottom)); }
 }
+body.keyboard-open .mobile-dock,
+body.keyboard-open .mobile-quick,
+body.keyboard-open .mobile-tools-launcher { display: none; }
+body.keyboard-open .toasts { bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
 
 /* ------------------------------ guest access ------------------------------ */
 .guest-notice { margin-bottom: 18px; }

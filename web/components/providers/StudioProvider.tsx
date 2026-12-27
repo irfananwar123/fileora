@@ -28,7 +28,7 @@ import {
   type PlanInfo,
   type ServerUser,
 } from "@/lib/client/serverJobs";
-import { mobileLogin, mobileLogout } from "@/lib/client/mobileAuth";
+import { mobileLogin, mobileLogout, mobileRegister } from "@/lib/client/mobileAuth";
 import { isNativeApp, navigateTo } from "@/lib/client/runtime";
 import type { ResultFile } from "@/lib/types";
 
@@ -86,6 +86,7 @@ type StudioContextValue = {
   openAuth: () => void;
   closeAuth: () => void;
   signIn: (email: string, password: string) => Promise<void>;
+  signUp: (name: string, email: string, password: string) => Promise<void>;
 };
 
 const StudioContext = createContext<StudioContextValue | null>(null);
@@ -286,6 +287,15 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     setAccountReady(true);
     setAuthOpen(false);
   }, []);
+  const signUp = useCallback(async (name: string, email: string, password: string) => {
+    const user = await mobileRegister(name, email, password);
+    clearServerSessionCache();
+    setAccount(user);
+    setPlan(planForUser(user));
+    setCsrfToken("");
+    setAccountReady(true);
+    setAuthOpen(false);
+  }, []);
 
   /* ------------------------------ auto-routing ------------------------------ */
   const routeFiles = useCallback<StudioContextValue["routeFiles"]>((files, navigate = true) => {
@@ -411,12 +421,13 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       openAuth,
       closeAuth,
       signIn,
+      signUp,
     }),
     [
       theme, toggleTheme, paletteOpen, drawerOpen, isDragging, queue, queueStart, queueUpdate,
       queueComplete, queueFail, removeQueueItem, clearFinishedQueue, toasts, toast, recent,
       refreshRecent, rememberFile, clearRecent, routeFiles, setPageDropHandler, consumePending, downloadResult,
-      account, accountReady, plan, refreshAccount, signOut, nativeApp, authOpen, openAuth, closeAuth, signIn,
+      account, accountReady, plan, refreshAccount, signOut, nativeApp, authOpen, openAuth, closeAuth, signIn, signUp,
     ],
   );
 

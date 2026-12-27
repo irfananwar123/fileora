@@ -37,6 +37,7 @@ export default function StudioExtras({ compact = false }: { compact?: boolean })
                 src={coverSrc(tool.id)}
                 alt=""
                 loading="lazy"
+                decoding="async"
                 width={500}
                 height={300}
               />

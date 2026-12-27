@@ -1,6 +1,8 @@
 package com.fileora.studio;
 
+import android.graphics.Color;
 import android.os.Bundle;
+import android.view.View;
 import androidx.activity.EdgeToEdge;
 import com.cashfree.pg.api.CFPaymentGatewayService;
 import com.cashfree.pg.core.api.callback.CFCheckoutResponseCallback;
@@ -16,6 +18,14 @@ public class MainActivity extends BridgeActivity implements CFCheckoutResponseCa
         registerPlugin(CashfreeCheckoutPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
+        try {
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                getBridge().getWebView().setBackgroundColor(Color.parseColor("#E9E4E6"));
+                getBridge().getWebView().setOverScrollMode(View.OVER_SCROLL_NEVER);
+            }
+        } catch (RuntimeException error) {
+            // Visual polish only; never block startup.
+        }
         try {
             // Register in onCreate as recommended by Cashfree so returning from
             // a UPI app (including after activity recreation) is handled.

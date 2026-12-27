@@ -28,6 +28,7 @@ from urllib.parse import quote, urlparse
 
 from .db import query_one, utcnow
 from .logging_config import redact_text
+from .circuit_breaker import CircuitOpenError, cashfree_breaker
 from .resilience import IDEMPOTENT_HTTP_METHODS, RETRYABLE_HTTP_STATUSES, parse_retry_after, retry_delay
 from .tracing import outbound_http_span, set_span_http_status
 
@@ -274,14 +275,33 @@ def _request_json(
     max_retries: int = 0,
     retry_base_seconds: float = 0.5,
     retry_max_seconds: float = 8.0,
+    config=None,
+    breaker=None,
 ) -> dict:
-    """Call a provider JSON endpoint with a timeout and safe retries.
+    """Call a provider JSON endpoint with a timeout, safe retries and breaker.
 
     Retries happen only for idempotent methods (GET/HEAD/OPTIONS) and only on
     transient failures: network errors/timeouts and HTTP 408/425/429/5xx.
     POST calls (such as creating a payment order) are attempted once so a
-    timeout can never duplicate an order or charge.
+    timeout can never duplicate an order or charge. A per-worker circuit
+    breaker fails fast once the provider is known to be down, so request
+    threads do not pile up on a dead dependency.
     """
+    active_breaker = breaker or cashfree_breaker
+    if config is not None:
+        active_breaker.configure(
+            failure_threshold=_setting(config, "CASHFREE_CIRCUIT_FAILURE_THRESHOLD", 5),
+            reset_seconds=_setting(config, "CASHFREE_CIRCUIT_RESET_SECONDS", 30.0),
+        )
+    if not active_breaker.allow():
+        retry_after = active_breaker.retry_after()
+        logger.warning(
+            "Cashfree circuit open; failing fast (retry in %.1fs).", retry_after
+        )
+        raise CashfreeError(
+            "The payment provider is temporarily unavailable. Please try again in a moment.",
+            503,
+        )
     method_upper = str(method or "GET").upper()
     idempotent = method_upper in IDEMPOTENT_HTTP_METHODS
     retries = max(0, int(max_retries)) if idempotent else 0
@@ -311,7 +331,9 @@ def _request_json(
                     raw = response.read().decode("utf-8", "replace")
                 parsed = json.loads(raw or "{}")
                 if not isinstance(parsed, dict):
+                    active_breaker.record_failure()
                     raise CashfreeError("The payment provider returned an unexpected response.", 502)
+                active_breaker.record_success()
                 return parsed
             except urllib.error.HTTPError as exc:
                 try:
@@ -352,6 +374,11 @@ def _request_json(
                         hint,
                     )
                 set_span_http_status(span, int(exc.code), error=True)
+                if transient:
+                    active_breaker.record_failure()
+                else:
+                    # A 4xx means the provider is reachable; do not trip the breaker.
+                    active_breaker.record_success()
                 logger.error(
                     "Cashfree %s request failed with HTTP %s: %s",
                     method_upper,
@@ -380,7 +407,9 @@ def _request_json(
                         time.sleep(delay)
                     continue
                 logger.exception("Cashfree %s request could not be completed", method_upper)
+                active_breaker.record_failure()
                 raise CashfreeError("The payment provider is temporarily unavailable. Please try again in a moment.", 503) from exc
+    active_breaker.record_failure()
     raise CashfreeError("The payment provider is temporarily unavailable. Please try again in a moment.", 503)
 
 
@@ -419,6 +448,7 @@ def create_cashfree_order(
         timeout=float(_setting(config, "CASHFREE_TIMEOUT_SECONDS", 15)),
         # Order creation is not idempotent: never retry it automatically.
         max_retries=0,
+        config=config,
     )
     if not response.get("payment_session_id"):
         logger.error("Cashfree order response lacked payment_session_id for %s", order_id)
@@ -441,6 +471,7 @@ def fetch_cashfree_order(config, order_id: str) -> dict:
         max_retries=int(_setting(config, "CASHFREE_MAX_RETRIES", 2)),
         retry_base_seconds=float(_setting(config, "CASHFREE_RETRY_BASE_SECONDS", 0.5)),
         retry_max_seconds=float(_setting(config, "CASHFREE_RETRY_MAX_SECONDS", 8.0)),
+        config=config,
     )
     return response
 
@@ -486,13 +517,35 @@ def cashfree_event_key(body: bytes, idempotency_key: str = "") -> str:
     return hashlib.sha256(b"cashfree|" + material).hexdigest()
 
 
-def insert_order(conn, *, order_id: str, user_id: str, amount_paise: int, duration_days: int = PRO_DURATION_DAYS, plan: str = "Pro", plan_tier: str = "PRO_10") -> None:
+def insert_order(
+    conn,
+    *,
+    order_id: str,
+    user_id: str,
+    amount_paise: int,
+    duration_days: int = PRO_DURATION_DAYS,
+    plan: str = "Pro",
+    plan_tier: str = "PRO_10",
+    idempotency_key: str | None = None,
+) -> None:
     now = utcnow()
     conn.execute(
         "INSERT INTO billing_orders "
-        "(order_id,provider,user_id,plan,amount_paise,currency,duration_days,status,created_at,updated_at) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?)",
-        (order_id, "cashfree", user_id, plan, int(amount_paise), "INR", int(duration_days), "CREATED", now, now),
+        "(order_id,provider,user_id,plan,amount_paise,currency,duration_days,status,idempotency_key,created_at,updated_at) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        (
+            order_id,
+            "cashfree",
+            user_id,
+            plan,
+            int(amount_paise),
+            "INR",
+            int(duration_days),
+            "CREATED",
+            idempotency_key,
+            now,
+            now,
+        ),
     )
     conn.commit()
 
