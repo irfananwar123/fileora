@@ -8,6 +8,14 @@ def _flag(name: str) -> bool:
     return os.environ.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _flag_or_default(name: str, default: bool) -> bool:
+    """Use an explicit boolean env value when present, otherwise the default."""
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
 def _bounded_float(name: str, default: float, minimum: float, maximum: float) -> float:
     try:
         value = float(os.environ.get(name, str(default)))
@@ -156,7 +164,12 @@ class Config:
     ENABLE_PAYMENTS = _flag("ENABLE_PAYMENTS")
     CASHFREE_APP_ID = os.environ.get("CASHFREE_APP_ID", "").strip()
     CASHFREE_SECRET_KEY = os.environ.get("CASHFREE_SECRET_KEY", "").strip()
-    CASHFREE_ENV = os.environ.get("CASHFREE_ENV", "sandbox").strip().lower()
+    # Live Cashfree is the default in production-like environments. Sandbox
+    # must be requested explicitly and is rejected at runtime in production.
+    CASHFREE_ENV = (
+        os.environ.get("CASHFREE_ENV", "").strip().lower()
+        or ("production" if FILEORA_ENV in {"production", "staging", "prod"} else "sandbox")
+    )
     CASHFREE_WEBHOOK_SECRET = os.environ.get("CASHFREE_WEBHOOK_SECRET", "").strip()
     CASHFREE_API_VERSION = os.environ.get("CASHFREE_API_VERSION", "2026-01-01").strip()
     CASHFREE_DEFAULT_CUSTOMER_PHONE = os.environ.get("CASHFREE_DEFAULT_CUSTOMER_PHONE", "9999999999").strip()

@@ -47,8 +47,18 @@ def is_admin(user: dict[str, Any] | None, config=None) -> bool:
     return bool(user and str(_val(user, "role", "") or "").strip().lower() == "admin")
 
 
-def payments_enabled(config) -> bool:
+def payments_operator_enabled(config) -> bool:
+    """Operator switch: enables paid entitlements and checkout attempts."""
     return bool(_setting(config, "ENABLE_PAYMENTS"))
+
+
+def payments_enabled(config) -> bool:
+    """True only when checkout is switched on and Cashfree config is usable."""
+    if not payments_operator_enabled(config):
+        return False
+    from .billing import cashfree_checkout_ready
+
+    return cashfree_checkout_ready(config)
 
 
 def admin_simulated_tier(user: dict[str, Any] | None, config=None) -> str | None:
@@ -90,9 +100,11 @@ def resolve_effective_tier(user: dict[str, Any] | None, config=None) -> str:
     if is_admin(user, config):
         sim = admin_simulated_tier(user, config)
         return sim or "PRO_10"
-    if not payments_enabled(config):
+    if not payments_operator_enabled(config):
         # When payments are off, preserve existing admin-only Pro behavior and do not
         # grant paid tiers from stale records. (Admins already returned PRO_10.)
+        # Paid users keep access while ENABLE_PAYMENTS is on even if checkout
+        # configuration is temporarily incomplete; the UI stops selling then.
         return "FREE"
     return _active_paid_tier(user) or "FREE"
 

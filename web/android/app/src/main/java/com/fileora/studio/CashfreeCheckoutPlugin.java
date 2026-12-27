@@ -50,12 +50,16 @@ public class CashfreeCheckoutPlugin extends Plugin {
     public void checkout(PluginCall call) {
         String orderId = safeTrim(call.getString("orderId"));
         String paymentSessionId = safeTrim(call.getString("paymentSessionId"));
-        String mode = safeTrim(call.getString("mode"));
+        String mode = safeTrim(call.getString("mode")).toLowerCase(java.util.Locale.ROOT);
         String navBackground = safeColor(call.getString("navigationBarBackgroundColor"), DEFAULT_NAV_BACKGROUND);
         String navText = safeColor(call.getString("navigationBarTextColor"), DEFAULT_NAV_TEXT);
 
         if (orderId.isEmpty() || paymentSessionId.isEmpty()) {
             call.reject("A payment session is required.");
+            return;
+        }
+        if (!"production".equals(mode) && !"sandbox".equals(mode)) {
+            call.reject("The payment checkout mode is not supported.");
             return;
         }
 
@@ -67,7 +71,7 @@ public class CashfreeCheckoutPlugin extends Plugin {
 
         final CFWebCheckoutPayment payment;
         try {
-            CFSession.Environment environment = "production".equalsIgnoreCase(mode)
+            CFSession.Environment environment = "production".equals(mode)
                 ? CFSession.Environment.PRODUCTION
                 : CFSession.Environment.SANDBOX;
             CFSession session = new CFSession.CFSessionBuilder()

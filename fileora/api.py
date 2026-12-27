@@ -34,7 +34,7 @@ from .billing import (
     YEARLY_DURATION_DAYS,
 )
 from .db import get_db, log_event, query_all, query_one, setting, utcnow
-from .entitlements import entitlements
+from .entitlements import entitlements, payments_operator_enabled
 from .jobs import job_to_dict
 from .plans import plan_payload
 from .rate_limit import user_retry_after
@@ -515,7 +515,7 @@ def change_plan(user_id: str):
 @api_bp.post("/billing/checkout")
 @login_required
 def billing_checkout():
-    if not current_app.config.get("ENABLE_PAYMENTS"):
+    if not payments_operator_enabled(current_app):
         return (
             jsonify(
                 {

@@ -80,6 +80,11 @@ export async function startPlanCheckout(opts: {
   }
 
   if (data.paymentSessionId) {
+    // Never guess the provider environment: checkout must match the server.
+    const mode = data.mode === "production" ? "production" : data.mode === "sandbox" ? "sandbox" : null;
+    if (!mode) {
+      return { ok: false, error: "The payment provider returned an invalid checkout mode. Please try again." };
+    }
     if (opts.nativeApp) {
       if (!data.orderId) {
         return { ok: false, error: "The payment provider returned an incomplete checkout session. Please try again." };
@@ -88,7 +93,7 @@ export async function startPlanCheckout(opts: {
         const outcome = await startNativeCashfreeCheckout({
           orderId: data.orderId,
           paymentSessionId: data.paymentSessionId,
-          mode: data.mode === "production" ? "production" : "sandbox",
+          mode,
         });
         return {
           ok: true,
@@ -105,7 +110,7 @@ export async function startPlanCheckout(opts: {
       }
     }
     await loadCashfreeSdk();
-    const cashfree = window.Cashfree?.({ mode: data.mode === "production" ? "production" : "sandbox" });
+    const cashfree = window.Cashfree?.({ mode });
     if (!cashfree) return { ok: false, error: "The payment SDK is unavailable in this browser." };
     cashfree.checkout({ paymentSessionId: data.paymentSessionId, redirectTarget: "_self" });
     return { ok: true };

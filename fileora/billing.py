@@ -35,6 +35,9 @@ logger = logging.getLogger(__name__)
 
 CASHFREE_PRODUCTION_BASE = "https://api.cashfree.com/pg"
 CASHFREE_SANDBOX_BASE = "https://sandbox.cashfree.com/pg"
+CASHFREE_PRODUCTION_ENVS = {"production", "prod", "live"}
+CASHFREE_SANDBOX_ENVS = {"sandbox", "test"}
+PRODUCTION_FILEORA_ENVS = {"production", "staging", "prod"}
 CASHFREE_DEFAULT_API_VERSION = "2026-01-01"
 CASHFREE_ORDER_PREFIX = "fileora_"
 CASHFREE_DEFAULT_PHONE = "9999999999"
@@ -74,9 +77,39 @@ def _setting(config, key: str, default=None):
     return source.get(key, default)
 
 
+def fileora_environment(config) -> str:
+    return str(_setting(config, "FILEORA_ENV", "") or "development").strip().lower()
+
+
+def is_production_environment(config) -> bool:
+    return fileora_environment(config) in PRODUCTION_FILEORA_ENVS
+
+
 def cashfree_mode(config) -> str:
-    env = str(_setting(config, "CASHFREE_ENV", "sandbox") or "sandbox").strip().lower()
-    return "production" if env in {"production", "prod"} else "sandbox"
+    """Resolve the Cashfree environment, defaulting to live in production.
+
+    Sandbox is allowed only outside production-like environments. Unknown
+    values and sandbox in production fail closed instead of silently sending
+    live checkout to the sandbox.
+    """
+    raw = _setting(config, "CASHFREE_ENV", None)
+    env = str(raw).strip().lower() if raw is not None else ""
+    production = is_production_environment(config)
+    if not env:
+        env = "production" if production else "sandbox"
+    if env in CASHFREE_PRODUCTION_ENVS:
+        return "production"
+    if env in CASHFREE_SANDBOX_ENVS:
+        if production:
+            raise BillingConfigError(
+                "Cashfree sandbox mode is not allowed in production. "
+                "Use CASHFREE_ENV=production with live Cashfree keys."
+            )
+        return "sandbox"
+    raise BillingConfigError(
+        "Unsupported CASHFREE_ENV value. Use 'production' for live payments "
+        "or 'sandbox' for local development."
+    )
 
 
 def cashfree_base_url(config) -> str:
@@ -108,18 +141,14 @@ def cashfree_webhook_secret(config) -> str:
     return str(_setting(config, "CASHFREE_SECRET_KEY", "") or "").strip()
 
 
-def resolve_public_base_url(config, request) -> str:
-    """Return the public Fileora origin used in Cashfree return URLs."""
-    configured = (
+def _configured_public_base_url(config) -> str:
+    return (
         str(_setting(config, "PUBLIC_BASE_URL", "") or "").strip().rstrip("/")
         or str(_setting(config, "FILEORA_PUBLIC_URL", "") or "").strip().rstrip("/")
     )
-    if cashfree_mode(config) == "production" and not configured:
-        # Never trust Host/X-Forwarded-Host for a live payment return URL.
-        raise BillingConfigError(
-            "Production Cashfree checkout requires FILEORA_PUBLIC_URL to be set to the approved HTTPS site origin."
-        )
-    base = configured or str(request.host_url or "").rstrip("/")
+
+
+def _validate_public_base_url(base: str, *, production: bool) -> str:
     parsed = urlparse(base)
     if (
         parsed.scheme not in {"http", "https"}
@@ -132,7 +161,7 @@ def resolve_public_base_url(config, request) -> str:
         raise BillingConfigError(
             "The Fileora public URL is not configured correctly for payments. Set FILEORA_PUBLIC_URL to the HTTPS site origin."
         )
-    if cashfree_mode(config) == "production":
+    if production:
         host = (parsed.hostname or "").lower()
         if (
             parsed.scheme != "https"
@@ -144,6 +173,45 @@ def resolve_public_base_url(config, request) -> str:
                 "Production Cashfree checkout requires FILEORA_PUBLIC_URL to be a public HTTPS URL."
             )
     return base
+
+
+def resolve_public_base_url(config, request) -> str:
+    """Return the public Fileora origin used in Cashfree return URLs."""
+    mode = cashfree_mode(config)
+    configured = _configured_public_base_url(config)
+    if mode == "production" and not configured:
+        # Never trust Host/X-Forwarded-Host for a live payment return URL.
+        raise BillingConfigError(
+            "Production Cashfree checkout requires FILEORA_PUBLIC_URL to be set to the approved HTTPS site origin."
+        )
+    base = configured or str(request.host_url or "").rstrip("/")
+    return _validate_public_base_url(base, production=mode == "production")
+
+
+def cashfree_configuration_error(config) -> str | None:
+    """Return a safe user-facing reason Cashfree checkout cannot work yet."""
+    try:
+        mode = cashfree_mode(config)
+        cashfree_credentials(config)
+    except BillingConfigError as exc:
+        return exc.message
+    configured = _configured_public_base_url(config)
+    if mode == "production" and not configured:
+        return (
+            "Production Cashfree checkout requires FILEORA_PUBLIC_URL to be set "
+            "to the approved HTTPS site origin."
+        )
+    if configured:
+        try:
+            _validate_public_base_url(configured, production=mode == "production")
+        except BillingConfigError as exc:
+            return exc.message
+    return None
+
+
+def cashfree_checkout_ready(config) -> bool:
+    """True only when Cashfree checkout has valid live/sandbox configuration."""
+    return cashfree_configuration_error(config) is None
 
 
 def new_cashfree_order_id() -> str:

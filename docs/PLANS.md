@@ -37,8 +37,11 @@ Usage is derived from the `jobs` table: a job counts until it is `FAILED` or
 production and can be enabled elsewhere with `FILEORA_PLAN_ENFORCEMENT=1`.
 
 `GET /api/session` returns the user, CSRF token, plan limits and
-`entitlements` (`plan`, `adFree`, `admin`, `paymentsEnabled`). Mobile
-login/refresh/me payloads expose the same authoritative effective plan.
+`entitlements` (`plan`, `adFree`, `admin`, `paymentsEnabled`). `paymentsEnabled`
+is true only when `ENABLE_PAYMENTS` is on and Cashfree checkout is actually
+configured (credentials present and, for live payments, a public HTTPS
+`FILEORA_PUBLIC_URL`). Mobile login/refresh/me payloads expose the same
+authoritative effective plan and checkout readiness.
 
 ## Ads
 
@@ -57,24 +60,33 @@ viewer is not ad-free.
 
 ## Payments (Cashfree Payment Gateway)
 
-Production checkout is intentionally **off by default**. `ENABLE_PAYMENTS=1`
-plus server-side Cashfree credentials turns it on; without both, checkout
-returns a clear disabled/configuration error and no order is created.
+Checkout defaults to Cashfree's **live** environment in production-like
+deployments (`FILEORA_ENV` = `production`/`staging`/`prod`, or `RENDER=true`).
+`ENABLE_PAYMENTS=1` plus valid server-side Cashfree credentials and, in
+production, a public HTTPS `FILEORA_PUBLIC_URL` enable checkout. If any of
+those is missing, or `CASHFREE_ENV=sandbox`/an unknown value is set in
+production, `/api/session` reports `paymentsEnabled: false`, checkout returns a
+clear 503 configuration error and no order is created. Sandbox is available
+only outside production for local development and tests.
 
 ### Environment variables
 
-- `ENABLE_PAYMENTS` - `false` until Cashfree account/domain approval and the
-  webhook decision below are complete.
+- `ENABLE_PAYMENTS` - checkout switch. It is `true` in `render.yaml`; set it to
+  `false` to pause sales. Paid entitlements are also locked while it is false.
 - `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY` - backend-only credentials from the
   existing Production API key pair. Never commit them; do not generate another
   key pair. Fileora only reads these values from the server environment.
-- `CASHFREE_ENV` - `production` for `https://api.cashfree.com/pg`, `sandbox`
-  for `https://sandbox.cashfree.com/pg`. Production keys are `PROD_...`.
+- `CASHFREE_ENV` - `production` (also accepts `prod`/`live`) for
+  `https://api.cashfree.com/pg`, or `sandbox`/`test` for
+  `https://sandbox.cashfree.com/pg` in local development. Defaults to
+  `production` in production-like environments and `sandbox` elsewhere.
+  Sandbox and unknown values are rejected in production. Production keys are
+  `PROD_...`.
 - `CASHFREE_API_VERSION` - defaults to `2026-01-01`.
 - `FILEORA_PUBLIC_URL` - public HTTPS site origin (for example
-  `https://fileora.example`). It is required when `CASHFREE_ENV=production`
-  and is used to build the Cashfree `return_url`. The request `Host` header is
-  never trusted for a live return URL.
+  `https://fileora.example`). It is required for live checkout and is used to
+  build the Cashfree `return_url`. The request `Host` header is never trusted
+  for a live return URL.
 - `CASHFREE_WEBHOOK_SECRET` - optional explicit override. Cashfree signs
   webhooks with the PG secret key itself, so when this is unset Fileora uses
   `CASHFREE_SECRET_KEY`.
@@ -141,7 +153,10 @@ order flow.
   a separate account/email.
 - Set `FILEORA_PUBLIC_URL` to the exact whitelisted HTTPS origin, set
   `CASHFREE_APP_ID`/`CASHFREE_SECRET_KEY` to the existing Production key pair,
-  and keep `ENABLE_PAYMENTS=false` until approval is confirmed.
+  set `CASHFREE_ENV=production`, and set `ENABLE_PAYMENTS=true` after approval
+  is confirmed. Verify `/api/session` reports `paymentsEnabled: true` before
+  announcing live checkout; if it reports false, read the checkout 503 error or
+  server logs for the missing setting.
 - Configure the production webhook URL (`https://<domain>/api/webhooks/billing`)
   only after resolving how the webhook is shared with the Grocery Store
   integration. Cashfree's webhook configuration is per merchant/MID and URL
@@ -150,8 +165,11 @@ order flow.
   with Cashfree whether multiple endpoints/subscriptions can coexist or use an
   approved routing arrangement, without modifying Grocery Store's configuration.
 - Confirm payment methods (UPI/cards/netbanking) and API alerts are enabled in
-  the Cashfree dashboard, and test in sandbox or with mocked tests first. Never
-  initiate a real payment as part of implementation or automated testing.
+  the Cashfree dashboard. Automated tests use mocked Cashfree responses; after
+  go-live, run one real low-value live purchase yourself (for example the
+  cheapest plan), confirm the webhook or order-status check activates the plan,
+  then refund it from the Cashfree dashboard to verify the refund path. Never
+  initiate a real payment as part of automated testing.
 
 ## Studio frontend
 
