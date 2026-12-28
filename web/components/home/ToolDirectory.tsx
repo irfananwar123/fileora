@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, Lock, Search } from "lucide-react";
 import {
   ALL_TOOLS,
@@ -26,6 +26,32 @@ const INTENTS = [
   { id: "ai", label: "AI & Translate", ids: new Set(["ai-pdf","study-ai","summarize-pdf","translate-pdf","ocr-pdf"]) },
   { id: "secure", label: "Sign & Hide", ids: new Set(["protect-pdf","unlock-pdf","protect-sign","esign-studio","redact-audit","form-filler","bates-number","mail-merge","watermark-pdf","protect-unlock-pdf"]) },
 ] as const;
+
+const AI_TOOL_IDS = new Set(["ai-pdf", "study-ai", "summarize-pdf", "translate-pdf", "ocr-pdf"]);
+
+/** Sidebar category shortcuts that map onto the Tools hub. */
+const HUB_GROUPS: Record<string, { label: string; match: (tool: Tool) => boolean }> = {
+  organize: {
+    label: "Organize & Merge",
+    match: (tool) => tool.category === "organize",
+  },
+  optimize: {
+    label: "Compress & Scan",
+    match: (tool) => tool.category === "optimize" || tool.id === "scan-enhance",
+  },
+  "office-ai": {
+    label: "Office & AI",
+    match: (tool) =>
+      tool.category === "office" ||
+      tool.category === "convert-from-pdf" ||
+      tool.category === "convert-to-pdf" ||
+      AI_TOOL_IDS.has(tool.id),
+  },
+  security: {
+    label: "Sign & Security",
+    match: (tool) => tool.category === "security",
+  },
+};
 
 const KEYWORD_SYNONYMS: Record<string, string[]> = {
   "make smaller": ["compress", "shrink"],
@@ -57,10 +83,60 @@ export default function ToolDirectory({ includeExtras = false }: { includeExtras
   const debouncedQuery = useDebouncedValue(query, 140);
   const [category, setCategory] = useState("all");
   const [intent, setIntent] = useState<string>("all");
+  const [group, setGroup] = useState("all");
   const [view, setView] = useState<"my" | "all">("all");
   const guestLocked = accountReady && !account;
   const myTier: PlanTier = (plan.planTier as PlanTier) || (plan.effective === "PRO" ? "PRO_10" : "FREE");
   const sourceTools = includeExtras ? ALL_TOOLS : TOOLS;
+
+  useEffect(() => {
+    const applyFromUrl = () => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const nextGroup = params.get("group") || "all";
+        if (nextGroup in HUB_GROUPS) {
+          setGroup(nextGroup);
+          setCategory("all");
+          setIntent("all");
+        } else {
+          setGroup("all");
+        }
+        const nextCategory = params.get("category") || "all";
+        if (CATEGORIES.some((entry) => entry.id === nextCategory)) setCategory(nextCategory);
+        const nextIntent = params.get("intent") || "all";
+        if (nextIntent === "all" || INTENTS.some((entry) => entry.id === nextIntent)) setIntent(nextIntent);
+        const nextQuery = params.get("q");
+        if (nextQuery !== null) setQuery(nextQuery);
+      } catch {
+        /* URL parsing is optional */
+      }
+    };
+    applyFromUrl();
+    window.addEventListener("fileora:tools-filter", applyFromUrl);
+    window.addEventListener("popstate", applyFromUrl);
+    return () => {
+      window.removeEventListener("fileora:tools-filter", applyFromUrl);
+      window.removeEventListener("popstate", applyFromUrl);
+    };
+  }, []);
+
+  const clearGroup = () => {
+    setGroup("all");
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("group")) {
+        url.searchParams.delete("group");
+        window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+      }
+    } catch {
+      /* URL cleanup is optional */
+    }
+    try {
+      window.dispatchEvent(new CustomEvent("fileora:tools-filter"));
+    } catch {
+      /* ignore */
+    }
+  };
 
   // "My plan tools" keeps tier-gated tools the user may actually use:
   // tier rank must be satisfied, and FREE users may run one high-tier
@@ -72,8 +148,11 @@ export default function ToolDirectory({ includeExtras = false }: { includeExtras
     return false;
   };
 
+  const groupDef = HUB_GROUPS[group];
+
   const filtered = useMemo(
     () => sourceTools.filter((tool) => {
+      if (groupDef && !groupDef.match(tool)) return false;
       if (category !== "all" && tool.category !== category) return false;
       const intentDef = INTENTS.find((i) => i.id === intent);
       if (intentDef?.ids && !intentDef.ids.has(tool.id)) return false;
@@ -81,19 +160,25 @@ export default function ToolDirectory({ includeExtras = false }: { includeExtras
       if (view === "my") return canUseToolByTier(tool.id);
       return true;
     }),
-    [sourceTools, debouncedQuery, category, intent, view, myTier],
+    [sourceTools, debouncedQuery, category, intent, groupDef, view, myTier],
   );
 
   return (
     <div className="tool-toolbar">
+      {groupDef ? (
+        <div className="tool-toolbar__row" style={{ justifyContent: "space-between" }}>
+          <span className="badge">Filtered: {groupDef.label}</span>
+          <button type="button" className="chip" onClick={clearGroup}>Clear filter</button>
+        </div>
+      ) : null}
       <div className="filter-row filter-row--chips" role="group" aria-label="Filter tools by intent">
         {INTENTS.map((entry) => (
           <button
             key={entry.id}
             type="button"
-            className={`chip${intent === entry.id ? " is-active" : ""}`}
-            aria-pressed={intent === entry.id}
-            onClick={() => { setIntent(entry.id); setCategory("all"); }}
+            className={`chip${group === "all" && intent === entry.id ? " is-active" : ""}`}
+            aria-pressed={group === "all" && intent === entry.id}
+            onClick={() => { if (group !== "all") clearGroup(); setIntent(entry.id); setCategory("all"); }}
           >
             {entry.label}
           </button>
@@ -104,9 +189,9 @@ export default function ToolDirectory({ includeExtras = false }: { includeExtras
           <button
             key={entry.id}
             type="button"
-            className={`chip${category === entry.id ? " is-active" : ""}`}
-            aria-pressed={category === entry.id}
-            onClick={() => { setCategory(entry.id); setIntent("all"); }}
+            className={`chip${group === "all" && category === entry.id ? " is-active" : ""}`}
+            aria-pressed={group === "all" && category === entry.id}
+            onClick={() => { if (group !== "all") clearGroup(); setCategory(entry.id); setIntent("all"); }}
           >
             {entry.name}
           </button>

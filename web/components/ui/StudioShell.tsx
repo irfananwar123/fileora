@@ -27,6 +27,7 @@ import CommandPalette from "./CommandPalette";
 import RecentDrawer from "./RecentDrawer";
 import MascotCrew from "@/components/mascots/MascotCrew";
 import AllToolsDropdown from "@/components/layout/AllToolsDropdown";
+import AppSidebar from "@/components/layout/AppSidebar";
 import MobileToolsLauncher from "@/components/layout/MobileToolsLauncher";
 import PiPJobMonitor from "@/components/workspace/PiPJobMonitor";
 import BatchQueueDock from "@/components/ui/BatchQueueDock";
@@ -60,6 +61,25 @@ const FOOTER_CONVERT = [
 
 export default function StudioShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() || "/";
+  const isPricing = pathname === "/pricing" || pathname.startsWith("/pricing/");
+
+  /* Theme the portaled overlays (All Tools, command palette, toasts) dark while on /pricing. */
+  useEffect(() => {
+    const body = document.body;
+    if (isPricing) {
+      body.dataset.theme = "dark";
+      body.classList.add("pricing-route");
+    } else {
+      delete body.dataset.theme;
+      body.classList.remove("pricing-route");
+    }
+    return () => {
+      if (isPricing) {
+        delete body.dataset.theme;
+        body.classList.remove("pricing-route");
+      }
+    };
+  }, [isPricing]);
   const {
     theme, toggleTheme, setPaletteOpen, setDrawerOpen, isDragging, toasts, account, accountReady,
     plan, signOut, nativeApp, openAuth,
@@ -126,6 +146,9 @@ export default function StudioShell({ children }: { children: ReactNode }) {
   return (
     <>
       <NativeBridge />
+      <div className={`studio-frame${isPricing ? " studio-frame--pricing" : ""}`}>
+        <AppSidebar />
+        <div className="studio-content">
       <header className="site-header">
         <div className="shell site-header__inner">
           <div className="header-left-edge">
@@ -370,7 +393,7 @@ export default function StudioShell({ children }: { children: ReactNode }) {
 
       <MobileToolsLauncher />
 
-      <main>{children}</main>
+      <main className="studio-main">{children}</main>
 
       <footer className="site-footer">
         <div className="shell">
@@ -449,6 +472,8 @@ export default function StudioShell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </footer>
+        </div>
+      </div>
 
       <CommandPalette />
       <RecentDrawer />

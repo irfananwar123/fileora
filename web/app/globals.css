@@ -4926,3 +4926,270 @@ body.focus-mode .section { padding-top: 16px; }
   .filter-row--categories { margin-top: -10px; }
 }
 body.focus-mode .mobile-tools-launcher { display: none !important; }
+
+/* ==========================================================================
+   Desktop workspace frame + adaptive sidebar
+   ========================================================================== */
+.studio-frame { display: flex; align-items: stretch; width: 100%; min-height: 100vh; }
+.studio-content { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; min-height: 100vh; }
+.studio-main { flex: 1 1 auto; min-width: 0; }
+.studio-frame--pricing { background: #09090e; color: #ffffff; }
+.studio-frame--pricing .site-header,
+.studio-frame--pricing .site-footer,
+.studio-frame--pricing .mobile-tools-launcher { display: none !important; }
+html:has(.studio-frame--pricing) { background: #09090e; color-scheme: dark; }
+body:has(.studio-frame--pricing) { background: #09090e; }
+
+.nx-sidebar { position: sticky; top: 0; z-index: 40; align-self: flex-start; }
+.nx-sidebar-scroll { scrollbar-width: thin; scrollbar-color: rgba(120, 120, 140, 0.28) transparent; }
+.nx-sidebar-scroll::-webkit-scrollbar { width: 4px; }
+.nx-sidebar-scroll::-webkit-scrollbar-thumb { background: rgba(120, 120, 140, 0.28); border-radius: 999px; }
+.nx-sidebar-scroll::-webkit-scrollbar-track { background: transparent; }
+
+/* ==========================================================================
+   Nixtio dark obsidian pricing (/pricing only)
+   ========================================================================== */
+.nx-page {
+  position: relative;
+  isolation: isolate;
+  background: #09090e;
+  color: #ffffff;
+  font-family: var(--font-ui);
+}
+.nx-page::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(720px 360px at 16% -6%, rgba(184, 163, 217, 0.16), transparent 65%),
+    radial-gradient(680px 400px at 88% 2%, rgba(110, 106, 130, 0.2), transparent 62%),
+    linear-gradient(180deg, #0b0b10 0%, #09090e 44%, #08080c 100%);
+}
+.nx-page h1, .nx-page h2, .nx-page h3, .nx-page h4 {
+  font-family: "Space Grotesk Variable", "Space Grotesk", var(--font-display);
+}
+
+.nx-kicker {
+  display: inline-flex;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #b8a3d9;
+}
+.nx-currency-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #8e8e9e;
+  white-space: nowrap;
+}
+
+/* ------------------------------- silk header ------------------------------ */
+.nx-silk { background: #0d0d14; }
+.nx-silk__waves { animation: nxSilkDrift 11s ease-in-out infinite alternate; transform-origin: 50% 60%; }
+@keyframes nxSilkDrift {
+  0% { transform: translateX(-1.6%) scaleX(1.04); }
+  100% { transform: translateX(1.6%) scaleX(1.04); }
+}
+.nx-hex-badge {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  display: inline-flex;
+  padding: 1px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.12));
+  clip-path: polygon(14% 0, 86% 0, 100% 50%, 86% 100%, 14% 100%, 0 50%);
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45));
+}
+.nx-hex-badge__inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 13px;
+  background: #111119;
+  color: #ffffff;
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  white-space: nowrap;
+  clip-path: polygon(14% 0, 86% 0, 100% 50%, 86% 100%, 14% 100%, 0 50%);
+}
+@media (min-width: 768px) and (max-width: 1279px) {
+  .nx-hex-badge { top: 9px; right: 8px; }
+  .nx-hex-badge__inner { padding: 5px 9px; font-size: 8.5px; }
+}
+
+/* ---------------------------------- cards --------------------------------- */
+.nx-card { box-shadow: 0 22px 50px -36px rgba(0, 0, 0, 0.85); }
+.nx-card--featured {
+  box-shadow:
+    0 0 0 1px rgba(184, 163, 217, 0.08),
+    0 24px 70px -28px rgba(184, 163, 217, 0.55),
+    0 30px 70px -40px rgba(0, 0, 0, 0.9);
+}
+.nx-card--featured::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(360px 220px at 82% 4%, rgba(184, 163, 217, 0.16), transparent 62%);
+}
+.nx-price {
+  font-family: "Space Grotesk Variable", "Space Grotesk", var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.nx-flip {
+  display: inline-block;
+  transform-origin: 50% 70%;
+  animation: nxFlipIn 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  will-change: transform, opacity;
+}
+@keyframes nxFlipIn {
+  0% { opacity: 0; transform: perspective(500px) rotateX(-78deg) translateY(8px); }
+  55% { opacity: 1; }
+  100% { opacity: 1; transform: perspective(500px) rotateX(0deg) translateY(0); }
+}
+
+/* --------------------------------- toggle --------------------------------- */
+.nx-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #16161d;
+}
+.nx-toggle__btn {
+  border: 1px solid transparent;
+  border-radius: 9px;
+  padding: 8px 20px;
+  background: transparent;
+  color: #9a9aab;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.1;
+  transition: color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.nx-toggle__btn:hover { color: #ffffff; }
+.nx-toggle__btn.is-active {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.14);
+  background: linear-gradient(135deg, #6e6a82 0%, #8a7ea8 48%, #b8a3d9 100%);
+  box-shadow: 0 6px 22px -6px rgba(184, 163, 217, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+.nx-toggle--compact { padding: 3px; border-radius: 11px; }
+.nx-toggle--compact .nx-toggle__btn { padding: 7px 14px; font-size: 12px; border-radius: 8px; }
+
+/* ------------------------------- metallic CTA ------------------------------ */
+.nx-cta-metallic {
+  border: 0 !important;
+  background: linear-gradient(90deg, #6e6a82 0%, #d8d4e8 50%, #6e6a82 100%);
+  background-size: 200% 100%;
+  background-position: 0% 0%;
+  color: #0b0b10 !important;
+  box-shadow: 0 10px 28px -12px rgba(184, 163, 217, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  transition: background-position 0.35s ease, box-shadow 0.25s ease, transform 0.2s ease, opacity 0.2s ease;
+}
+.nx-cta-metallic:hover:not(:disabled) {
+  background-position: 100% 0%;
+  box-shadow: 0 14px 36px -10px rgba(216, 212, 232, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.22);
+  transform: translateY(-1px);
+}
+.nx-cta-metallic:active:not(:disabled) { transform: translateY(0); }
+
+/* --------------------------------- notices -------------------------------- */
+.nx-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: #e7e7f0;
+}
+.nx-notice__dot {
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 999px;
+  flex: none;
+  background: #b8a3d9;
+  box-shadow: 0 0 0 4px rgba(184, 163, 217, 0.15);
+}
+.nx-notice--success { border-color: rgba(52, 211, 153, 0.28); background: rgba(16, 185, 129, 0.08); }
+.nx-notice--success .nx-notice__dot { background: #34d399; box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.15); }
+.nx-notice--error { border-color: rgba(251, 113, 133, 0.3); background: rgba(225, 29, 72, 0.08); }
+.nx-notice--error .nx-notice__dot { background: #fb7185; box-shadow: 0 0 0 4px rgba(251, 113, 133, 0.15); }
+.nx-notice__retry {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.nx-notice__retry:hover:not(:disabled) { background: rgba(255, 255, 255, 0.12); }
+.nx-notice__retry:disabled { opacity: 0.6; cursor: default; }
+
+/* ------------------------------ mobile carousel ---------------------------- */
+.nx-carousel {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  overflow-y: visible;
+  padding: 4px 16px 14px;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 16px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+}
+.nx-carousel::-webkit-scrollbar { display: none; }
+.nx-carousel__item {
+  flex: 0 0 88vw;
+  max-width: 420px;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+  display: flex;
+}
+.nx-carousel__item > .nx-card { width: 100%; }
+
+@media (prefers-reduced-motion: reduce) {
+  .nx-silk__waves, .nx-flip { animation: none !important; }
+  .nx-card, .nx-cta-metallic, .nx-toggle__btn { transition: none !important; }
+}
+
+/* ==========================================================================
+   Pricing CTA / sidebar popover text sizing
+   (globals.css has an unlayered `button { font: inherit }` rule that outranks
+   Tailwind text-* utilities on <button> elements, so buttons that need their
+   own font sizing use these unlayered classes instead.)
+   ========================================================================== */
+.nx-cta { font-size: 13px; line-height: 1.2; letter-spacing: -0.005em; }
+@media (min-width: 768px) and (max-width: 1279.98px) {
+  .nx-cta { font-size: 10.5px; line-height: 1.2; }
+}
+@media (min-width: 1280px) and (max-width: 1439.98px) {
+  .nx-cta { font-size: 11px; line-height: 1.2; }
+}
+@media (min-width: 1440px) {
+  .nx-cta { font-size: 12.5px; line-height: 1.2; }
+}
+.nx-pop-item { font-size: 12px; font-weight: 500; line-height: 1.3; }

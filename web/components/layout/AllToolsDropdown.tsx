@@ -21,7 +21,10 @@ const PIN_KEY = "fileora-pinned-tools";
 function loadPins(): string[] {
   try { return JSON.parse(localStorage.getItem(PIN_KEY) || "[]"); } catch { return []; }
 }
-function savePins(ids: string[]) { try { localStorage.setItem(PIN_KEY, JSON.stringify(ids.slice(0, 12))); } catch {} }
+function savePins(ids: string[]) {
+  try { localStorage.setItem(PIN_KEY, JSON.stringify(ids.slice(0, 12))); } catch {}
+  try { window.dispatchEvent(new CustomEvent("fileora:pins-changed")); } catch {}
+}
 
 function ToolRow({
   tool,
@@ -113,11 +116,9 @@ export default function AllToolsDropdown() {
   useEffect(() => () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); }, []);
 
   const togglePin = (id: string) => {
-    setPins((prev) => {
-      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [id, ...prev];
-      savePins(next);
-      return next;
-    });
+    const next = pins.includes(id) ? pins.filter((x) => x !== id) : [id, ...pins];
+    setPins(next);
+    savePins(next);
   };
 
   const filteredGroups = useMemo(() => {
