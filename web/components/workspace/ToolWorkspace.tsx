@@ -36,11 +36,10 @@ import {
   coverSrc,
   formatBytes,
   getTool,
-  isGuestTool,
   POPULAR_TOOLS,
   type Tool,
 } from "@/lib/tools";
-import { fetchSampleFile } from "@/lib/client/fileStore";
+import { fetchSampleFile, stashPendingFiles } from "@/lib/client/fileStore";
 import { getPdfPageCount, getPdfPreview } from "@/lib/pdf/pdfjs";
 import {
   compressPdf,
@@ -163,11 +162,8 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
   const studio = useStudio();
   const {
     toast, queueStart, queueUpdate, queueComplete, queueFail, rememberFile, consumePending,
-    setPageDropHandler, nativeApp, openAuth, account, accountReady,
+    setPageDropHandler, nativeApp, openAuth, account, accountReady, openSignInGate, closeSignInGate, signInGate,
   } = studio;
-  const guestTool = isGuestTool(tool.id);
-  const needsSignIn = !guestTool && accountReady && !account;
-  const checkingAccess = !guestTool && !accountReady;
   const myTier: PlanTier = (studio.plan.planTier as PlanTier) || (studio.plan.effective === "PRO" ? "PRO_10" : "FREE");
   const requiredTier = requiredTierForTool(tool.id);
   const rankRequired = TIER_RANK[requiredTier];
@@ -218,18 +214,25 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
         toast("Hold on - let this run finish first.", "error");
         return;
       }
-      if (!guestTool && !studio.account) {
-        toast("Sign in to unlock this tool.", "error");
-        if (studio.nativeApp) studio.openAuth();
-        else window.location.href = `/login?next=${encodeURIComponent(`/${tool.id}`)}&locked=1`;
-        return;
-      }
       const accepted = incoming.filter((file) => matchesAccept(file, tool.accept));
       const rejected = incoming.length - accepted.length;
       if (rejected > 0) {
         toast(`${rejected} file${rejected === 1 ? "" : "s"} skipped - ${tool.name} accepts ${tool.accept.join(", ")}`, "error");
       }
       if (!accepted.length) return;
+      // Guests can browse and open every tool. The sign-in gate appears only
+      // once they actually choose or drop a file, and the selection is kept
+      // for the post-sign-in return to this same tool.
+      if (!account) {
+        stashPendingFiles(accepted);
+        openSignInGate({
+          toolId: tool.id,
+          toolName: tool.name,
+          files: accepted,
+          mode: "upload",
+        });
+        return;
+      }
       const entries: StagedFile[] = accepted.map((file) => ({ id: uid(), file }));
       setFiles((prev) => (tool.multiple ? [...prev, ...entries] : entries.slice(-1)));
       setResult(null);
@@ -246,7 +249,7 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
         });
       });
     },
-    [tool, toast, rememberFile, guestTool, studio],
+    [tool, toast, rememberFile, account, openSignInGate],
   );
 
   const removeFile = useCallback((id: string) => {
@@ -263,28 +266,31 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
       try {
         const file = await fetchSampleFile(tool);
         addFiles([file]);
-        if (autoRun) window.setTimeout(() => void runRef.current(), 750);
+        if (autoRun && account) window.setTimeout(() => void runRef.current(), 750);
       } catch {
         toast("The sample file could not be loaded.", "error");
       } finally {
         setSampleLoading(false);
       }
     },
-    [tool, addFiles, toast],
+    [tool, addFiles, toast, account],
   );
 
   const run = useCallback(async () => {
     if (phaseRef.current === "processing") return;
-    if (!guestTool && !studio.account) {
-      const message = `Sign in or create a free account to use ${tool.name}.`;
-      setError(message);
-      toast(message, "error");
-      if (studio.nativeApp) studio.openAuth();
-      else window.location.href = `/login?next=${encodeURIComponent(`/${tool.id}`)}&locked=1`;
-      return;
-    }
     if (!files.length) {
       toast("Add a file first.", "error");
+      return;
+    }
+    if (!account) {
+      const rawFiles = files.map((item) => item.file);
+      stashPendingFiles(rawFiles);
+      openSignInGate({
+        toolId: tool.id,
+        toolName: tool.name,
+        files: rawFiles,
+        mode: "run",
+      });
       return;
     }
     if (tierLocked) {
@@ -525,28 +531,44 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
         setProgress((current) => ({ ...current, label: "Sign in required", detail: message }));
       }
     }
-  }, [tool, files, options, runConfig, totalSize, queueStart, queueUpdate, queueComplete, queueFail, rememberFile, toast, studio, guestTool]);
+  }, [tool, files, options, runConfig, totalSize, queueStart, queueUpdate, queueComplete, queueFail, rememberFile, toast, studio, account, openSignInGate]);
 
   runRef.current = run;
 
+  /* Boot once the session check settles: signed-in returns consume pending
+     files from login or global drops; guests get the sign-in gate when a
+     pending file exists. URL sample requests also wait for the gate instead
+     of auto-running as a guest. */
   useEffect(() => {
     if (booted.current) return;
-    if (!guestTool && !account) return;
+    if (!accountReady) return;
     booted.current = true;
     const wantsSample = new URLSearchParams(window.location.search).get("sample") === "1";
     void consumePending().then((pending) => {
       if (pending.length) addFiles(pending);
-      else if (wantsSample) void loadSample(true);
+      else if (wantsSample) void loadSample(Boolean(account));
     });
-    // Boot once per signed-in/guest session: pending handoff wins over a sample.
+    // Boot once per page session: pending handoff wins over a sample.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accountReady, account, guestTool]);
+  }, [accountReady, account]);
 
   useEffect(() => {
-    if (!guestTool && !account) return;
+    if (!accountReady) return;
     setPageDropHandler((dropped) => addFiles(dropped));
     return () => setPageDropHandler(null);
-  }, [setPageDropHandler, addFiles, guestTool, account]);
+  }, [setPageDropHandler, addFiles, accountReady]);
+
+  /* Native inline auth (or a session refresh) can complete while the gate is
+     still open. Restore the saved selection into the workspace, then close
+     the gate and clear its pending copy. */
+  useEffect(() => {
+    if (!account || !signInGate) return;
+    if (signInGate.toolId !== tool.id) return;
+    const filesToRestore = signInGate.files;
+    closeSignInGate();
+    if (filesToRestore.length) addFiles(filesToRestore);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [account, signInGate, tool.id]);
 
   const controlProps: ControlProps = {
     tool,
@@ -612,48 +634,7 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
 
         <div className="workspace">
           <div className="workspace__main">
-            {needsSignIn ? (
-              <section className="panel access-wall" data-access-wall>
-                <div className="access-wall__inner">
-                  <span className="access-wall__icon" aria-hidden="true">
-                    <Lock size={22} />
-                  </span>
-                  <h2 className="access-wall__title">Sign in to unlock {tool.name}</h2>
-                  <p className="access-wall__text">
-                    Guests can use Merge PDF, Split PDF and Compress PDF. Create a free account or sign in to
-                    unlock every tool in the studio.
-                  </p>
-                  <div className="access-wall__actions">
-                    {nativeApp ? (
-                      <button type="button" className="btn btn--primary" onClick={openAuth}>
-                        Sign in
-                      </button>
-                    ) : (
-                      <a className="btn btn--primary" href={`/login?next=${encodeURIComponent(`/${tool.id}`)}&locked=1`}>
-                        Sign in
-                      </a>
-                    )}
-                    {nativeApp ? null : (
-                      <a className="btn" href={`/register?next=${encodeURIComponent(`/${tool.id}`)}`}>
-                        Create free account
-                      </a>
-                    )}
-                  </div>
-                </div>
-              </section>
-            ) : null}
-            {checkingAccess ? (
-              <section className="panel access-wall" aria-live="polite">
-                <div className="access-wall__inner">
-                  <p className="access-wall__text">Checking your session...</p>
-                </div>
-              </section>
-            ) : null}
-            <div
-              className="workspace__content"
-              style={needsSignIn || checkingAccess ? { display: "none" } : undefined}
-              aria-hidden={needsSignIn || checkingAccess}
-            >
+            <div className="workspace__content">
             {phase === "processing" ? (
               <ProcessingStage
                 tool={tool}
@@ -781,13 +762,7 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
                           </>
                         ) : (
                           <>
-                            <strong>Encrypted processing.</strong>{" Sign in to enable secure cloud processing. "}
-                            {nativeApp ? (
-                              <button type="button" className="text-link" onClick={openAuth}>Sign in</button>
-                            ) : (
-                              <a href="/login">Sign in</a>
-                            )}
-                            {" first - nothing is sent until you do."}
+                            <strong>Encrypted processing.</strong>{" Sign in is requested only when you add a file; after that, your file is processed securely in Fileora cloud."}
                           </>
                         )}
                       </div>

@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useStudio } from "@/components/providers/StudioProvider";
 import MobileAuthDialog from "@/components/auth/MobileAuthDialog";
+import GuestSignInGate from "@/components/auth/GuestSignInGate";
 import NativeBridge from "@/components/native/NativeBridge";
 import CommandPalette from "./CommandPalette";
 import RecentDrawer from "./RecentDrawer";
@@ -137,10 +138,6 @@ export default function StudioShell({ children }: { children: ReactNode }) {
     if (href === "/#history") return pathname === "/";
     if (href === "/tools") return pathname === "/tools" || pathname.startsWith("/tools/");
     return pathname === href || pathname.startsWith(`${href}/`);
-  };
-
-  const openToolsMenu = () => {
-    try { window.dispatchEvent(new CustomEvent("fileora:open-tools")); } catch {}
   };
 
   return (
@@ -326,11 +323,20 @@ export default function StudioShell({ children }: { children: ReactNode }) {
                 ) : null}
               </div>
             ) : nativeApp ? (
-              <button type="button" className="btn btn--small btn--ink header-signin" onClick={openAuth}>
+              <button
+                type="button"
+                className="btn btn--small btn--ghost header-signin"
+                aria-label="Sign in to Fileora"
+                onClick={openAuth}
+              >
                 Sign in
               </button>
             ) : (
-              <a className="btn btn--small btn--ink header-signin" href={`/login?next=${encodeURIComponent(pathname)}`}>
+              <a
+                className="btn btn--small btn--ghost header-signin"
+                aria-label="Sign in to Fileora"
+                href={`/login?next=${encodeURIComponent(pathname)}`}
+              >
                 Sign in
               </a>
             )}
@@ -349,14 +355,14 @@ export default function StudioShell({ children }: { children: ReactNode }) {
           <div className="mobile-nav mobile-nav__open">
             <div className="shell">
               <div className="mobile-nav__panel">
-                <button type="button" className="mobile-nav__featured" onClick={() => { setMenuOpen(false); openToolsMenu(); }}>
+                <a className="mobile-nav__featured" href="/tools" onClick={() => setMenuOpen(false)}>
                   <span className="mobile-nav__featured-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg></span>
                   <span className="mobile-nav__featured-text">
                     <span className="mobile-nav__featured-kicker">Tool library · {ALL_TOOLS.length} tools</span>
-                    <strong>All tools</strong>
-                    <small>Search by task — merge, OCR, sign, convert</small>
+                    <strong>Open the tools shelf</strong>
+                    <small>Search, filter and launch every PDF tool</small>
                   </span>
-                </button>
+                </a>
                 <div className="mobile-nav__row">
                   {NAV.filter((item) => item.href !== "/tools").map((item) => (
                     <a key={item.href} href={item.href} className="chip" onClick={() => setMenuOpen(false)}>
@@ -478,6 +484,7 @@ export default function StudioShell({ children }: { children: ReactNode }) {
       <CommandPalette />
       <RecentDrawer />
       <MobileAuthDialog />
+      <GuestSignInGate />
       <BatchQueueDock />
       <PiPJobMonitor />
 

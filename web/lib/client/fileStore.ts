@@ -112,6 +112,11 @@ export function stashPendingFiles(files: File[]): void {
   void idbSet(PENDING_KEY, files);
 }
 
+export function clearPendingFiles(): void {
+  memoryPending = null;
+  void idbSet(PENDING_KEY, null);
+}
+
 export async function takePendingFiles(): Promise<File[]> {
   let files: File[] | null = null;
   if (memoryPending) {

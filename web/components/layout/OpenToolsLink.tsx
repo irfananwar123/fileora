@@ -10,13 +10,15 @@ type OpenToolsLinkProps = {
 };
 
 /**
- * "All tools" link that opens the full-screen tool library overlay in place.
- * Modifier clicks and right-click still fall back to the /tools page so the
- * page remains accessible in a new tab and without JavaScript.
- */
+ * "All tools" link that opens the full-screen tool library overlay in place on
+ * desktop. On phones and small tablets it navigates to the dedicated /tools
+ * shelf page. Modifier clicks and right-click always fall back to /tools. */
 export default function OpenToolsLink({ className, children, onBeforeOpen, ...rest }: OpenToolsLinkProps) {
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    if (typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches) {
+      return;
+    }
     event.preventDefault();
     onBeforeOpen?.();
     try {

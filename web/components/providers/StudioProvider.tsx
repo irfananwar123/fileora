@@ -12,6 +12,7 @@ import {
 } from "react";
 import {
   addRecentFile,
+  clearPendingFiles,
   clearRecentFiles,
   downloadBlob,
   estimateRoute,
@@ -51,6 +52,18 @@ export type QueueItem = {
 export type ToastTone = "default" | "success" | "error";
 type Toast = { id: string; message: string; tone: ToastTone };
 
+export type SignInGateRequest = {
+  toolId: string;
+  toolName: string;
+  files: File[];
+  mode: "upload" | "run";
+  reason?: string;
+};
+
+export type SignInGateState = SignInGateRequest & {
+  fileNames: string[];
+};
+
 type StudioContextValue = {
   theme: "light" | "dark";
   toggleTheme: () => void;
@@ -87,6 +100,9 @@ type StudioContextValue = {
   closeAuth: () => void;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<void>;
+  signInGate: SignInGateState | null;
+  openSignInGate: (request: SignInGateRequest) => void;
+  closeSignInGate: () => void;
 };
 
 const StudioContext = createContext<StudioContextValue | null>(null);
@@ -118,6 +134,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   const [plan, setPlan] = useState<PlanInfo>(FREE_PLAN);
   const [csrfToken, setCsrfToken] = useState("");
   const [authOpen, setAuthOpen] = useState(false);
+  const [signInGate, setSignInGate] = useState<SignInGateState | null>(null);
   // Start false so the Android WebView hydrates exactly like the prerendered
   // HTML, then switch to the native UI after mount.
   const [nativeApp, setNativeApp] = useState(false);
@@ -278,6 +295,13 @@ export function StudioProvider({ children }: { children: ReactNode }) {
 
   const openAuth = useCallback(() => setAuthOpen(true), []);
   const closeAuth = useCallback(() => setAuthOpen(false), []);
+  const openSignInGate = useCallback((request: SignInGateRequest) => {
+    setSignInGate({ ...request, fileNames: request.files.map((file) => file.name) });
+  }, []);
+  const closeSignInGate = useCallback(() => {
+    clearPendingFiles();
+    setSignInGate(null);
+  }, []);
   const signIn = useCallback(async (email: string, password: string) => {
     const user = await mobileLogin(email, password);
     clearServerSessionCache();
@@ -422,12 +446,16 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       closeAuth,
       signIn,
       signUp,
+      signInGate,
+      openSignInGate,
+      closeSignInGate,
     }),
     [
       theme, toggleTheme, paletteOpen, drawerOpen, isDragging, queue, queueStart, queueUpdate,
       queueComplete, queueFail, removeQueueItem, clearFinishedQueue, toasts, toast, recent,
       refreshRecent, rememberFile, clearRecent, routeFiles, setPageDropHandler, consumePending, downloadResult,
       account, accountReady, plan, refreshAccount, signOut, nativeApp, authOpen, openAuth, closeAuth, signIn, signUp,
+      signInGate, openSignInGate, closeSignInGate,
     ],
   );
 

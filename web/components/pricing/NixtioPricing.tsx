@@ -36,15 +36,22 @@ type PlanDisplay = {
   badge?: string;
   monthlyUsd: number;
   monthlyInr: number;
-  annualUsd: number;
-  annualInr: number;
-  /** Regular (non-offer) yearly value used for Pro's strike-through hint. */
-  annualRegularUsd?: number;
-  annualRegularInr?: number;
   limits: string[];
   featuresTitle: string;
   features: string[];
 };
+
+/**
+ * Pro Yearly is the only annual purchase the backend supports.
+ * Backend price: ₹1,999 for 365 days. Regular price: ₹3,000 (33% off / save ₹1,001).
+ * Display conversion outside India uses the USD base: $24 vs $40 regular.
+ */
+const PRO_ANNUAL = {
+  usd: 24,
+  inr: 1999,
+  regularUsd: 40,
+  regularInr: 3000,
+} as const;
 
 const ACCENTS: Record<SilkVariant, string> = {
   free: "#A7B4C8",
@@ -61,8 +68,6 @@ const PLANS: PlanDisplay[] = [
     variant: "free",
     monthlyUsd: 0,
     monthlyInr: 0,
-    annualUsd: 0,
-    annualInr: 0,
     limits: [
       "Ads shown on every page",
       "Max 15 MB file, 25 pages, 3 tasks/day",
@@ -85,8 +90,6 @@ const PLANS: PlanDisplay[] = [
     variant: "starter",
     monthlyUsd: 3,
     monthlyInr: 249,
-    annualUsd: 27,
-    annualInr: 2241,
     limits: [
       "100% ad-free workspace",
       "Max 50 MB file, 100 pages, 20 tasks/day",
@@ -110,11 +113,9 @@ const PLANS: PlanDisplay[] = [
     tagline: "For office professionals who need OCR, AI summaries and Office conversions.",
     variant: "plus",
     featured: true,
-    badge: "Save 25%",
+    badge: "Most popular",
     monthlyUsd: 5,
     monthlyInr: 449,
-    annualUsd: 45,
-    annualInr: 4041,
     limits: [
       "100% ad-free workspace",
       "Max 150 MB file, unlimited daily tasks",
@@ -138,10 +139,6 @@ const PLANS: PlanDisplay[] = [
     variant: "pro",
     monthlyUsd: 10,
     monthlyInr: 999,
-    annualUsd: 24,
-    annualInr: 1999,
-    annualRegularUsd: 40,
-    annualRegularInr: 3000,
     limits: [
       "100% ad-free + highest-priority queue lane",
       "Max 500 MB file, unlimited tasks & high-tier runs",
@@ -171,17 +168,19 @@ type CtaState = {
   disabled?: boolean;
   href?: string;
   onClick?: () => void;
-  kind: "current" | "soon" | "upgrade" | "free" | "monthly";
+  kind: "current" | "soon" | "upgrade" | "free";
 };
 
 function BillingToggle({
   billing,
   onChange,
   compact = false,
+  annualTag,
 }: {
   billing: BillingChoice;
   onChange: (next: BillingChoice) => void;
   compact?: boolean;
+  annualTag?: string;
 }) {
   return (
     <div className={`nx-toggle ${compact ? "nx-toggle--compact" : ""}`} role="group" aria-label="Billing period">
@@ -195,7 +194,10 @@ function BillingToggle({
             aria-pressed={active}
             onClick={() => onChange(option)}
           >
-            {option === "monthly" ? "Monthly" : "Annually"}
+            <span className="nx-toggle__label">{option === "monthly" ? "Monthly" : "Annually"}</span>
+            {option === "annually" && annualTag ? (
+              <span className="nx-toggle__tag">{annualTag}</span>
+            ) : null}
           </button>
         );
       })}
@@ -358,6 +360,128 @@ function PlanCard({
   );
 }
 
+function AnnualProCard({
+  plan,
+  price,
+  regularPrice,
+  offPercent,
+  saveLabel,
+  cta,
+}: {
+  plan: PlanDisplay;
+  price: string;
+  regularPrice: string;
+  offPercent: number;
+  saveLabel: string;
+  cta: CtaState;
+}) {
+  const accent = ACCENTS.pro;
+  const baseCta =
+    "nx-cta nx-cta-metallic mt-0.5 inline-flex h-[46px] w-full items-center justify-center gap-2 rounded-full px-4 text-center font-semibold transition-all duration-200 disabled:cursor-not-allowed";
+  return (
+    <article
+      data-plan-card={plan.id}
+      data-billing="annually"
+      className="nx-card nx-card--featured nx-annual relative flex h-full flex-col overflow-hidden rounded-[28px] border border-white/20 bg-[#0F0F15] text-white"
+    >
+      <SilkWaveHeader variant="pro" badge={`${offPercent}% OFF`} />
+
+      <div className="nx-annual__body relative z-10 grid gap-6 p-5 md:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] md:gap-8 md:p-7 xl:gap-10 xl:p-9">
+        <div className="nx-annual__lead flex min-w-0 flex-col gap-4">
+          <div>
+            <span className="nx-annual__eyebrow">Pro Yearly · 365 days</span>
+            <h3 className="nx-annual__title mt-2 text-[30px] font-semibold leading-[1.02] tracking-[-0.035em] text-white md:text-[34px] xl:text-[40px]">
+              {plan.name} <span className="nx-annual__title-accent">Yearly</span>
+            </h3>
+            <p className="mt-2.5 max-w-[420px] text-[12.5px] leading-[1.6] text-[#9A9AAB] xl:text-[13.5px]">
+              {plan.tagline}
+            </p>
+          </div>
+
+          <div className="nx-annual__price">
+            <div className="flex flex-wrap items-end gap-x-2 gap-y-1">
+              <FlipNumber
+                value={price}
+                className="nx-price text-[46px] font-semibold leading-[0.9] tracking-[-0.05em] text-white md:text-[50px] xl:text-[60px]"
+              />
+              <span className="nx-annual__period pb-[5px] text-[13px] font-medium text-[#9A9AAB] md:text-[12px] xl:text-[14px]">
+                / yearly
+              </span>
+            </div>
+
+            <div className="nx-annual__save-row">
+              <span className="nx-annual__was">
+                <span className="nx-annual__was-label">Regular</span>
+                <s>{regularPrice}</s>
+              </span>
+              <span className="nx-annual__off">{offPercent}% OFF</span>
+              <span className="nx-annual__save">Save {saveLabel}</span>
+            </div>
+
+            <p className="nx-annual__note">
+              One payment of {price} for 365 days · no auto-renew
+            </p>
+          </div>
+
+          {cta.href ? (
+            <a href={cta.href} className={`${baseCta} ${cta.disabled ? "cursor-not-allowed opacity-70" : ""}`}>
+              <span>{cta.label}</span>
+            </a>
+          ) : (
+            <button
+              type="button"
+              className={`${baseCta} ${cta.disabled ? "cursor-not-allowed opacity-70" : ""}`}
+              disabled={cta.disabled}
+              aria-busy={cta.label === "Starting checkout..." || undefined}
+              onClick={cta.onClick}
+            >
+              <span>{cta.label}</span>
+            </button>
+          )}
+
+          <ul className="nx-annual__trust">
+            <li>
+              <ShieldCheck size={13} aria-hidden="true" /> Secure checkout by Cashfree
+            </li>
+            <li>
+              <Check size={13} aria-hidden="true" /> Full Pro access for 365 days
+            </li>
+          </ul>
+        </div>
+
+        <div className="nx-annual__details grid min-w-0 gap-5 sm:grid-cols-2 md:grid-cols-1 xl:grid-cols-2 xl:gap-6">
+          <div>
+            <h4 className="mb-2.5 text-[11.5px] font-semibold uppercase tracking-[0.1em] text-white/85">
+              Plan Limits
+            </h4>
+            <ul className="flex flex-col gap-2">
+              {plan.limits.map((item) => (
+                <li key={item} className="flex items-start gap-2 text-[12px] leading-[1.45] text-[#C6C6D4]">
+                  <CheckCircle2 size={15} className="mt-[1px] shrink-0" style={{ color: accent }} aria-hidden="true" />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <h4 className="mb-2.5 text-[11.5px] font-semibold tracking-[0.01em] text-white">
+              {plan.featuresTitle}
+            </h4>
+            <ul className="flex flex-col gap-2">
+              {plan.features.map((item) => (
+                <li key={item} className="flex items-start gap-2 text-[12px] leading-[1.5] text-[#A9A9B8]">
+                  <Check size={13} className="mt-[2px] shrink-0" style={{ color: accent }} aria-hidden="true" />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </div>
+    </article>
+  );
+}
+
 export default function NixtioPricing({ services = [] }: { services?: PricingServiceGroup[] }) {
   const {
     plan: studioPlan,
@@ -384,6 +508,20 @@ export default function NixtioPricing({ services = [] }: { services?: PricingSer
   const accountTier: PlanId = (studioPlan.planTier ||
     account?.planTier ||
     (isAdmin || studioPlan.effective === "PRO" ? "PRO_10" : "FREE")) as PlanId;
+  const proPlan = PLANS.find((plan) => plan.id === "PRO_10") || PLANS[PLANS.length - 1];
+  const annualPriceLabel = formatPlanPrice(geo, PRO_ANNUAL.usd, PRO_ANNUAL.inr);
+  const annualRegularLabel = formatPlanPrice(geo, PRO_ANNUAL.regularUsd, PRO_ANNUAL.regularInr);
+  const annualSaveLabel = formatPlanPrice(
+    geo,
+    PRO_ANNUAL.regularUsd - PRO_ANNUAL.usd,
+    PRO_ANNUAL.regularInr - PRO_ANNUAL.inr,
+  );
+  const annualOffPercent = Math.max(
+    0,
+    Math.round(
+      (1 - (geo.isIndia ? PRO_ANNUAL.inr / PRO_ANNUAL.regularInr : PRO_ANNUAL.usd / PRO_ANNUAL.regularUsd)) * 100,
+    ),
+  );
   const planLabelText = `${account?.planLabel || studioPlan.planLabel || account?.plan || studioPlan.name || ""} ${account?.billingCycle || studioPlan.billingCycle || ""}`.toLowerCase();
   const accountCycle: BillingChoice = accountTier !== "FREE" && ((account?.billingCycle || studioPlan.billingCycle) === "yearly" || planLabelText.includes("yearly"))
     ? "annually"
@@ -468,11 +606,6 @@ export default function NixtioPricing({ services = [] }: { services?: PricingSer
   async function startCheckout(plan: PlanDisplay) {
     if (busy || checking) return;
     if (plan.id === "FREE") return;
-    if (billing === "annually" && plan.id !== "PRO_10") {
-      setBilling("monthly");
-      toast?.(`Yearly billing is available on Pro. Switched to monthly so you can upgrade ${plan.name}.`, "default");
-      return;
-    }
     setBusy(plan.id);
     setNotice(null);
     try {
@@ -507,18 +640,13 @@ export default function NixtioPricing({ services = [] }: { services?: PricingSer
     if (accountReady && !studioPlan.paymentsEnabled) {
       return { label: "Launching Soon (Cashfree)", disabled: true, kind: "soon" };
     }
-    if (billing === "annually" && plan.id !== "PRO_10") {
-      return {
-        label: "Switch to Monthly",
-        kind: "monthly",
-        onClick: () => {
-          setBilling("monthly");
-          toast?.(`Yearly billing is available on Pro. Switched to monthly so you can upgrade ${plan.name}.`, "default");
-        },
-      };
-    }
     return {
-      label: busy === plan.id ? "Starting checkout..." : "Upgrade",
+      label:
+        busy === plan.id
+          ? "Starting checkout..."
+          : billing === "annually" && plan.id === "PRO_10"
+            ? "Get Pro Yearly"
+            : "Upgrade",
       disabled: Boolean(busy || checking),
       kind: "upgrade",
       onClick: () => void startCheckout(plan),
@@ -526,24 +654,16 @@ export default function NixtioPricing({ services = [] }: { services?: PricingSer
   }
 
   function priceFor(plan: PlanDisplay): string {
-    if (billing === "annually") return formatPlanPrice(geo, plan.annualUsd, plan.annualInr);
     return formatPlanPrice(geo, plan.monthlyUsd, plan.monthlyInr);
   }
 
   function periodFor(plan: PlanDisplay): string {
     if (plan.id === "FREE") return "/ forever";
-    return billing === "annually" ? "/ yearly" : "/ monthly";
+    return "/ monthly";
   }
 
   function noteFor(plan: PlanDisplay): string {
     if (plan.id === "FREE") return "Free forever · no card required";
-    if (plan.id === "PRO_10" && billing === "annually") {
-      const regular = formatPlanPrice(geo, plan.annualRegularUsd || 40, plan.annualRegularInr || 3000);
-      return `365-day Pro Yearly · regular ${regular}`;
-    }
-    if (billing === "annually") {
-      return plan.id === "PRO_10" ? "One-time payment · 365-day access" : "One-time payment · 12 months (save 25%)";
-    }
     return "One-time payment · 30-day access";
   }
 
@@ -566,6 +686,19 @@ export default function NixtioPricing({ services = [] }: { services?: PricingSer
     );
   }
 
+  function renderAnnualCard() {
+    return (
+      <AnnualProCard
+        plan={proPlan}
+        price={annualPriceLabel}
+        regularPrice={annualRegularLabel}
+        offPercent={annualOffPercent}
+        saveLabel={annualSaveLabel}
+        cta={ctaFor(proPlan, isCurrentFor(proPlan))}
+      />
+    );
+  }
+
   const noticeNode = (
     <NoticeBanner
       notice={notice}
@@ -575,14 +708,6 @@ export default function NixtioPricing({ services = [] }: { services?: PricingSer
       }}
     />
   );
-
-  const openTools = () => {
-    try {
-      window.dispatchEvent(new CustomEvent("fileora:open-tools"));
-    } catch {
-      /* ignore */
-    }
-  };
 
   const onCarouselScroll = () => {
     const el = trackRef.current;
@@ -639,14 +764,13 @@ export default function NixtioPricing({ services = [] }: { services?: PricingSer
               >
                 <Bell size={17} aria-hidden="true" />
               </button>
-              <button
-                type="button"
-                aria-label="All tools"
+              <a
+                href="/tools"
+                aria-label="Open all tools"
                 className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-[#16161F] text-white/85 transition hover:border-white/20 hover:bg-[#1C1C27]"
-                onClick={openTools}
               >
                 <LayoutGrid size={17} aria-hidden="true" />
-              </button>
+              </a>
             </div>
           </div>
 
@@ -660,14 +784,26 @@ export default function NixtioPricing({ services = [] }: { services?: PricingSer
               Choose a plan that works faster with advanced PDF intelligence, zero ads, and priority processing.
             </p>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-              <BillingToggle billing={billing} onChange={setBilling} compact />
+              <BillingToggle
+                billing={billing}
+                onChange={setBilling}
+                compact
+                annualTag={`-${annualOffPercent}%`}
+              />
               <span className="nx-currency-hint">
                 <Globe2 size={12} aria-hidden="true" /> {currencyCountryLabel(geo)}
               </span>
             </div>
+            {billing === "annually" ? (
+              <p className="nx-billing-hint mt-2.5">
+                Yearly billing is Pro-only · {annualPriceLabel} for 365 days
+              </p>
+            ) : null}
           </div>
 
-          {showAllMobile ? (
+          {billing === "annually" ? (
+            <div className="nx-annual-wrap">{renderAnnualCard()}</div>
+          ) : showAllMobile ? (
             <div className="flex flex-col gap-4">
               {PLANS.map((plan) => renderCard(plan))}
             </div>
@@ -702,17 +838,19 @@ export default function NixtioPricing({ services = [] }: { services?: PricingSer
             </>
           )}
 
-          <div className="mt-5 flex justify-center">
-            <button
-              type="button"
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 transition hover:border-white/20 hover:bg-white/[0.08]"
-              onClick={() => setShowAllMobile((value) => !value)}
-            >
-              <span className="text-[12px] font-semibold text-white/85">
-                {showAllMobile ? "View as Carousel" : "View All Plans"}
-              </span>
-            </button>
-          </div>
+          {billing === "monthly" ? (
+            <div className="mt-5 flex justify-center">
+              <button
+                type="button"
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 transition hover:border-white/20 hover:bg-white/[0.08]"
+                onClick={() => setShowAllMobile((value) => !value)}
+              >
+                <span className="text-[12px] font-semibold text-white/85">
+                  {showAllMobile ? "View as Carousel" : "View All Plans"}
+                </span>
+              </button>
+            </div>
+          ) : null}
         </div>
 
         {/* ------------------------------- desktop ------------------------------ */}
@@ -736,16 +874,23 @@ export default function NixtioPricing({ services = [] }: { services?: PricingSer
               </p>
             </div>
             <div className="flex shrink-0 flex-col items-end gap-2">
-              <BillingToggle billing={billing} onChange={setBilling} />
+              <BillingToggle billing={billing} onChange={setBilling} annualTag={`-${annualOffPercent}%`} />
               <span className="nx-currency-hint">
                 <Globe2 size={12} aria-hidden="true" /> {currencyCountryLabel(geo)}
               </span>
+              {billing === "annually" ? (
+                <span className="nx-billing-hint">Pro-only yearly · {annualPriceLabel} for 365 days</span>
+              ) : null}
             </div>
           </div>
 
-          <div className="grid grid-cols-4 items-stretch gap-3 lg:gap-4 xl:gap-5">
-            {PLANS.map((plan) => renderCard(plan))}
-          </div>
+          {billing === "annually" ? (
+            <div className="nx-annual-wrap">{renderAnnualCard()}</div>
+          ) : (
+            <div className="grid grid-cols-4 items-stretch gap-3 lg:gap-4 xl:gap-5">
+              {PLANS.map((plan) => renderCard(plan))}
+            </div>
+          )}
 
           <div className="mt-7 flex flex-wrap items-center justify-center gap-x-7 gap-y-2 text-[11.5px] text-[#8E8E9E]">
             <span className="inline-flex items-center gap-1.5">
@@ -795,8 +940,9 @@ export default function NixtioPricing({ services = [] }: { services?: PricingSer
           <div className="mt-6 border-t border-white/[0.07] pt-5 text-[11.5px] leading-[1.7] text-[#8A8A9A]">
             <p>
               <strong className="text-white/80">Plan notes:</strong> Free is ₹0. Monthly paid plans (Starter ₹249,
-              Plus ₹449, Pro ₹999) are one-time 30-day purchases; Pro Yearly is ₹1999/year (regular ₹3000/year) for 365
-              days. No auto-renew — after expiry, your account reverts to Free unless you purchase again.
+              Plus ₹449, Pro ₹999) are one-time 30-day purchases. Annual billing is available on Pro only — Pro
+              Yearly is ₹1999 for 365 days (regular ₹3000, 33% off, save ₹1001). No auto-renew — after expiry, your
+              account reverts to Free unless you purchase again.
               International prices are approximate display conversions; Cashfree checkout is processed in INR. See{" "}
               <a className="text-[#C9B8E8] underline underline-offset-2 hover:text-white" href="/refunds-cancellations">
                 Refunds &amp; Cancellations

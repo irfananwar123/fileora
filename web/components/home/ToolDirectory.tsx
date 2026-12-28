@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, Lock, Search } from "lucide-react";
+import { ArrowUpRight, Search } from "lucide-react";
 import {
   ALL_TOOLS,
   CATEGORIES,
@@ -9,7 +9,6 @@ import {
   TOOLS,
   accentStyle,
   categoryName,
-  isGuestTool,
   type Tool,
 } from "@/lib/tools";
 import { useStudio } from "@/components/providers/StudioProvider";
@@ -78,14 +77,13 @@ function matches(tool: Tool, query: string): boolean {
 }
 
 export default function ToolDirectory({ includeExtras = false }: { includeExtras?: boolean }) {
-  const { account, accountReady, plan } = useStudio();
+  const { plan } = useStudio();
   const [query, setQuery] = useState("");
   const debouncedQuery = useDebouncedValue(query, 140);
   const [category, setCategory] = useState("all");
   const [intent, setIntent] = useState<string>("all");
   const [group, setGroup] = useState("all");
   const [view, setView] = useState<"my" | "all">("all");
-  const guestLocked = accountReady && !account;
   const myTier: PlanTier = (plan.planTier as PlanTier) || (plan.effective === "PRO" ? "PRO_10" : "FREE");
   const sourceTools = includeExtras ? ALL_TOOLS : TOOLS;
 
@@ -164,93 +162,81 @@ export default function ToolDirectory({ includeExtras = false }: { includeExtras
   );
 
   return (
-    <div className="tool-toolbar">
-      {groupDef ? (
-        <div className="tool-toolbar__row" style={{ justifyContent: "space-between" }}>
-          <span className="badge">Filtered: {groupDef.label}</span>
-          <button type="button" className="chip" onClick={clearGroup}>Clear filter</button>
-        </div>
-      ) : null}
-      <div className="filter-row filter-row--chips" role="group" aria-label="Filter tools by intent">
-        {INTENTS.map((entry) => (
-          <button
-            key={entry.id}
-            type="button"
-            className={`chip${group === "all" && intent === entry.id ? " is-active" : ""}`}
-            aria-pressed={group === "all" && intent === entry.id}
-            onClick={() => { if (group !== "all") clearGroup(); setIntent(entry.id); setCategory("all"); }}
-          >
-            {entry.label}
-          </button>
-        ))}
-      </div>
-      <div className="filter-row filter-row--chips filter-row--categories" role="group" aria-label="Filter tools by category">
-        {CATEGORIES.map((entry) => (
-          <button
-            key={entry.id}
-            type="button"
-            className={`chip${group === "all" && category === entry.id ? " is-active" : ""}`}
-            aria-pressed={group === "all" && category === entry.id}
-            onClick={() => { if (group !== "all") clearGroup(); setCategory(entry.id); setIntent("all"); }}
-          >
-            {entry.name}
-          </button>
-        ))}
-      </div>
-      <div className="tool-toolbar__row">
-        <label className="tool-search">
-          <Search size={15} aria-hidden="true" />
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Type what you want: shrink, excel, hindi, sign..."
-            aria-label="Search tools"
-          />
-        </label>
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <div className="billing-currency" aria-label="Tool visibility">
-            <button type="button" className={`chip ${view === "my" ? "is-active" : ""}`} onClick={() => setView("my")}>My Plan Tools</button>
-            <button type="button" className={`chip ${view === "all" ? "is-active" : ""}`} onClick={() => setView("all")}>All Plans</button>
+    <div className="tool-shelf">
+      <div className="tool-toolbar">
+        {groupDef ? (
+          <div className="tool-toolbar__row" style={{ justifyContent: "space-between" }}>
+            <span className="badge">Filtered: {groupDef.label}</span>
+            <button type="button" className="chip" onClick={clearGroup}>Clear filter</button>
           </div>
-          <span className="tool-toolbar__count num">
-            {filtered.length} of {sourceTools.length} tools
-          </span>
+        ) : null}
+        <div className="filter-row filter-row--chips filter-row--intent" role="group" aria-label="Filter tools by intent">
+          {INTENTS.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              className={`chip${group === "all" && intent === entry.id ? " is-active" : ""}`}
+              aria-pressed={group === "all" && intent === entry.id}
+              onClick={() => { if (group !== "all") clearGroup(); setIntent(entry.id); setCategory("all"); }}
+            >
+              {entry.label}
+            </button>
+          ))}
+        </div>
+        <div className="filter-row filter-row--chips filter-row--categories" role="group" aria-label="Filter tools by category">
+          {CATEGORIES.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              className={`chip${group === "all" && category === entry.id ? " is-active" : ""}`}
+              aria-pressed={group === "all" && category === entry.id}
+              onClick={() => { if (group !== "all") clearGroup(); setCategory(entry.id); setIntent("all"); }}
+            >
+              {entry.name}
+            </button>
+          ))}
         </div>
       </div>
 
-      {guestLocked ? (
-        <div className="notice notice--info guest-notice" role="status">
-          <Lock size={16} aria-hidden="true" />
-          <div>
-            <strong>Guest access:</strong> Merge PDF, Split PDF and Compress PDF are ready to use.{" "}
-            <a href="/register">Create a free account</a> or <a href="/login">sign in</a> to unlock all tools.
+      <div className="tool-shelf__searchbar">
+        <div className="tool-toolbar__row">
+          <label className="tool-search">
+            <Search size={15} aria-hidden="true" />
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Type what you want: shrink, excel, hindi, sign..."
+              aria-label="Search tools"
+            />
+          </label>
+          <div className="tool-shelf__controls">
+            <div className="billing-currency" aria-label="Tool visibility">
+              <button type="button" className={`chip ${view === "my" ? "is-active" : ""}`} onClick={() => setView("my")}>My Plan Tools</button>
+              <button type="button" className={`chip ${view === "all" ? "is-active" : ""}`} onClick={() => setView("all")}>All Plans</button>
+            </div>
+            <span className="tool-toolbar__count num">
+              {filtered.length} of {sourceTools.length} tools
+            </span>
           </div>
         </div>
-      ) : null}
+      </div>
 
       <div className="tool-grid" data-tool-grid="true" aria-busy={query !== debouncedQuery}>
         {filtered.map((tool) => {
-          const locked = guestLocked && !isGuestTool(tool.id);
           const requiredTier = requiredTierForTool(tool.id);
           const tierLocked = !canUseToolByTier(tool.id);
           return (
           <div key={tool.id} className="tool-card-tilt">
           <a
-            className={`tool-card${locked || tierLocked ? " tool-card--locked" : ""}`}
+            className={`tool-card${tierLocked ? " tool-card--locked" : ""}`}
             href={`/${tool.id}`}
             data-tool-card="true"
             data-select-tool={tool.id}
-            data-locked={locked ? "true" : undefined}
             style={accentStyle(tool)}
           >
             <div className="tool-card__media tool-card__media--preview">
               <ToolVisualPreview tool={tool} />
-              {locked ? (
-                <span className="tool-card__lock" aria-label="Sign in required">
-                  <Lock size={13} aria-hidden="true" /> Sign in
-                </span>
-              ) : null}
             </div>
             <div className="tool-card__content">
               <div className="tool-card__top">

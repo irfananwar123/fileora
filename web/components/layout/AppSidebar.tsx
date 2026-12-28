@@ -1,9 +1,22 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+  type WheelEvent as ReactWheelEvent,
+} from "react";
 import { usePathname } from "next/navigation";
 import {
+  ArrowRight,
   BookOpen,
+  ChevronDown,
+  ChevronUp,
   CreditCard,
   Crown,
   History,
@@ -19,24 +32,26 @@ import {
   ShieldCheck,
   Sparkles,
   Star,
+  UserRound,
   ChevronsUpDown,
   type LucideIcon,
 } from "lucide-react";
 import { useStudio } from "@/components/providers/StudioProvider";
-import { ALL_TOOLS, getTool, type Tool } from "@/lib/tools";
+import { ALL_TOOLS, categoryName, getTool, type Tool } from "@/lib/tools";
 
 const PIN_KEY = "fileora-pinned-tools";
 
 const PLAN_SHORTCUTS = [
-  { tier: "FREE", name: "Free", price: "$0" },
-  { tier: "STARTER_3", name: "Starter", price: "$3" },
-  { tier: "PLUS_5", name: "Plus", price: "$5" },
-  { tier: "PRO_10", name: "Pro", price: "$10" },
+  { tier: "FREE", name: "Free", price: "₹0" },
+  { tier: "STARTER_3", name: "Starter", price: "₹249" },
+  { tier: "PLUS_5", name: "Plus", price: "₹449" },
+  { tier: "PRO_10", name: "Pro", price: "₹999" },
 ] as const;
 
 type CategoryLink = {
   group: string;
   label: string;
+  hint: string;
   icon: LucideIcon;
   from: string;
   to: string;
@@ -44,16 +59,17 @@ type CategoryLink = {
 };
 
 const CATEGORY_LINKS: CategoryLink[] = [
-  { group: "organize", label: "Organize & Merge", icon: Layers, from: "#5B7CFF", to: "#2327D6", glow: "rgba(59,91,255,0.55)" },
-  { group: "optimize", label: "Compress & Scan", icon: Minimize2, from: "#34D399", to: "#0E9F6E", glow: "rgba(16,185,129,0.5)" },
-  { group: "office-ai", label: "Office & AI", icon: Sparkles, from: "#A78BFA", to: "#7C3AED", glow: "rgba(139,92,246,0.5)" },
-  { group: "security", label: "Sign & Security", icon: ShieldCheck, from: "#F59E0B", to: "#E11D48", glow: "rgba(225,29,72,0.45)" },
+  { group: "organize", label: "Organize & Merge", hint: "Join, split, rotate & arrange", icon: Layers, from: "#5B7CFF", to: "#2327D6", glow: "rgba(59,91,255,0.55)" },
+  { group: "optimize", label: "Compress & Scan", hint: "Shrink size & clean scans", icon: Minimize2, from: "#34D399", to: "#0E9F6E", glow: "rgba(16,185,129,0.5)" },
+  { group: "office-ai", label: "Office & AI", hint: "Convert, OCR & summarize", icon: Sparkles, from: "#A78BFA", to: "#7C3AED", glow: "rgba(139,92,246,0.5)" },
+  { group: "security", label: "Sign & Security", hint: "Sign, lock, redact & protect", icon: ShieldCheck, from: "#F59E0B", to: "#E11D48", glow: "rgba(225,29,72,0.45)" },
 ];
 
-function SectionLabel({ children, dark }: { children: ReactNode; dark: boolean }) {
+function SectionLabel({ children, dark, hint }: { children: ReactNode; dark: boolean; hint?: string }) {
   return (
-    <div className={`px-2.5 pb-1.5 pt-1 text-[10px] font-semibold uppercase tracking-[0.14em] ${dark ? "text-white/35" : "text-black/40"}`}>
-      {children}
+    <div className={`flex items-baseline justify-between gap-2 px-2.5 pb-1.5 pt-1 ${dark ? "text-white/35" : "text-black/40"}`}>
+      <span className="text-[10px] font-semibold uppercase tracking-[0.14em]">{children}</span>
+      {hint ? <span className={`text-[9.5px] font-medium normal-case tracking-normal ${dark ? "text-white/30" : "text-black/35"}`}>{hint}</span> : null}
     </div>
   );
 }
@@ -79,12 +95,12 @@ function SidebarLink({
 }) {
   const activeCls = dark
     ? "border-white/10 bg-[#181820] shadow-[0_1px_0_rgba(255,255,255,0.04)]"
-    : "border-black/[0.06] bg-white shadow-sm";
+    : "border-black/[0.06] bg-white shadow-[0_6px_18px_-12px_rgba(5,5,5,0.35)]";
   const idleCls = dark ? "border-transparent hover:bg-white/[0.05]" : "border-transparent hover:bg-black/[0.04]";
   /* NOTE: unlayered `a { color: inherit }` in globals.css outranks Tailwind text colors on
      anchors, so label colors live on inner spans/icons instead. */
   const textActive = dark ? "text-white" : "text-[#050505]";
-  const textIdle = dark ? "text-white/60 group-hover:text-white" : "text-black/55 group-hover:text-[#050505]";
+  const textIdle = dark ? "text-white/65 group-hover:text-white" : "text-black/60 group-hover:text-[#050505]";
   const subActive = dark ? "text-white/55" : "text-black/50";
   const subIdle = dark ? "text-white/40" : "text-black/45";
 
@@ -93,23 +109,29 @@ function SidebarLink({
       href={href}
       onClick={onClick}
       aria-current={active ? "page" : undefined}
-      className={`group flex w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-[12.5px] font-medium transition ${active ? activeCls : idleCls}`}
+      className={`group relative flex w-full items-start gap-2.5 rounded-xl border px-2.5 py-2.5 text-[12.5px] font-medium transition ${active ? activeCls : idleCls}`}
     >
+      {active ? (
+        <span
+          aria-hidden="true"
+          className={`absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full ${dark ? "bg-[#B8A3D9]" : "bg-[#050505]"}`}
+        />
+      ) : null}
       <Icon
         size={16}
         strokeWidth={1.9}
-        className={`shrink-0 ${active ? textActive : textIdle}`}
+        className={`mt-0.5 shrink-0 ${active ? textActive : textIdle}`}
         aria-hidden="true"
       />
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className={`block truncate leading-tight ${active ? textActive : textIdle}`}>{label}</span>
+        <span className={`block break-words leading-snug ${active ? textActive : textIdle}`}>{label}</span>
         {sublabel ? (
-          <span className={`mt-0.5 block truncate text-[10px] font-normal leading-tight ${active ? subActive : subIdle}`}>
+          <span className={`mt-1 block break-words text-[10.5px] font-normal leading-[1.4] ${active ? subActive : subIdle}`}>
             {sublabel}
           </span>
         ) : null}
       </span>
-      {trailing}
+      {trailing ? <span className="mt-0.5 shrink-0 self-start">{trailing}</span> : null}
     </a>
   );
 }
@@ -135,6 +157,8 @@ export default function AppSidebar() {
   const [hash, setHash] = useState("");
   const wsRef = useRef<HTMLDivElement | null>(null);
   const profileRef = useRef<HTMLDivElement | null>(null);
+  const navRef = useRef<HTMLElement | null>(null);
+  const [navScroll, setNavScroll] = useState({ up: false, down: false });
 
   /* ------------------------------ route sync ------------------------------ */
   useEffect(() => {
@@ -233,11 +257,60 @@ export default function AppSidebar() {
     };
   }, [pathname]);
 
+  /* --------------------------- sidebar wheel scroll ------------------------- */
+  const updateNavScroll = useCallback(() => {
+    const element = navRef.current;
+    if (!element) return;
+    const up = element.scrollTop > 6;
+    const down = element.scrollTop + element.clientHeight < element.scrollHeight - 6;
+    setNavScroll((current) => (current.up === up && current.down === down ? current : { up, down }));
+  }, []);
+
+  useEffect(() => {
+    const element = navRef.current;
+    if (!element) return;
+    updateNavScroll();
+    element.addEventListener("scroll", updateNavScroll, { passive: true });
+    window.addEventListener("resize", updateNavScroll);
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(updateNavScroll);
+      observer.observe(element);
+      Array.from(element.children).forEach((child) => observer?.observe(child));
+    }
+    return () => {
+      element.removeEventListener("scroll", updateNavScroll);
+      window.removeEventListener("resize", updateNavScroll);
+      observer?.disconnect();
+    };
+  }, [updateNavScroll, pathname, pins.length, account, accountReady]);
+
+  const scrollNav = (direction: 1 | -1) => {
+    const element = navRef.current;
+    if (!element) return;
+    element.scrollBy({ top: direction * 190, behavior: "smooth" });
+  };
+
+  /* Native wheel scrolling for the sidebar: Lenis is bypassed via
+     data-lenis-prevent, and stopping propagation keeps the page still while
+     the pointer is over the menu. */
+  const onNavWheel = (event: ReactWheelEvent<HTMLElement>) => {
+    event.stopPropagation();
+  };
+
   /* -------------------------------- derived -------------------------------- */
   const isAdmin = String(account?.role || "").toLowerCase() === "admin" || account?.admin === true;
   const tier = (plan.planTier || account?.planTier || (plan.effective === "PRO" ? "PRO_10" : "FREE")) as string;
   const planSubtitle =
-    tier === "STARTER_3" ? "Starter $3" : tier === "PLUS_5" ? "Plus $5" : tier === "PRO_10" ? "Pro $10" : "Free Plan";
+    tier === "STARTER_3"
+      ? "Starter ₹249"
+      : tier === "PLUS_5"
+        ? "Plus ₹449"
+        : tier === "PRO_10"
+          ? plan.billingCycle === "yearly"
+            ? "Pro Yearly ₹1,999"
+            : "Pro ₹999"
+          : "Free Plan";
 
   const toolsPage = pathname === "/tools" || pathname.startsWith("/tools/");
   const activeGroup = toolsPage ? new URLSearchParams(search).get("group") || "" : "";
@@ -315,8 +388,10 @@ export default function AppSidebar() {
 
   return (
     <aside
-      className={`nx-sidebar hidden h-screen w-[250px] shrink-0 flex-col justify-between gap-2 border-r p-3.5 lg:flex ${shell}`}
+      className={`nx-sidebar hidden h-screen w-[272px] shrink-0 flex-col justify-between gap-2 overflow-hidden border-r p-3.5 lg:flex ${shell}`}
       aria-label="Fileora workspace sidebar"
+      data-lenis-prevent
+      style={{ "--nx-sidebar-bg": dark ? "#0B0B0F" : "#FAF9FA" } as CSSProperties}
     >
       {/* ------------------------------- top ------------------------------- */}
       <div className="flex flex-col gap-2.5">
@@ -348,7 +423,7 @@ export default function AppSidebar() {
               <span className={`block text-[10px] font-semibold uppercase tracking-[0.14em] ${dark ? "text-white/35" : "text-black/40"}`}>
                 Workspace
               </span>
-              <span className="block truncate text-[13px] font-semibold leading-tight">{planSubtitle}</span>
+              <span className={`block break-words text-[13px] font-semibold leading-snug ${dark ? "text-white" : "text-[#050505]"}`}>{planSubtitle}</span>
             </span>
             <ChevronsUpDown size={14} className={`shrink-0 ${muted}`} aria-hidden="true" />
           </button>
@@ -360,11 +435,11 @@ export default function AppSidebar() {
               className={`absolute left-0 right-0 top-[calc(100%+6px)] z-50 max-h-[70vh] overflow-y-auto rounded-2xl border p-2 ${popPanel}`}
             >
               <div className={`mb-1.5 rounded-xl px-2.5 py-2 ${dark ? "bg-white/[0.04]" : "bg-black/[0.035]"}`}>
-                <div className="truncate text-[12px] font-semibold">
+                <div className="break-words text-[12px] font-semibold leading-snug">
                   {account ? account.name || account.email : "Guest workspace"}
                 </div>
-                <div className={`mt-0.5 truncate text-[10.5px] ${muted}`}>
-                  {account ? account.email : accountReady ? "Sign in to sync plans & history" : "Checking session..."}
+                <div className={`mt-0.5 break-words text-[10.5px] leading-snug ${muted}`}>
+                  {account ? account.email : accountReady ? "Sign in when you add a file to use the Free plan" : "Checking session..."}
                 </div>
                 <div
                   className={`mt-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
@@ -463,7 +538,7 @@ export default function AppSidebar() {
           className={`flex w-full items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition ${cardCls}`}
         >
           <Search size={14} className={`shrink-0 ${muted}`} aria-hidden="true" />
-          <span className={`flex-1 truncate text-[12px] ${muted}`}>Search tools, pages...</span>
+          <span className={`flex-1 break-words text-[11.5px] leading-snug ${muted}`}>Search tools, pages &amp; commands...</span>
           <kbd
             className={`rounded-md border px-1.5 py-0.5 text-[9.5px] font-semibold leading-none ${
               dark ? "border-white/10 bg-white/[0.06] text-white/60" : "border-black/10 bg-white text-black/50"
@@ -475,13 +550,24 @@ export default function AppSidebar() {
       </div>
 
       {/* ------------------------------- nav ------------------------------- */}
-      <nav className="nx-sidebar-scroll mt-2 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pb-2 pr-0.5" aria-label="Sidebar navigation">
+      <div className="nx-sidebar-nav relative mt-1 flex min-h-0 flex-1 flex-col">
+        <div
+          aria-hidden="true"
+          className={`nx-sidebar-fade nx-sidebar-fade--top ${navScroll.up ? "is-visible" : ""}`}
+        />
+        <nav
+          ref={navRef}
+          data-lenis-prevent
+          onWheel={onNavWheel}
+          className="nx-sidebar-scroll flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain pb-3 pr-1"
+          aria-label="Sidebar navigation"
+        >
         <SectionLabel dark={dark}>MAIN MENU</SectionLabel>
         <SidebarLink
           href="/"
           icon={Home}
           label="Home"
-          sublabel="Dashboard & History"
+          sublabel="Dashboard, drops & history"
           active={pathname === "/" && hash !== "#history"}
           dark={dark}
           onClick={() => {}}
@@ -490,27 +576,45 @@ export default function AppSidebar() {
           href="/tools"
           icon={LayoutGrid}
           label="All Tools"
+          sublabel="Browse the full tool library"
           active={allToolsActive}
           dark={dark}
           onClick={goAllTools}
-          trailing={<span className={`text-[10px] tabular-nums ${muted}`}>{ALL_TOOLS.length}</span>}
+          trailing={
+            <span
+              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+                dark ? "bg-white/[0.07] text-white/60" : "bg-black/[0.05] text-black/50"
+              }`}
+            >
+              {ALL_TOOLS.length}
+            </span>
+          }
         />
         <SidebarLink
           href="/#history"
           icon={History}
           label="History & Vault"
+          sublabel="Recent files & outputs"
           active={pathname === "/" && hash === "#history"}
           dark={dark}
           onClick={onHistoryClick}
         />
-        <SidebarLink href="/pricing" icon={Crown} label="Pricing & Plans" active={dark} dark={dark} />
+        <SidebarLink
+          href="/pricing"
+          icon={Crown}
+          label="Pricing & Plans"
+          sublabel="Compare plans · Pro Yearly ₹1,999"
+          active={dark}
+          dark={dark}
+        />
 
         <div className="h-2" />
-        <SectionLabel dark={dark}>SETTINGS</SectionLabel>
+        <SectionLabel dark={dark}>WORKSPACE</SectionLabel>
         <SidebarLink
           href="/esign-studio"
           icon={PenLine}
           label="Brand Kits & E-Sign"
+          sublabel="Signatures, logos & stamps"
           active={pathname === "/esign-studio"}
           dark={dark}
         />
@@ -518,7 +622,16 @@ export default function AppSidebar() {
           href="/billing"
           icon={CreditCard}
           label="Account & Billing"
+          sublabel="Plan, invoices & payments"
           active={pathname === "/billing" || pathname.startsWith("/billing/")}
+          dark={dark}
+        />
+        <SidebarLink
+          href="/workflows"
+          icon={BookOpen}
+          label="Saved Templates"
+          sublabel="Reusable workflows & presets"
+          active={pathname === "/workflows" || pathname.startsWith("/workflows/")}
           dark={dark}
         />
         {isAdmin ? (
@@ -526,73 +639,82 @@ export default function AppSidebar() {
             href="/admin"
             icon={ShieldCheck}
             label="Admin Console"
+            sublabel="Users, plans & system health"
             active={pathname === "/admin" || pathname.startsWith("/admin/")}
             dark={dark}
           />
         ) : null}
 
         <div className="h-2" />
-        <SectionLabel dark={dark}>ASSETS</SectionLabel>
+        <SectionLabel dark={dark} hint={pinnedTools.length ? `${pinnedTools.length} saved` : undefined}>
+          PINNED TOOLS
+        </SectionLabel>
         <button
           type="button"
           onClick={openToolsOverlay}
-          className={`group flex w-full items-center gap-2.5 rounded-xl border border-transparent px-2.5 py-2 text-left transition ${
-            dark ? "opacity-75 hover:bg-white/[0.05] hover:opacity-100" : "opacity-70 hover:bg-black/[0.04] hover:opacity-100"
+          className={`group flex w-full items-start gap-2.5 rounded-xl border border-transparent px-2.5 py-2 text-left transition ${
+            dark ? "hover:bg-white/[0.05]" : "hover:bg-black/[0.04]"
           }`}
         >
-          <Star size={16} strokeWidth={1.9} className="shrink-0 text-[#F5A822]" aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium leading-tight">Pinned Tools ★</span>
+          <Star size={16} strokeWidth={1.9} className="mt-0.5 shrink-0 text-[#F5A822]" aria-hidden="true" />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span
+              className={`block text-[12.5px] font-medium leading-snug ${
+                dark ? "text-white/70 group-hover:text-white" : "text-black/65 group-hover:text-[#050505]"
+              }`}
+            >
+              Open pinned tools
+            </span>
+            <span className={`mt-0.5 block text-[10.5px] font-normal leading-[1.4] ${dark ? "text-white/40" : "text-black/45"}`}>
+              {pinnedTools.length ? "Jump straight to your starred tools" : "Star any tool in All Tools to pin it here"}
+            </span>
+          </span>
           {pinnedTools.length ? (
-            <span className={`text-[10px] tabular-nums ${muted}`}>{pinnedTools.length}</span>
+            <span
+              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+                dark ? "bg-white/[0.07] text-white/60" : "bg-black/[0.05] text-black/50"
+              }`}
+            >
+              {pinnedTools.length}
+            </span>
           ) : null}
         </button>
         {pinnedTools.length ? (
-          <div className="flex flex-col">
+          <div className="flex flex-col gap-0.5">
             {pinnedTools.slice(0, 6).map((tool) => (
               <a
                 key={tool.id}
                 href={`/${tool.id}`}
                 title={tool.name}
-                className={`group flex items-center gap-2 rounded-lg py-1.5 pl-9 pr-2 text-[11.5px] font-medium transition ${
+                className={`group flex items-start gap-2 rounded-lg py-1.5 pl-6 pr-2 text-[11.5px] font-medium transition ${
                   dark ? "hover:bg-white/[0.05]" : "hover:bg-black/[0.04]"
                 }`}
               >
-                <Star size={10} className="shrink-0 fill-[#F5A822] text-[#F5A822]" aria-hidden="true" />
-                <span className={`truncate ${dark ? "text-white/55 group-hover:text-white" : "text-black/55 group-hover:text-[#050505]"}`}>
-                  {tool.name}
+                <Star size={10} className="mt-1 shrink-0 fill-[#F5A822] text-[#F5A822]" aria-hidden="true" />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className={`break-words leading-snug ${dark ? "text-white/60 group-hover:text-white" : "text-black/60 group-hover:text-[#050505]"}`}>
+                    {tool.name}
+                  </span>
+                  <span className={`mt-0.5 block break-words text-[10px] font-normal leading-[1.35] ${dark ? "text-white/35" : "text-black/40"}`}>
+                    {categoryName(tool.category)}
+                  </span>
                 </span>
               </a>
             ))}
             {pinnedTools.length > 6 ? (
               <a
                 href="/tools"
-                className={`rounded-lg py-1.5 pl-9 pr-2 text-[10.5px] font-medium transition ${dark ? "hover:bg-white/[0.05]" : "hover:bg-black/[0.04]"}`}
+                className={`rounded-lg py-1.5 pl-6 pr-2 text-[10.5px] font-medium leading-snug transition ${
+                  dark
+                    ? "text-white/45 hover:bg-white/[0.05] hover:text-white"
+                    : "text-black/45 hover:bg-black/[0.04] hover:text-[#050505]"
+                }`}
               >
-                <span className={dark ? "text-white/40" : "text-black/45"}>+{pinnedTools.length - 6} more pinned tools</span>
+                +{pinnedTools.length - 6} more pinned tools
               </a>
             ) : null}
           </div>
-        ) : (
-          <button
-            type="button"
-            onClick={openToolsOverlay}
-            className={`w-full rounded-lg py-1 pl-9 pr-2 text-left transition ${
-              dark ? "hover:bg-white/[0.04]" : "hover:bg-black/[0.03]"
-            }`}
-          >
-            <span className={`text-[10.5px] leading-[1.45] ${dark ? "text-white/40" : "text-black/40"}`}>
-              Star tools in All Tools to pin them here
-            </span>
-          </button>
-        )}
-
-        <SidebarLink
-          href="/workflows"
-          icon={BookOpen}
-          label="Saved Templates"
-          active={pathname === "/workflows" || pathname.startsWith("/workflows/")}
-          dark={dark}
-        />
+        ) : null}
 
         <div className="h-2" />
         <SectionLabel dark={dark}>CATEGORIES</SectionLabel>
@@ -605,7 +727,7 @@ export default function AppSidebar() {
               href={`/tools?group=${category.group}`}
               onClick={(event) => goToolsGroup(event, category.group)}
               aria-current={active ? "page" : undefined}
-              className={`group flex w-full items-center gap-2.5 rounded-xl border px-2 py-1.5 text-[12px] font-medium transition ${
+              className={`group flex w-full items-start gap-2.5 rounded-xl border px-2 py-2 text-[12px] font-medium transition ${
                 active
                   ? dark
                     ? "border-white/10 bg-[#181820]"
@@ -616,7 +738,7 @@ export default function AppSidebar() {
               }`}
             >
               <span
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] text-white"
+                className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] text-white"
                 style={{
                   backgroundImage: `linear-gradient(135deg, ${category.from}, ${category.to})`,
                   boxShadow: `0 6px 14px -6px ${category.glow}, inset 0 1px 0 rgba(255,255,255,0.28)`,
@@ -625,23 +747,65 @@ export default function AppSidebar() {
               >
                 <Icon size={14} strokeWidth={2} />
               </span>
-              <span
-                className={`min-w-0 flex-1 truncate ${
-                  active
-                    ? dark
-                      ? "text-white"
-                      : "text-[#050505]"
-                    : dark
-                      ? "text-white/60 group-hover:text-white"
-                      : "text-black/55 group-hover:text-[#050505]"
-                }`}
-              >
-                {category.label}
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span
+                  className={`break-words leading-snug ${
+                    active
+                      ? dark
+                        ? "text-white"
+                        : "text-[#050505]"
+                      : dark
+                        ? "text-white/65 group-hover:text-white"
+                        : "text-black/60 group-hover:text-[#050505]"
+                  }`}
+                >
+                  {category.label}
+                </span>
+                <span
+                  className={`mt-0.5 break-words text-[10px] font-normal leading-[1.35] ${
+                    active
+                      ? dark
+                        ? "text-white/45"
+                        : "text-black/45"
+                      : dark
+                        ? "text-white/35"
+                        : "text-black/40"
+                  }`}
+                >
+                  {category.hint}
+                </span>
               </span>
             </a>
           );
         })}
-      </nav>
+        </nav>
+        <div
+          aria-hidden="true"
+          className={`nx-sidebar-fade nx-sidebar-fade--bottom ${navScroll.down ? "is-visible" : ""}`}
+        />
+        {navScroll.up || navScroll.down ? (
+          <div className="nx-sidebar-scrollbtns">
+            <button
+              type="button"
+              onClick={() => scrollNav(-1)}
+              disabled={!navScroll.up}
+              aria-label="Scroll sidebar up"
+              className={`nx-sidebar-scrollbtn ${dark ? "nx-sidebar-scrollbtn--dark" : ""}`}
+            >
+              <ChevronUp size={14} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollNav(1)}
+              disabled={!navScroll.down}
+              aria-label="Scroll sidebar down"
+              className={`nx-sidebar-scrollbtn ${dark ? "nx-sidebar-scrollbtn--dark" : ""}`}
+            >
+              <ChevronDown size={14} aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
+      </div>
 
       {/* ------------------------------ footer ------------------------------ */}
       <div ref={profileRef} className={`relative border-t pt-3 ${divider}`}>
@@ -707,10 +871,10 @@ export default function AppSidebar() {
                 {(account.name?.trim()?.[0] || account.email?.[0] || "U").toUpperCase()}
               </span>
               <div className="min-w-0 flex-1">
-                <div className="truncate text-[12px] font-semibold leading-tight">
+                <div className="break-words text-[12px] font-semibold leading-snug">
                   {account.name?.trim() || account.email?.split("@")[0] || "Account"}
                 </div>
-                <div className={`mt-0.5 truncate text-[10.5px] leading-tight ${muted}`}>{account.email}</div>
+                <div className={`mt-0.5 break-words text-[10.5px] leading-[1.4] ${muted}`}>{account.email}</div>
               </div>
               <button
                 type="button"
@@ -730,30 +894,59 @@ export default function AppSidebar() {
             </div>
           </>
         ) : (
-          <div>
-            {nativeApp ? (
-              <button
-                type="button"
-                onClick={openAuth}
-                className={`inline-flex h-10 w-full items-center justify-center rounded-full transition ${
-                  dark ? "bg-white hover:bg-[#EDE6FA]" : "bg-[#050505] hover:bg-[#232323]"
+          <div
+            className={`rounded-2xl border p-2.5 ${
+              dark ? "border-white/[0.08] bg-white/[0.03]" : "border-black/[0.07] bg-white/70"
+            }`}
+          >
+            <div className="flex items-start gap-2.5">
+              <span
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
+                  dark ? "bg-white/[0.07] text-white/70" : "bg-black/[0.05] text-black/55"
                 }`}
+                aria-hidden="true"
               >
-                <span className={`text-[12.5px] font-semibold ${dark ? "text-[#0B0B0F]" : "text-white"}`}>Sign In</span>
-              </button>
-            ) : (
+                <UserRound size={15} strokeWidth={1.9} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className={`text-[11.5px] font-semibold leading-snug ${dark ? "text-white/85" : "text-[#050505]"}`}>
+                  Guest workspace
+                </div>
+                <p className={`mt-0.5 text-[10.5px] font-normal leading-[1.45] ${muted}`}>
+                  Browse every tool freely. Sign in when you add a file to use the Free plan.
+                </p>
+              </div>
+            </div>
+            <div className={`mt-2.5 flex items-center justify-between gap-2 border-t pt-2 ${divider}`}>
+              {nativeApp ? (
+                <button
+                  type="button"
+                  onClick={openAuth}
+                  className={`inline-flex items-center gap-1 text-[11px] font-semibold underline-offset-2 transition hover:underline ${
+                    dark ? "text-[#D9CCEF]" : "text-black/65 hover:text-[#050505]"
+                  }`}
+                >
+                  Sign in <ArrowRight size={12} aria-hidden="true" />
+                </button>
+              ) : (
+                <a
+                  href={loginHref}
+                  className={`inline-flex items-center gap-1 text-[11px] font-semibold underline-offset-2 transition hover:underline ${
+                    dark ? "text-[#D9CCEF]" : "text-black/65 hover:text-[#050505]"
+                  }`}
+                >
+                  Sign in <ArrowRight size={12} aria-hidden="true" />
+                </a>
+              )}
               <a
-                href={loginHref}
-                className={`inline-flex h-10 w-full items-center justify-center rounded-full transition ${
-                  dark ? "bg-white hover:bg-[#EDE6FA]" : "bg-[#050505] hover:bg-[#232323]"
+                href="/pricing"
+                className={`text-[10.5px] font-medium underline-offset-2 transition hover:underline ${
+                  dark ? "text-white/45 hover:text-white/75" : "text-black/45 hover:text-black/70"
                 }`}
               >
-                <span className={`text-[12.5px] font-semibold ${dark ? "text-[#0B0B0F]" : "text-white"}`}>Sign In</span>
+                See plans
               </a>
-            )}
-            <p className={`mt-2 text-center text-[10px] leading-relaxed ${muted}`}>
-              Sync history, pinned tools &amp; plans across devices.
-            </p>
+            </div>
           </div>
         )}
       </div>
