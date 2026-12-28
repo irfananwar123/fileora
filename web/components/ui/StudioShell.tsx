@@ -5,16 +5,10 @@ import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   Check,
-  ChevronDown,
   CircleAlert,
-  Crown,
-  History,
-  LayoutDashboard,
-  LogOut,
   Menu,
   Moon,
   Search,
-  ShieldCheck,
   Sparkles,
   Sun,
   X,
@@ -32,6 +26,7 @@ import AppSidebar from "@/components/layout/AppSidebar";
 import MobileToolsLauncher from "@/components/layout/MobileToolsLauncher";
 import PiPJobMonitor from "@/components/workspace/PiPJobMonitor";
 import BatchQueueDock from "@/components/ui/BatchQueueDock";
+import MoreMenu from "@/components/ui/MoreMenu";
 import { ALL_TOOLS } from "@/lib/tools";
 
 const NAV = [
@@ -82,34 +77,14 @@ export default function StudioShell({ children }: { children: ReactNode }) {
     };
   }, [isPricing]);
   const {
-    theme, toggleTheme, setPaletteOpen, setDrawerOpen, isDragging, toasts, account, accountReady,
+    theme, toggleTheme, setPaletteOpen, setDrawerOpen, isDragging, toasts, account,
     plan, signOut, nativeApp, openAuth,
   } = useStudio();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [accountOpen, setAccountOpen] = useState(false);
 
   useEffect(() => {
     setMenuOpen(false);
-    setAccountOpen(false);
   }, [pathname]);
-
-  useEffect(() => {
-    if (!accountOpen) return;
-    const onPointer = (event: PointerEvent) => {
-      const target = event.target;
-      if (target instanceof Element && target.closest(".account")) return;
-      setAccountOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setAccountOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [accountOpen]);
 
   useEffect(() => {
     let lenis: { destroy: () => void } | null = null;
@@ -233,113 +208,7 @@ export default function StudioShell({ children }: { children: ReactNode }) {
             >
               {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
             </button>
-            {!accountReady ? (
-              <span className="account-skeleton" aria-hidden="true" />
-            ) : account ? (
-              <div className="account">
-                <button
-                  type="button"
-                  className="account__trigger"
-                  aria-haspopup="menu"
-                  aria-expanded={accountOpen}
-                  aria-label={`Account menu for ${account.name || account.email}`}
-                  onClick={() => setAccountOpen((value) => !value)}
-                >
-                  <span className="account__avatar" aria-hidden="true">
-                    {(account.name?.trim()?.[0] || account.email?.[0] || "U").toUpperCase()}
-                  </span>
-                  <span className="account__name">
-                    {account.name?.trim().split(/\s+/)[0] || account.email?.split("@")[0] || "Account"}
-                  </span>
-                  <ChevronDown size={14} aria-hidden="true" />
-                </button>
-                {accountOpen ? (
-                  <div className="account__menu" role="menu" aria-label="Account">
-                    <div className="account__head">
-                      <strong>{account.name || "Fileora account"}</strong>
-                      <span>{account.email}</span>
-                      <span className="badge badge--green">{plan.name}</span>
-                    </div>
-                    {nativeApp ? (
-                      <button
-                        className="account__item"
-                        role="menuitem"
-                        type="button"
-                        onClick={() => {
-                          setAccountOpen(false);
-                          setDrawerOpen(true);
-                        }}
-                      >
-                        <LayoutDashboard size={16} aria-hidden="true" /> Profile &amp; history
-                      </button>
-                    ) : (
-                      <a
-                        className="account__item"
-                        role="menuitem"
-                        href="/dashboard"
-                        onClick={() => setAccountOpen(false)}
-                      >
-                        <LayoutDashboard size={16} aria-hidden="true" /> Profile &amp; history
-                      </a>
-                    )}
-                    <a
-                      className="account__item"
-                      role="menuitem"
-                      href="/billing"
-                      onClick={() => setAccountOpen(false)}
-                    >
-                      <Crown size={16} aria-hidden="true" /> Subscription
-                    </a>
-                    <button
-                      className="account__item"
-                      role="menuitem"
-                      type="button"
-                      onClick={() => {
-                        setAccountOpen(false);
-                        setDrawerOpen(true);
-                      }}
-                    >
-                      <History size={16} aria-hidden="true" /> Recent files
-                    </button>
-                    {!nativeApp && account.role === "admin" ? (
-                      <a
-                        className="account__item"
-                        role="menuitem"
-                        href="/admin"
-                        onClick={() => setAccountOpen(false)}
-                      >
-                        <ShieldCheck size={16} aria-hidden="true" /> Admin console
-                      </a>
-                    ) : null}
-                    <button
-                      className="account__item account__signout"
-                      role="menuitem"
-                      type="button"
-                      onClick={signOut}
-                    >
-                      <LogOut size={16} aria-hidden="true" /> Sign out
-                    </button>
-                  </div>
-                ) : null}
-              </div>
-            ) : nativeApp ? (
-              <button
-                type="button"
-                className="btn btn--small btn--ghost header-signin"
-                aria-label="Sign in to Fileora"
-                onClick={openAuth}
-              >
-                Sign in
-              </button>
-            ) : (
-              <a
-                className="btn btn--small btn--ghost header-signin"
-                aria-label="Sign in to Fileora"
-                href={`/login?next=${encodeURIComponent(pathname)}`}
-              >
-                Sign in
-              </a>
-            )}
+            <MoreMenu onClose={() => setMenuOpen(false)} />
             <button
               type="button"
               className="icon-btn menu-toggle"
