@@ -1590,6 +1590,7 @@ button.chip:hover { transform: translateY(-1px); background: var(--lime); color:
 .workspace-wrap { padding: 14px 0 20px; }
 .workspace { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr) 300px; align-items: start; }
 .workspace__main { display: grid; gap: 18px; min-width: 0; }
+.workspace__content { min-height: 320px; }
 
 .panel {
   background: var(--paper);

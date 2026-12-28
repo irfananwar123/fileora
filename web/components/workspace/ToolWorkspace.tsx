@@ -681,7 +681,7 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
               </div>
             ) : null}
 
-            <div style={phase === "processing" ? { display: "none" } : undefined} aria-hidden={phase === "processing"}>
+            <div aria-hidden={phase === "processing"}>
               <section className="panel">
                 <div className="panel__head">
                   <span className="panel__title">
