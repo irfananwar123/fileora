@@ -15,6 +15,7 @@ export async function generateMetadata({ params }: { params: Promise<{ tool: str
   const { tool } = await params;
   const config = getToolConfig(tool);
   if (!config) return { title: "Tool not found" };
+
   const url = `${SITE_URL}/${config.slug}`;
   return {
     title: config.seo.title,
@@ -37,7 +38,16 @@ export async function generateMetadata({ params }: { params: Promise<{ tool: str
 }
 
 function relatedTools(slug: string) {
-  const picks = ["compress-pdf", "merge-pdf", "split-pdf", "pdf-to-docx", "edit-pdf", "ai-pdf", "pdf-to-jpg", "image-to-pdf"];
+  const picks = [
+    "compress-pdf",
+    "merge-pdf",
+    "split-pdf",
+    "pdf-to-docx",
+    "pdf-to-excel",
+    "edit-pdf",
+    "ai-pdf",
+    "ocr-pdf",
+  ];
   return picks
     .filter((s) => s !== slug)
     .map((s) => ALL_TOOLS.find((t) => t.id === s))
@@ -138,7 +148,9 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
             <article className="tool-seo__step">
               <div className="tool-seo__step-num">02</div>
               <div className="tool-seo__step-icon tool-seo__step-icon--accent" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
+                </svg>
               </div>
               <h3>Process securely</h3>
               <p>Fileora runs the workflow with clear plan limits and secure account checks.</p>
@@ -146,7 +158,9 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
             <article className="tool-seo__step">
               <div className="tool-seo__step-num">03</div>
               <div className="tool-seo__step-icon tool-seo__step-icon--ok" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 6 9 17l-5-5"/></svg>
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M20 6 9 17l-5-5"/>
+                </svg>
               </div>
               <h3>Download result</h3>
               <p>Get your output fast and continue with another tool when you need it.</p>
@@ -180,6 +194,7 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
           </div>
         </div>
       </section>
+
     </>
   );
 }

@@ -22,6 +22,11 @@ export type ToolConfig = {
   source: Tool;
 };
 
+/**
+ * Central tool registry — every PDF tool with SEO‑optimized metadata,
+ * FAQ schema data, and category. Used by the dynamic `[tool]/page.tsx`,
+ * sitemap, robots, and all internal links.
+ */
 const CATEGORY_LABEL: Record<string, ToolCategory> = {
   organize: "Organize",
   optimize: "Optimize",
@@ -40,20 +45,63 @@ function categoryFor(tool: Tool): ToolCategory {
 }
 
 function titleFor(tool: Tool): string {
-  return `${tool.name} Online Free - Fast & Secure | Fileora`;
+  return `${tool.name} Online Free – Fast & Secure | Fileora`;
 }
 
 function h1For(tool: Tool): string {
-  const map: Record<string, string> = {
-    "compress-pdf": "Compress PDF without losing clarity.",
-    "merge-pdf": "Merge PDF files into one clean document.",
-    "split-pdf": "Split PDF pages in seconds.",
-    "pdf-to-word": "Convert PDF to Word with editable text.",
-    "ai-pdf-summary": "Summarize PDFs with AI, clearly and fast.",
-    "bank-to-excel": "Turn bank statements into clean Excel sheets.",
-    "edit-pdf": "Edit PDF files quickly in a clean workspace.",
-  };
-  return map[tool.id] || `${tool.name} — fast, simple, and secure.`;
+  switch (tool.id) {
+    case "compress-pdf": return "Compress PDF without losing clarity.";
+    case "merge-pdf": return "Merge PDF files into one clean document.";
+    case "split-pdf": return "Split PDF pages in seconds.";
+    case "pdf-to-word": return "Convert PDF to Word with editable text.";
+    case "pdf-to-excel": return "Extract PDF tables into editable Excel.";
+    case "pdf-to-png": return "Render PDF pages as sharp PNG images.";
+    case "pdf-to-jpg": return "Export PDF pages as JPG images.";
+    case "pdf-to-text": return "Extract selectable text from a PDF.";
+    case "pdf-to-docx": return "Create an editable Word doc from PDF.";
+    case "image-to-pdf": return "Combine images into a PDF document.";
+    case "docx-to-pdf": return "Create a PDF from Word files.";
+    case "pptx-to-pdf": return "Create a PDF from PowerPoint slides.";
+    case "txt-to-pdf": return "Create a clean PDF from text or Markdown.";
+    case "protect-pdf": return "Encrypt a PDF with a password.";
+    case "unlock-pdf": return "Remove password protection from a PDF.";
+    case "jpg-to-png": return "Convert JPG photos to lossless PNG.";
+    case "png-to-jpg": return "Convert PNG artwork to JPEG.";
+    case "webp-to-png": return "Turn WebP images into PNGs.";
+    case "image-to-webp": return "Convert images to modern WebP.";
+    case "resize-image": return "Scale an image by width or height.";
+    case "docx-to-text": return "Extract clean text from Word documents.";
+    case "pptx-to-text": return "Extract text and tables from PowerPoint.";
+    case "txt-to-docx": return "Turn plain text into Word docs.";
+    case "csv-to-xlsx": return "Convert CSV spreadsheets to XLSX.";
+    case "xlsx-to-csv": return "Export XLSX worksheets as CSV.";
+    case "bank-to-excel": return "Pull bank statements into clean Excel.";
+    case "office-convert": return "Convert between PDF and Office formats.";
+    case "scan-enhance": return "Clean phone photos and build a PDF.";
+    case "esign-studio": return "Sign, watermark and lock PDFs.";
+    case "mail-merge": return "Create personalized PDFs from a template.";
+    case "study-ai": return "Summarize PDFs and pull out study notes.";
+    case "translate-pdf": return "Translate PDF text into another language.";
+    case "redact-audit": return "Find and permanently destroy PII in PDFs.";
+    case "edit-pdf": return "Find and replace text in PDF files.";
+    case "organize-pdf": return "Reorder, rotate and trim PDF pages.";
+    case "convert-pdf": return "Convert PDFs into images, text, Word or HTML.";
+    case "ai-pdf": return "Ask questions about PDFs with page numbers.";
+    case "ocr-pdf": return "Make scanned pages searchable with OCR.";
+    case "convert": return "Convert PDFs to images, text, Word or HTML.";
+    case "protect-sign": return "Sign, watermark, clean metadata and lock PDFs.";
+    case "form-filler": return "Fill and flatten interactive PDF forms.";
+    case "bates-number": return "Add legal Bates page IDs to PDFs.";
+    case "repair-pdfa": return "Rebuild damaged PDFs and clean metadata.";
+    case "pdf-to-excel": return "Extract tables or text lines into Excel.";
+    case "pdf-to-ppt": return "Turn PDF pages into editable PowerPoint slides.";
+    case "excel-to-pdf": return "Convert spreadsheets to printable PDFs.";
+    case "html-to-pdf": return "Convert HTML files to PDF documents.";
+    case "watermark-pdf": return "Stamp text watermarks across PDF pages.";
+    case "protect-unlock-pdf": return "Encrypt or remove passwords from PDFs.";
+    case "pdf-to-word": return "Convert PDF text into editable Word docs.";
+    default: return `${tool.name} — fast, simple, and secure.`;
+  }
 }
 
 function subtitleFor(tool: Tool): string {
@@ -94,6 +142,7 @@ function faqsFor(tool: Tool): ToolFaq[] {
   ];
 }
 
+/* ── SEO‑optimized config for every tool ─────────────────────────────────────── */
 export const TOOLS_CONFIG: ToolConfig[] = ALL_TOOLS.map((tool) => ({
   slug: tool.id,
   name: tool.name,
@@ -116,4 +165,5 @@ export function getToolConfig(slug: string): ToolConfig | undefined {
 
 export const TOOL_SLUGS = TOOLS_CONFIG.map((t) => t.slug);
 
+/* ── Site URL ─────────────────────────────────────────────────────────────────── */
 export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://filetopdf.in";
