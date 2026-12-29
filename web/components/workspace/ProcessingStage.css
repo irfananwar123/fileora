@@ -1,0 +1,475 @@
+/* ==========================================================================
+   ProcessingStage.css — Premium processing stage (tool pages only)
+   Merged from globals.css: old .processing/.css-stage/.telemetry rules
+   + new premium replacements. Only loaded on tool pages.
+   ========================================================================== */
+
+/* ---------- processing ---------- */
+.processing {
+  position: relative;
+  background:
+    radial-gradient(700px 280px at 12% 0%, color-mix(in srgb, var(--tool-accent, #8a7ea8) 30%, transparent), transparent 62%),
+    radial-gradient(520px 260px at 92% 100%, rgba(216, 243, 107, 0.12), transparent 66%),
+    linear-gradient(160deg, #131016 0%, #0b0a0d 58%, #100e13 100%);
+  color: #f4ede0;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--radius-xl);
+  box-shadow:
+    0 30px 62px -34px rgba(5, 5, 5, 0.78);
+  padding: 24px;
+  gap: 20px;
+  display: grid;
+  overflow: hidden;
+}
+[data-theme="dark"] .processing {
+  background:
+    radial-gradient(700px 280px at 12% 0%, color-mix(in srgb, var(--tool-accent, #8a7ea8) 30%, transparent), transparent 62%),
+    radial-gradient(520px 260px at 92% 100%, rgba(216, 243, 107, 0.12), transparent 66%),
+    linear-gradient(160deg, #131016 0%, #0b0a0d 58%, #100e13 100%);
+  color: #f4ede0;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.processing__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+  gap: 24px;
+  align-items: center;
+}
+.processing__stage {
+  position: relative;
+  min-height: 286px;
+  padding: 8px;
+  border: 1px solid rgba(244, 237, 224, 0.13);
+  border-radius: 24px;
+  background:
+    radial-gradient(circle at 50% 34%, color-mix(in srgb, var(--tool-accent, #8a7ea8) 26%, transparent), transparent 64%),
+    radial-gradient(circle at 80% 86%, rgba(216, 243, 107, 0.12), transparent 55%),
+    #0c0b0f;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 20px 44px -30px rgba(0, 0, 0, 0.9);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+}
+.processing__stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px);
+  background-size: 18px 18px;
+  mask-image: radial-gradient(ellipse at center, #000 20%, transparent 76%);
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 20%, transparent 76%);
+  opacity: 0.55;
+  pointer-events: none;
+}
+.processing__stage canvas {
+  width: 100% !important;
+  height: 100% !important;
+}
+.processing__meta {
+  display: grid;
+  gap: 14px;
+  align-content: center;
+}
+.processing__title {
+  font-size: clamp(23px, 2.6vw, 33px);
+  letter-spacing: -0.035em;
+  color: #fffdf8;
+}
+.processing__label {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: rgba(255, 253, 248, 0.9);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.processing__detail {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: rgba(255, 253, 248, 0.62);
+  min-height: 18px;
+}
+.processing__progress-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.processing__mascot {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  z-index: 2;
+}
+.processing__mascot .mascot__name {
+  display: none;
+}
+
+/* ---------- premium css conversion stage ---------- */
+.css-stage {
+  --accent: var(--tool-accent, #8a7ea8);
+  position: relative;
+  width: min(360px, 92%);
+  height: 238px;
+  padding: 8px 8px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  perspective: 900px;
+  isolation: isolate;
+}
+.css-stage__aura {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: 250px;
+  height: 190px;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side, color-mix(in srgb, var(--accent) 46%, transparent), transparent 72%),
+    radial-gradient(closest-side at 68% 68%, rgba(216, 243, 107, 0.28), transparent 74%);
+  filter: blur(8px);
+  opacity: 0.8;
+  animation: cssAuraPulse 3.4s ease-in-out infinite;
+  z-index: -1;
+}
+.css-stage__orbit {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  border-radius: 50%;
+  border: 1px dashed rgba(255, 253, 248, 0.18);
+  pointer-events: none;
+}
+.css-stage__orbit--1 {
+  width: 208px;
+  height: 208px;
+  margin: -112px 0 0 -104px;
+  transform: rotateX(64deg) rotateZ(8deg);
+  animation: cssOrbitSpin 14s linear infinite;
+}
+.css-stage__orbit--2 {
+  width: 268px;
+  height: 268px;
+  margin: -146px 0 0 -134px;
+  border-color: color-mix(in srgb, var(--accent) 48%, transparent);
+  transform: rotateX(68deg) rotateZ(-12deg);
+  animation: cssOrbitSpin 22s linear infinite reverse;
+}
+.css-stage__orbit i {
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: var(--lime);
+  box-shadow: 0 0 14px 3px rgba(216, 243, 107, 0.65);
+}
+.css-stage__orbit--2 i {
+  top: auto;
+  bottom: 6%;
+  left: 12%;
+  width: 6px;
+  height: 6px;
+  background: #fffdf8;
+  box-shadow: 0 0 12px 2px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+.css-stage__scene {
+  position: relative;
+  width: 100%;
+  height: 170px;
+  transform-style: preserve-3d;
+}
+.css-doc {
+  position: absolute;
+  width: 96px;
+  height: 126px;
+  padding: 13px 11px;
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  border-radius: 14px;
+  border: 1px solid rgba(5, 5, 5, 0.12);
+  background: linear-gradient(160deg, #fffdf8 0%, #f1ece2 100%);
+  box-shadow:
+    0 22px 36px -20px rgba(0, 0, 0, 0.75),
+    0 1px 0 rgba(255, 255, 255, 0.85) inset;
+  overflow: hidden;
+  z-index: 2;
+}
+.css-doc--source {
+  left: 5%;
+  top: 22px;
+  transform: rotate(-8deg);
+  animation: cssDocSource 3.6s ease-in-out infinite;
+}
+.css-doc--target {
+  right: 5%;
+  top: 14px;
+  padding-top: 37px;
+  transform: rotate(7deg);
+  border-color: color-mix(in srgb, var(--accent) 52%, rgba(5, 5, 5, 0.14));
+  animation: cssDocTarget 3.6s ease-in-out infinite;
+}
+.css-doc--target::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 29px;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 88%, #ffffff 6%), color-mix(in srgb, var(--accent) 62%, #0b0b0f 18%));
+}
+.css-doc__badge {
+  position: relative;
+  z-index: 2;
+  justify-self: start;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 16%, #ffffff);
+  color: #14121a;
+  font-family: var(--font-display);
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1.1;
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);
+}
+.css-doc__badge--out {
+  position: absolute;
+  left: 11px;
+  top: 8px;
+  background: rgba(255, 253, 248, 0.94);
+  color: #111015;
+  border-color: rgba(5, 5, 5, 0.12);
+}
+.css-doc__line {
+  display: block;
+  height: 5px;
+  width: 100%;
+  border-radius: 999px;
+  background: #c8bfb0;
+  opacity: 0.85;
+}
+.css-doc__lines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.css-doc__lines span {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: #e2d8cc;
+  opacity: 0.7;
+}
+.css-doc__lines span:nth-child(1) { width: 70%; }
+.css-doc__lines span:nth-child(2) { width: 55%; }
+.css-doc__lines span:nth-child(3) { width: 40%; }
+.css-stage__stream {
+  position: relative;
+  width: 100%;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.css-stage__stream span {
+  position: absolute;
+  width: 48px;
+  height: 64px;
+  background: rgba(255, 253, 248, 0.12);
+  border-radius: 10px;
+  opacity: 0.6;
+}
+.css-stage__hud {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 88px 0 10px;
+  color: #fffdf8;
+}
+.css-stage__track {
+  position: relative;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 253, 248, 0.12);
+  overflow: hidden;
+  margin: 0 88px 0 10px;
+  width: calc(100% - 98px);
+  flex-shrink: 0;
+}
+.css-stage__track span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--lime));
+  box-shadow: 0 0 12px 1px color-mix(in srgb, var(--accent) 55%, transparent);
+  transition: width 0.35s ease;
+  position: relative;
+  overflow: hidden;
+}
+.css-stage__track span::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.55) 50%, transparent 80%);
+  transform: translateX(-100%);
+  animation: cssTrackShimmer 1.6s linear infinite;
+}
+.css-stage__pct {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 21px;
+  letter-spacing: -0.04em;
+  color: #fffdf8;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- telemetry ---------- */
+.telemetry {
+  border: 1.5px solid rgba(255, 253, 248, 0.12);
+  border-radius: 18px;
+  background: rgba(255, 253, 248, 0.045);
+  padding: 12px 14px;
+  display: grid;
+  gap: 7px;
+  max-height: 164px;
+  overflow-y: auto;
+}
+.telemetry__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(255, 253, 248, 0.62);
+}
+.telemetry__step {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 253, 248, 0.86);
+}
+.telemetry__step[data-status="active"] {
+  color: var(--lime);
+}
+.telemetry__step[data-status="done"] {
+  color: rgba(255, 253, 248, 0.58);
+}
+.telemetry__time {
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  color: rgba(255, 253, 248, 0.55);
+  min-width: 42px;
+}
+
+/* ---------- done state ---------- */
+.processing[data-mood="done"] .css-stage__stack {
+  animation: mascot-jump 0.7s ease 1;
+}
+.processing[data-mood="done"] .css-stage__ring {
+  animation-duration: 2.4s;
+  border-color: var(--lime);
+}
+.css-stage.is-done .css-doc__check {
+  opacity: 1;
+  transform: scale(1);
+}
+.css-stage.is-done .css-doc--target {
+  animation: cssDocDone 0.8s cubic-bezier(0.2, 1.4, 0.4, 1) 1;
+  border-color: var(--lime);
+}
+.css-stage.is-done .css-doc__scan {
+  opacity: 0;
+}
+.css-stage.is-done .css-stage__orbit--1 {
+  animation-duration: 5s;
+  border-color: rgba(216, 243, 107, 0.5);
+}
+.css-stage.is-done .css-stage__core-ring {
+  animation-duration: 4.5s;
+  opacity: 0.65;
+}
+.css-stage.is-done .css-stage__stream span {
+  animation-duration: 3.4s;
+}
+.css-stage.is-done .css-stage__pulse {
+  background: #6ee7b7;
+  box-shadow: 0 0 0 4px rgba(110, 231, 183, 0.2);
+  animation: none;
+}
+
+/* ---------- keyframes ---------- */
+@keyframes cssAuraPulse {
+  0%, 100% { scale: 1; opacity: 0.85; }
+  50% { scale: 1.06; opacity: 1; }
+}
+@keyframes cssOrbitSpin {
+  to { transform: rotateX(64deg) rotateZ(368deg); }
+}
+@keyframes cssDocSource {
+  0%, 100% { transform: rotate(-8deg) translateY(0); }
+  50% { transform: rotate(-8deg) translateY(-6px); }
+}
+@keyframes cssDocTarget {
+  0%, 100% { transform: rotate(7deg) translateY(0); }
+  50% { transform: rotate(7deg) translateY(-6px); }
+}
+@keyframes cssDocDone {
+  0% { transform: rotate(7deg) scale(1); }
+  100% { transform: rotate(0deg) scale(1.05); }
+}
+@keyframes cssTrackShimmer {
+  to { transform: translateX(100%); }
+}
+@keyframes cssDocScan {
+  0% { opacity: 0.4; }
+  50% { opacity: 1; }
+  100% { opacity: 0.4; }
+}
+@keyframes cssDocGloss {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+@keyframes cssPageFly {
+  0% { transform: translateY(0) rotate(0deg); }
+  100% { transform: translateY(-20px) rotate(2deg); }
+}
+@keyframes cssPulseDot {
+  0%, 100% { opacity: 0.6; transform: scale(0.94); }
+  50% { opacity: 1; transform: scale(1.08); }
+}
+
+/* ---------- mobile overrides ---------- */
+@media (max-width: 720px) {
+  .processing { padding: 16px; gap: 16px; }
+}
+@media (max-width: 767px) {
+  .css-stage {
+    width: min(180px, 70vw);
+    height: min(160px, 55vw);
+  }
+  .css-stage__orbit--1 {
+    width: min(150px, 60vw);
+    height: min(150px, 60vw);
+  }
+  .css-stage__orbit--2 {
+    width: min(100px, 44vw);
+    height: min(100px, 44vw);
+  }
+  .css-stage__scene {
+    width: min(110px, 62vw);
+    height: min(120px, 50vw);
+  }
+}

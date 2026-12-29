@@ -21,6 +21,7 @@ import ProcessingStage from "./ProcessingStage";
 import FocusModeToggle from "./FocusModeToggle";
 import ResultCard from "./ResultCard";
 import PrivacyInspector from "./PrivacyInspector";
+import "./RunDock.css";
 import MergeDeck from "./controls/MergeDeck";
 import CompressLab from "./controls/CompressLab";
 import SplitStudio from "./controls/SplitStudio";

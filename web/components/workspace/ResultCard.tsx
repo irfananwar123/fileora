@@ -18,6 +18,7 @@ import {
   Trash2,
 } from "lucide-react";
 import Confetti from "@/components/mascots/Confetti";
+import "./ResultCard.css";
 import ToolChainBar from "./ToolChainBar";
 import { useStudio } from "@/components/providers/StudioProvider";
 import { downloadBlob } from "@/lib/client/fileStore";

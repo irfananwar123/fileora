@@ -7,6 +7,7 @@ import { Mascot } from "@/components/mascots/Mascot";
 import AdSlot from "@/components/ads/AdSlot";
 import type { Tool } from "@/lib/tools";
 import type { TelemetryEntry } from "./types";
+import "./ProcessingStage.css";
 
 export default function ProcessingStage({
   tool,
