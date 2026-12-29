@@ -2,5 +2,7 @@ User-agent: *
 Allow: /
 Disallow: /admin/
 Disallow: /api/
+Disallow: /billing/callback
 Disallow: /s/
-Sitemap: https://filetopdf.in/sitemap.xml
+Sitemap: https://www.filetopdf.in/sitemap.xml
+Host: https://www.filetopdf.in

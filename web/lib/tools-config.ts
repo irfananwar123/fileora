@@ -1,4 +1,5 @@
 import { ALL_TOOLS, type Tool } from "./tools";
+import { SEO_PRESETS, type SeoPreset, getPresetTool } from "./seo-presets";
 
 export type ToolCategory = "Optimize" | "Organize" | "Convert" | "AI & Study" | "Security & Sign" | "Image" | "Office";
 
@@ -19,7 +20,8 @@ export type ToolConfig = {
   isPro: boolean;
   seo: ToolSeo;
   faqs: ToolFaq[];
-  source: Tool;
+  source: Tool | undefined;
+  preset?: SeoPreset;
 };
 
 /**
@@ -143,27 +145,58 @@ function faqsFor(tool: Tool): ToolFaq[] {
 }
 
 /* ── SEO‑optimized config for every tool ─────────────────────────────────────── */
-export const TOOLS_CONFIG: ToolConfig[] = ALL_TOOLS.map((tool) => ({
-  slug: tool.id,
-  name: tool.name,
-  category: categoryFor(tool),
-  isPro: Boolean(tool.pro),
-  seo: {
-    title: titleFor(tool),
-    description: descriptionFor(tool),
-    h1: h1For(tool),
-    subtitle: subtitleFor(tool),
-    keywords: keywordsFor(tool),
-  },
-  faqs: faqsFor(tool),
-  source: tool,
-}));
+export const TOOLS_CONFIG: ToolConfig[] = [
+  ...ALL_TOOLS.map((tool) => ({
+    slug: tool.id,
+    name: tool.name,
+    category: categoryFor(tool),
+    isPro: Boolean(tool.pro),
+    seo: {
+      title: titleFor(tool),
+      description: descriptionFor(tool),
+      h1: h1For(tool),
+      subtitle: subtitleFor(tool),
+      keywords: keywordsFor(tool),
+    },
+    faqs: faqsFor(tool),
+    source: tool,
+  })),
+  ...SEO_PRESETS.map((preset) => {
+    const source = getPresetTool(preset);
+    return {
+      slug: preset.slug,
+      name: preset.name,
+      category: preset.category as ToolCategory,
+      isPro: preset.isPro,
+      seo: {
+        title: preset.seo.title,
+        description: preset.seo.description,
+        h1: preset.seo.h1,
+        subtitle: preset.seo.subtitle,
+        keywords: preset.seo.keywords,
+      },
+      faqs: preset.faqs,
+      source,
+      preset,
+    };
+  }),
+];
 
 export function getToolConfig(slug: string): ToolConfig | undefined {
   return TOOLS_CONFIG.find((t) => t.slug === slug);
 }
 
 export const TOOL_SLUGS = TOOLS_CONFIG.map((t) => t.slug);
+export const SEO_PRESET_SLUGS = SEO_PRESETS.map((p) => p.slug);
+export const ALL_PAGE_SLUGS = [...TOOL_SLUGS];
 
 /* ── Site URL ─────────────────────────────────────────────────────────────────── */
-export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://filetopdf.in";
+export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://www.filetopdf.in";
+
+export function getSeoPreset(slug: string): SeoPreset | undefined {
+  return SEO_PRESETS.find((p) => p.slug === slug);
+}
+
+export function isSeoPreset(slug: string): boolean {
+  return SEO_PRESET_SLUGS.includes(slug);
+}

@@ -161,7 +161,15 @@ function relatedTools(tool: Tool): Tool[] {
   return picked;
 }
 
-export default function ToolWorkspace({ tool }: { tool: Tool }) {
+export default function ToolWorkspace({
+  tool,
+  presetOptions,
+  forceOptionKey,
+}: {
+  tool: Tool;
+  presetOptions?: Record<string, string | number | boolean>;
+  forceOptionKey?: string;
+}) {
   const studio = useStudio();
   const {
     toast, queueStart, queueUpdate, queueComplete, queueFail, rememberFile, consumePending,
@@ -179,7 +187,15 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
   const [files, setFiles] = useState<StagedFile[]>([]);
   const [options, setOptions] = useState<Record<string, string>>(() => {
     const map: Record<string, string> = {};
-    for (const option of tool.options) map[option.key] = option.value ?? option.default ?? "";
+    for (const option of tool.options) {
+      map[option.key] = option.value ?? option.default ?? "";
+    }
+    // Apply preset overrides (high-intent URL presets pre-configure options)
+    if (presetOptions) {
+      for (const [key, val] of Object.entries(presetOptions)) {
+        map[key] = String(val);
+      }
+    }
     return map;
   });
   const [runConfig, setRunConfigState] = useState<RunConfig>(DEFAULT_RUN_CONFIG);

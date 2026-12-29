@@ -7,7 +7,7 @@ import { StudioProvider } from "@/components/providers/StudioProvider";
 import StudioShell from "@/components/ui/StudioShell";
 import AutoAds from "@/components/ads/AutoAds";
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://filetopdf.in";
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.filetopdf.in";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -18,15 +18,23 @@ export const metadata: Metadata = {
   description:
     "Free online PDF tools on Fileora. Merge, split, compress, convert, OCR, edit, protect, and summarize PDFs with fast, secure workflows.",
   applicationName: "Fileora",
-  alternates: { canonical: "/" },
+  alternates: {
+    canonical: "/",
+    languages: {
+      "en-IN": "en-IN",
+      en: "en",
+      "x-default": "en",
+    },
+  },
   icons: { icon: "/static/assets/logo-mark.svg", apple: "/static/assets/logo-mark.svg" },
   manifest: "/manifest.json",
   openGraph: {
     title: "Fileora - Free Online PDF Tools",
     description: "Merge, split, compress, convert, OCR, edit, and secure PDFs online with Fileora.",
     url: siteUrl,
-    siteName: "Fileora",
+    siteName: "FileToPDF.in",
     type: "website",
+    locale: "en_IN",
   },
   twitter: {
     card: "summary_large_image",
@@ -36,6 +44,13 @@ export const metadata: Metadata = {
   robots: {
     index: true,
     follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
   },
 };
 

@@ -23,6 +23,7 @@ import BatchQueueDock from "@/components/ui/BatchQueueDock";
 import MoreMenu from "./MoreMenu";
 import HeaderProfile from "./HeaderProfile";
 import { ALL_TOOLS } from "@/lib/tools";
+import { SEO_PRESET_SLUGS } from "@/lib/tools-config";
 
 const NAV = [
   { href: "/tools", label: "Tools" },
@@ -35,6 +36,7 @@ const NAV = [
 const FOOTER_POPULAR = [
   ["/merge-pdf", "Merge PDF"],
   ["/compress-pdf", "Compress PDF"],
+  ["/compress-pdf-under-200kb", "Compress PDF < 200KB"],
   ["/split-pdf", "Split PDF"],
   ["/ai-pdf", "AI PDF Chat"],
   ["/ocr-pdf", "OCR PDF"],
@@ -49,6 +51,14 @@ const FOOTER_CONVERT = [
   ["/docx-to-pdf", "DOCX to PDF"],
   ["/csv-to-xlsx", "CSV to XLSX"],
 ];
+
+const FOOTER_PRESETS = SEO_PRESET_SLUGS.slice(0, 6).map((slug) => {
+  const label = slug
+    .split("-")
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
+  return [`/${slug}`, label];
+});
 
 export default function StudioShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() || "/";

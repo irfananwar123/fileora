@@ -2,11 +2,20 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import ToolWorkspace from "@/components/workspace/ToolWorkspace";
 import OpenToolsLink from "@/components/layout/OpenToolsLink";
-import { getToolConfig, TOOL_SLUGS, SITE_URL } from "@/lib/tools-config";
+import {
+  getToolConfig,
+  TOOL_SLUGS,
+  SEO_PRESET_SLUGS,
+  ALL_PAGE_SLUGS,
+  SITE_URL,
+  getSeoPreset,
+  isSeoPreset,
+} from "@/lib/tools-config";
+import { SEO_PRESETS, type SeoPreset } from "@/lib/seo-presets";
 import { ALL_TOOLS } from "@/lib/tools";
 
 export function generateStaticParams() {
-  return TOOL_SLUGS.map((tool) => ({ tool }));
+  return ALL_PAGE_SLUGS.map((tool) => ({ tool }));
 }
 
 export const dynamicParams = false;
@@ -16,23 +25,50 @@ export async function generateMetadata({ params }: { params: Promise<{ tool: str
   const config = getToolConfig(tool);
   if (!config) return { title: "Tool not found" };
 
+  const isPreset = isSeoPreset(tool);
   const url = `${SITE_URL}/${config.slug}`;
+  const preset = config.preset;
+
   return {
     title: config.seo.title,
     description: config.seo.description,
     keywords: config.seo.keywords,
-    alternates: { canonical: url },
+    alternates: {
+      canonical: url,
+      languages: {
+        "en-IN": `${SITE_URL}/${config.slug}`,
+        en: `${SITE_URL}/${config.slug}`,
+        "x-default": `${SITE_URL}/${config.slug}`,
+      },
+    },
     openGraph: {
       title: config.seo.title,
       description: config.seo.description,
       url,
-      siteName: "Fileora",
+      siteName: "FileToPDF.in",
       type: "website",
+      images: preset
+        ? [{ url: `/images/tools/${preset.toolId}.webp`, width: 1200, height: 750, alt: config.seo.title }]
+        : [{ url: `/images/tools/${config.slug}.webp`, width: 1200, height: 750, alt: config.seo.title }],
     },
     twitter: {
       card: "summary_large_image",
       title: config.seo.title,
       description: config.seo.description,
+      images: preset
+        ? [{ url: `/images/tools/${preset.toolId}.webp` }]
+        : [{ url: `/images/tools/${config.slug}.webp` }],
+    },
+    robots: {
+      index: true,
+      follow: true,
+      googleBot: {
+        index: true,
+        follow: true,
+        "max-image-preview": "large",
+        "max-snippet": -1,
+        "max-video-preview": -1,
+      },
     },
   };
 }
@@ -61,18 +97,57 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
   if (!config) notFound();
 
   const url = `${SITE_URL}/${config.slug}`;
+  const preset = config.preset;
+  const presetTool = preset ? preset.toolId : config.slug;
+  const workspaceTool =
+    preset ? (ALL_TOOLS.find((t) => t.id === preset.toolId) ?? config.source) : config.source;
+  if (!workspaceTool) notFound();
+
   const jsonLd = {
     "@context": "https://schema.org",
     "@graph": [
       {
         "@type": "SoftwareApplication",
         name: config.name,
-        applicationCategory: "BusinessApplication",
-        operatingSystem: "Web",
+        applicationCategory: "UtilitiesApplication",
+        operatingSystem: "Any (Web Browser, Android, iOS, Windows, macOS)",
         url,
         description: config.seo.description,
         offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-        publisher: { "@type": "Organization", name: "Fileora", url: SITE_URL },
+        publisher: { "@type": "Organization", name: "FileToPDF.in", url: SITE_URL },
+        featureList: config.seo.keywords,
+      },
+      {
+        "@type": "WebSite",
+        name: "FileToPDF.in",
+        url: SITE_URL,
+        potentialAction: {
+          "@type": "SearchAction",
+          target: `${SITE_URL}/tools?q={search_term_string}`,
+          "query-input": "required name=search_term_string",
+        },
+      },
+      {
+        "@type": "HowTo",
+        name: `How to use ${config.name}`,
+        description: config.seo.subtitle,
+        step: [
+          {
+            "@type": "HowToStep",
+            name: "Upload your file",
+            text: `Select your file and choose the ${config.name} options that fit your task.`,
+          },
+          {
+            "@type": "HowToStep",
+            name: "Process securely",
+            text: "FileToPDF.in runs the workflow with clear plan limits and secure account checks.",
+          },
+          {
+            "@type": "HowToStep",
+            name: "Download result",
+            text: "Get your output fast and continue with another tool when you need it.",
+          },
+        ],
       },
       {
         "@type": "FAQPage",
@@ -101,7 +176,11 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <ToolWorkspace tool={config.source} />
+      <ToolWorkspace
+        tool={workspaceTool}
+        presetOptions={preset?.presetOptions}
+        forceOptionKey={preset?.forceOptionKey}
+      />
 
       <section className="tool-related-top" aria-label="More useful tools">
         <div className="shell">
@@ -140,7 +219,7 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
             <article className="tool-seo__step">
               <div className="tool-seo__step-num">01</div>
               <div className="tool-seo__step-icon" aria-hidden="true">
-                <img src={`/images/tools/${config.slug}.svg`} alt="" width={44} height={44} loading="lazy" decoding="async" />
+                <img src={`/images/tools/${presetTool}.svg`} alt="" width={44} height={44} loading="lazy" decoding="async" />
               </div>
               <h3>Upload your file</h3>
               <p>Select your file and choose the {config.name} options that fit your task.</p>
@@ -153,7 +232,7 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
                 </svg>
               </div>
               <h3>Process securely</h3>
-              <p>Fileora runs the workflow with clear plan limits and secure account checks.</p>
+              <p>FileToPDF.in runs the workflow with clear plan limits and secure account checks.</p>
             </article>
             <article className="tool-seo__step">
               <div className="tool-seo__step-num">03</div>
