@@ -316,6 +316,14 @@ def login():
                 current_app.logger.exception("Could not log failed sign-in")
             sleep_auth_delay(current_app, 1)
             return render_login(401)
+        # Reject banned accounts — they cannot log in under any circumstances.
+        if row.get("is_banned"):
+            error = "This account has been banned and cannot sign in. Contact support if you believe this is in error."
+            try:
+                log_event(conn, "login_banned", f"Banned sign-in attempt for {email or 'unknown'}", row["id"], request.remote_addr)
+            except Exception:
+                current_app.logger.exception("Could not log banned sign-in attempt")
+            return render_login(403)
         clear_scope_key("web-login", f"{ip}|{email}")
         try:
             upgrade_password_hash(conn, row["id"], row["password_hash"], password)

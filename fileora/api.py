@@ -39,7 +39,7 @@ from .db import get_db, log_event, query_all, query_one, setting, utcnow
 from .entitlements import entitlements, payments_operator_enabled
 from .jobs import job_to_dict
 from .metrics import snapshot as metrics_snapshot
-from .plans import plan_payload
+from .plans import plan_payload, day_start_iso
 from .rate_limit import user_retry_after
 from .security import (
     admin_required,
@@ -106,6 +106,8 @@ def session_info():
                     "admin": entitlements_payload["admin"],
                     "paymentsEnabled": entitlements_payload["paymentsEnabled"],
                     "enforced": bool(current_app.config.get("PLAN_ENFORCEMENT")),
+                    "isBanned": bool(user.get("is_banned")),
+                    "banReason": user.get("ban_reason"),
                     "limits": {
                         **entitlements_payload["limits"],
                         "usedToday": int(plan.get("usedToday", 0) or 0),
@@ -419,6 +421,7 @@ def admin_users():
     page, per_page = _pagination()
     q = request.args.get("q", "").strip()
     role = request.args.get("role", "all")
+    account_status = request.args.get("account_status", "all")
     where, params = [], []
     if q:
         where.append("(u.name LIKE ? OR u.email LIKE ?)")
@@ -426,6 +429,12 @@ def admin_users():
     if role in {"user", "admin"}:
         where.append("u.role=?")
         params.append(role)
+    if account_status == "banned":
+        where.append("u.is_banned=1")
+    elif account_status == "active":
+        where.append("(u.is_banned=0 OR u.is_banned IS NULL)")
+    elif account_status == "fake":
+        where.append("u.fake_subscription_detected=1")
     cursor, cursor_error = _cursor_or_error(("c", "id"))
     if cursor_error:
         return cursor_error
@@ -440,7 +449,12 @@ def admin_users():
     if cursor:
         rows = query_all(
             conn,
-            f"""SELECT u.id,u.name,u.email,u.role,u.plan,u.created_at,u.last_login_at,
+            f"""SELECT u.id,u.name,u.email,u.role,u.plan,u.plan_tier,u.subscription_status,
+                u.subscription_verified,u.subscription_source,u.fake_subscription_detected,
+                u.current_period_start,u.current_period_end,u.next_billing_at,
+                u.is_banned,u.banned_at,u.ban_reason,
+                u.daily_tasks_consumed,u.daily_tasks_reset_at,
+                u.created_at,u.last_login_at,
                 COUNT(j.id) AS jobs, COALESCE(SUM(j.total_bytes),0) AS bytes
                 FROM users u LEFT JOIN jobs j ON j.user_id=u.id{list_clause}
                 GROUP BY u.id ORDER BY u.created_at DESC, u.id DESC LIMIT ?""",
@@ -449,7 +463,12 @@ def admin_users():
     else:
         rows = query_all(
             conn,
-            f"""SELECT u.id,u.name,u.email,u.role,u.plan,u.created_at,u.last_login_at,
+            f"""SELECT u.id,u.name,u.email,u.role,u.plan,u.plan_tier,u.subscription_status,
+                u.subscription_verified,u.subscription_source,u.fake_subscription_detected,
+                u.current_period_start,u.current_period_end,u.next_billing_at,
+                u.is_banned,u.banned_at,u.ban_reason,
+                u.daily_tasks_consumed,u.daily_tasks_reset_at,
+                u.created_at,u.last_login_at,
                 COUNT(j.id) AS jobs, COALESCE(SUM(j.total_bytes),0) AS bytes
                 FROM users u LEFT JOIN jobs j ON j.user_id=u.id{list_clause}
                 GROUP BY u.id ORDER BY u.created_at DESC, u.id DESC LIMIT ? OFFSET ?""",
@@ -459,7 +478,7 @@ def admin_users():
         rows, per_page, lambda row: _encode_cursor({"c": row["created_at"], "id": row["id"]})
     )
     return jsonify({
-        "users": [{**dict(row), "bytes": _int(row["bytes"])} for row in page_rows], "total": total,
+        "users": [{**dict(row), "bytes": _int(row["bytes"]), "isBanned": bool(row["is_banned"]), "fakeSubscriptionDetected": bool(row["fake_subscription_detected"]), "subscriptionVerified": bool(row["subscription_verified"])} for row in page_rows], "total": total,
         "page": page, "perPage": per_page, "nextCursor": next_cursor, "hasMore": has_more,
     })
 
@@ -698,7 +717,10 @@ def change_plan(user_id: str):
     plan = {"free": "Free", "pro": "Pro", "team": "Team"}[requested]
     if plan == "Free":
         conn.execute(
-            "UPDATE users SET plan=?, pro_expires_at=NULL, plan_tier='FREE', subscription_status='INACTIVE', current_period_start=NULL, current_period_end=NULL WHERE id=?",
+            """UPDATE users SET plan=?, pro_expires_at=NULL, plan_tier='FREE', subscription_status='INACTIVE',
+               current_period_start=NULL, current_period_end=NULL,
+               subscription_verified=0, subscription_source=NULL, fake_subscription_detected=0
+               WHERE id=?""",
             (plan, user_id),
         )
     else:
@@ -706,11 +728,315 @@ def change_plan(user_id: str):
         expires = (now + timedelta(days=365)).isoformat(timespec="seconds")
         starts = now.isoformat(timespec="seconds")
         conn.execute(
-            "UPDATE users SET plan=?, pro_expires_at=?, plan_tier='PRO_10', subscription_status='ACTIVE', current_period_start=?, current_period_end=? WHERE id=?",
+            """UPDATE users SET plan=?, pro_expires_at=?, plan_tier='PRO_10', subscription_status='ACTIVE',
+               current_period_start=?, current_period_end=?,
+               subscription_verified=1, subscription_source='ADMIN_GRANTED', fake_subscription_detected=0
+               WHERE id=?""",
             (plan, expires, starts, expires, user_id),
         )
     log_event(conn, "plan_changed", f"Plan changed to {plan}", current_user()["id"], request.remote_addr)
     return jsonify({"ok": True, "plan": plan})
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Admin security: ban management, subscription verification, fake detection
+# ══════════════════════════════════════════════════════════════════════════════
+
+
+@api_bp.post("/admin/users/<user_id>/ban")
+@admin_required
+def ban_user(user_id: str):
+    """Ban a user — they cannot log in or use any tool."""
+    data = request.get_json(silent=True) or {}
+    reason = str(data.get("reason", "")).strip()[:500]
+    conn = get_db()
+    target = query_one(conn, "SELECT id,email,role,is_banned FROM users WHERE id=?", (user_id,))
+    if not target:
+        return jsonify({"error": "User not found."}), 404
+    if target["role"] == "admin":
+        admin_count = query_one(conn, "SELECT COUNT(*) AS n FROM users WHERE role='admin'")["n"]
+        if admin_count <= 1:
+            return jsonify({"error": "Cannot ban the only remaining administrator."}), 400
+    if target["is_banned"]:
+        return jsonify({"error": "User is already banned."}), 409
+    now = utcnow()
+    conn.execute(
+        "UPDATE users SET is_banned=1, banned_at=?, ban_reason=?, banned_by=? WHERE id=?",
+        (now, reason or None, current_user()["id"], user_id),
+    )
+    conn.execute(
+        "INSERT INTO banned_users (user_id,email,banned_by,banned_at,reason) VALUES (?,?,?,?,?)",
+        (user_id, target["email"], current_user()["id"], now, reason or None),
+    )
+    log_event(conn, "user_banned", f"User banned: {target['email']} — {reason or 'no reason'}", current_user()["id"], request.remote_addr)
+    conn.commit()
+    return jsonify({"ok": True, "userId": user_id, "banned": True, "reason": reason or None})
+
+
+@api_bp.post("/admin/users/<user_id>/unban")
+@admin_required
+def unban_user(user_id: str):
+    """Unban a user — restores login access."""
+    conn = get_db()
+    target = query_one(conn, "SELECT id,email,is_banned FROM users WHERE id=?", (user_id,))
+    if not target:
+        return jsonify({"error": "User not found."}), 404
+    if not target["is_banned"]:
+        return jsonify({"error": "User is not banned."}), 409
+    now = utcnow()
+    conn.execute(
+        "UPDATE users SET is_banned=0, banned_at=NULL, ban_reason=NULL, banned_by=NULL WHERE id=?",
+        (user_id,),
+    )
+    conn.execute(
+        "UPDATE banned_users SET unbanned_at=?, unbanned_by=? WHERE user_id=? AND unbanned_at IS NULL",
+        (now, current_user()["id"], user_id),
+    )
+    log_event(conn, "user_unbanned", f"User unbanned: {target['email']}", current_user()["id"], request.remote_addr)
+    conn.commit()
+    return jsonify({"ok": True, "userId": user_id, "banned": False})
+
+
+@api_bp.get("/admin/subscriptions")
+@admin_required
+def admin_subscriptions():
+    """List all user subscriptions with verification status for admin review."""
+    conn = get_db()
+    page, per_page = _pagination()
+    q = request.args.get("q", "").strip()
+    tier = request.args.get("tier", "all")
+    verified = request.args.get("verified", "all")
+    where, params = [], []
+    if q:
+        where.append("(u.name LIKE ? OR u.email LIKE ?)")
+        params.extend([f"%{q}%", f"%{q}%"])
+    if tier != "all":
+        where.append("u.plan_tier=?")
+        params.append(tier)
+    if verified == "verified":
+        where.append("u.subscription_verified=1")
+    elif verified == "unverified":
+        where.append("(u.subscription_verified=0 OR u.subscription_verified IS NULL)")
+    elif verified == "fake":
+        where.append("u.fake_subscription_detected=1")
+    cursor, cursor_error = _cursor_or_error(("c", "id"))
+    if cursor_error:
+        return cursor_error
+    list_where = list(where)
+    list_params = list(params)
+    if cursor:
+        list_where.append("(u.created_at < ? OR (u.created_at = ? AND u.id < ?))")
+        list_params.extend([cursor["c"], cursor["c"], cursor["id"]])
+    clause = " WHERE " + " AND ".join(where) if where else ""
+    list_clause = " WHERE " + " AND ".join(list_where) if list_where else ""
+    total = query_one(conn, f"SELECT COUNT(*) AS n FROM users u{clause}", tuple(params))["n"]
+    if cursor:
+        rows = query_all(
+            conn,
+            f"""SELECT u.id,u.name,u.email,u.role,u.plan,u.plan_tier,u.subscription_status,
+                       u.subscription_verified,u.subscription_source,u.fake_subscription_detected,
+                       u.current_period_start,u.current_period_end,u.next_billing_at,u.provider_subscription_id,
+                       u.is_banned,u.daily_tasks_consumed,u.daily_tasks_reset_at,u.created_at,u.last_login_at
+                FROM users u{list_clause}
+                ORDER BY u.created_at DESC, u.id DESC LIMIT ?""",
+            tuple(list_params) + (per_page + 1,),
+        )
+    else:
+        rows = query_all(
+            conn,
+            f"""SELECT u.id,u.name,u.email,u.role,u.plan,u.plan_tier,u.subscription_status,
+                       u.subscription_verified,u.subscription_source,u.fake_subscription_detected,
+                       u.current_period_start,u.current_period_end,u.next_billing_at,u.provider_subscription_id,
+                       u.is_banned,u.daily_tasks_consumed,u.daily_tasks_reset_at,u.created_at,u.last_login_at
+                FROM users u{list_clause}
+                ORDER BY u.created_at DESC, u.id DESC LIMIT ? OFFSET ?""",
+            tuple(list_params) + (per_page + 1, (page - 1) * per_page),
+        )
+    page_rows, has_more, next_cursor = _slice_page(
+        rows, per_page, lambda row: _encode_cursor({"c": row["created_at"], "id": row["id"]})
+    )
+    return jsonify({
+        "subscriptions": [dict(row) for row in page_rows], "total": total,
+        "page": page, "perPage": per_page, "nextCursor": next_cursor, "hasMore": has_more,
+    })
+
+
+@api_bp.get("/admin/fake-subscriptions")
+@admin_required
+def admin_fake_subscriptions():
+    """List users whose subscriptions were detected as fake/unverified."""
+    conn = get_db()
+    page, per_page = _pagination()
+    q = request.args.get("q", "").strip()
+    where, params = [], []
+    if q:
+        where.append("(u.name LIKE ? OR u.email LIKE ?)")
+        params.extend([f"%{q}%", f"%{q}%"])
+    where.append("u.fake_subscription_detected=1")
+    cursor, cursor_error = _cursor_or_error(("c", "id"))
+    if cursor_error:
+        return cursor_error
+    list_where = list(where)
+    list_params = list(params)
+    if cursor:
+        list_where.append("(u.created_at < ? OR (u.created_at = ? AND u.id < ?))")
+        list_params.extend([cursor["c"], cursor["c"], cursor["id"]])
+    clause = " WHERE " + " AND ".join(where) if where else ""
+    list_clause = " WHERE " + " AND ".join(list_where) if list_where else ""
+    total = query_one(conn, f"SELECT COUNT(*) AS n FROM users u{clause}", tuple(params))["n"]
+    if cursor:
+        rows = query_all(
+            conn,
+            f"""SELECT u.id,u.name,u.email,u.role,u.plan,u.plan_tier,u.subscription_status,
+                       u.subscription_verified,u.subscription_source,u.fake_subscription_detected,
+                       u.current_period_start,u.current_period_end,u.next_billing_at,u.provider_subscription_id,
+                       u.is_banned,u.daily_tasks_consumed,u.created_at,u.last_login_at
+                FROM users u{list_clause}
+                ORDER BY u.created_at DESC, u.id DESC LIMIT ?""",
+            tuple(list_params) + (per_page + 1,),
+        )
+    else:
+        rows = query_all(
+            conn,
+            f"""SELECT u.id,u.name,u.email,u.role,u.plan,u.plan_tier,u.subscription_status,
+                       u.subscription_verified,u.subscription_source,u.fake_subscription_detected,
+                       u.current_period_start,u.current_period_end,u.next_billing_at,u.provider_subscription_id,
+                       u.is_banned,u.daily_tasks_consumed,u.created_at,u.last_login_at
+                FROM users u{list_clause}
+                ORDER BY u.created_at DESC, u.id DESC LIMIT ? OFFSET ?""",
+            tuple(list_params) + (per_page + 1, (page - 1) * per_page),
+        )
+    page_rows, has_more, next_cursor = _slice_page(
+        rows, per_page, lambda row: _encode_cursor({"c": row["created_at"], "id": row["id"]})
+    )
+    return jsonify({
+        "fakeSubscriptions": [dict(row) for row in page_rows], "total": total,
+        "page": page, "perPage": per_page, "nextCursor": next_cursor, "hasMore": has_more,
+    })
+
+
+@api_bp.get("/admin/daily-usage")
+@admin_required
+def admin_daily_usage():
+    """List persistent daily usage per user - cannot be reset by deleting history."""
+    conn = get_db()
+    page, per_page = _pagination()
+    q = request.args.get("q", "").strip()
+    date = (request.args.get("date", "") or "").strip()[:10]
+    if not date:
+        date = day_start_iso()[:10]
+    where, params = [], []
+    if q:
+        where.append("(u.name LIKE ? OR u.email LIKE ?)")
+        params.extend([f"%{q}%", f"%{q}%"])
+    where.append("substr(du.usage_date,1,10)=?")
+    params.append(date)
+    clause = " WHERE " + " AND ".join(where) if where else ""
+    total = query_one(
+        conn,
+        f"SELECT COUNT(*) AS n FROM user_daily_usage du JOIN users u ON u.id=du.user_id{clause}",
+        tuple(params),
+    )["n"]
+    rows = query_all(
+        conn,
+        f"""SELECT du.user_id,u.name,u.email,u.plan,u.plan_tier,du.tasks_count,
+                   du.high_tools_count,du.usage_date,du.updated_at,u.is_banned
+            FROM user_daily_usage du JOIN users u ON u.id=du.user_id{clause}
+            ORDER BY du.tasks_count DESC, du.updated_at DESC LIMIT ? OFFSET ?""",
+        tuple(params) + (per_page, (page - 1) * per_page),
+    )
+    return jsonify({
+        "dailyUsage": [dict(row) for row in rows], "date": date, "total": total,
+        "page": page, "perPage": per_page, "nextCursor": None, "hasMore": (page * perPage) < total,
+    })
+
+
+@api_bp.post("/admin/subscriptions/<user_id>/verify")
+@admin_required
+def verify_subscription(user_id: str):
+    """Manually mark a subscription as verified (admin override)."""
+    conn = get_db()
+    target = query_one(conn, "SELECT id,email,plan_tier,subscription_verified FROM users WHERE id=?", (user_id,))
+    if not target:
+        return jsonify({"error": "User not found."}), 404
+    conn.execute(
+        "UPDATE users SET subscription_verified=1 WHERE id=?",
+        (user_id,),
+    )
+    log_event(conn, "subscription_verified_admin", f"Admin verified subscription for {target['email']}", current_user()["id"], request.remote_addr)
+    conn.commit()
+    return jsonify({"ok": True, "userId": user_id, "verified": True})
+
+
+
+@api_bp.post("/admin/subscriptions/detect-fakes")
+@admin_required
+def detect_fake_subscriptions():
+    """Scan for active paid users with no verified payment record and flag them.
+
+    Conservative heuristic: flags ACTIVE paid users with no PAID billing order and
+    no trusted admin-grant/manual source. Admin-role users are never flagged.
+    """
+    conn = get_db()
+    rows = query_all(
+        conn,
+        """SELECT u.id, u.email, u.plan_tier, u.subscription_status, u.subscription_source,
+                  u.subscription_verified, u.current_period_end, u.role
+           FROM users u
+           WHERE u.plan_tier IS NOT NULL AND u.plan_tier != 'FREE'
+             AND u.subscription_status = 'ACTIVE'
+             AND (u.fake_subscription_detected IS NULL OR u.fake_subscription_detected = 0)
+             AND (u.role IS NULL OR u.role != 'admin')""",
+    )
+    flagged = []
+    for row in rows:
+        uid = row["id"]
+        source = str(row["subscription_source"] or "").strip().upper()
+        verified = bool(row["subscription_verified"])
+        if verified and source in {"CASHFREE", "ADMIN_GRANTED", "MANUAL", "GOOGLE_PLAY", "APP_STORE"}:
+            continue
+        if source in {"ADMIN_GRANTED", "MANUAL"}:
+            continue
+        paid_order = query_one(
+            conn,
+            "SELECT order_id FROM billing_orders WHERE user_id=? AND status='PAID' ORDER BY paid_at DESC LIMIT 1",
+            (uid,),
+        )
+        if paid_order:
+            conn.execute(
+                "UPDATE users SET subscription_verified=1, subscription_source=COALESCE(subscription_source,'CASHFREE') WHERE id=?",
+                (uid,),
+            )
+            continue
+        conn.execute(
+            """UPDATE users SET fake_subscription_detected=1, subscription_verified=0,
+               plan_tier='FREE', subscription_status='INACTIVE',
+               current_period_start=NULL, current_period_end=NULL
+               WHERE id=?""",
+            (uid,),
+        )
+        log_event(conn, "subscription_flagged_fake_auto", f"Auto-detected fake/bypassed subscription for {row['email']}", current_user()["id"], request.remote_addr)
+        flagged.append({"id": uid, "email": row["email"], "planTier": row["plan_tier"]})
+    return jsonify({"ok": True, "flaggedCount": len(flagged), "flagged": flagged})
+    conn.commit()
+
+@api_bp.post("/admin/subscriptions/<user_id>/flag-fake")
+@admin_required
+def flag_fake_subscription(user_id: str):
+    """Flag a user's subscription as fake — revokes paid entitlements."""
+    data = request.get_json(silent=True) or {}
+    reason = str(data.get("reason", "")).strip()[:500]
+    conn = get_db()
+    target = query_one(conn, "SELECT id,email,plan_tier,subscription_status FROM users WHERE id=?", (user_id,))
+    if not target:
+        return jsonify({"error": "User not found."}), 404
+    conn.execute(
+        "UPDATE users SET fake_subscription_detected=1, subscription_verified=0, plan_tier='FREE', subscription_status='INACTIVE', current_period_start=NULL, current_period_end=NULL WHERE id=?",
+        (user_id,),
+    )
+    log_event(conn, "subscription_flagged_fake", f"Subscription flagged fake for {target['email']} — {reason or 'no reason'}", current_user()["id"], request.remote_addr)
+    conn.commit()
+    return jsonify({"ok": True, "userId": user_id, "fake": True, "reason": reason or None})
 
 
 IDEMPOTENCY_KEY_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{8,128}$")

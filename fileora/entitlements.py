@@ -100,6 +100,12 @@ def resolve_effective_tier(user: dict[str, Any] | None, config=None) -> str:
     if is_admin(user, config):
         sim = admin_simulated_tier(user, config)
         return sim or "PRO_10"
+    # Banned users always resolve to FREE regardless of stored plan.
+    if str(_val(user, "is_banned", "") or "").strip() in {"1", "true", "True"} or bool(_val(user, "is_banned")):
+        return "FREE"
+    # Fake-detected subscriptions are revoked — no paid entitlement.
+    if str(_val(user, "fake_subscription_detected", "") or "").strip() in {"1", "true", "True"} or bool(_val(user, "fake_subscription_detected")):
+        return "FREE"
     if not payments_operator_enabled(config):
         # When payments are off, preserve existing admin-only Pro behavior and do not
         # grant paid tiers from stale records. (Admins already returned PRO_10.)

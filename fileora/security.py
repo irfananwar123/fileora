@@ -204,13 +204,18 @@ def current_user() -> dict | None:
             try:
                 row = query_one(
                     conn,
-                    f"SELECT {ACCOUNT_SELECT} FROM users WHERE id=?",
+                    f"SELECT {ACCOUNT_SELECT}, is_banned, banned_at, ban_reason FROM users WHERE id=?",
                     (uid,),
                 )
             finally:
                 conn.close()
             if row:
                 user = dict(row)
+                # Banned users are never authenticated — treat as anonymous.
+                if user.get("is_banned"):
+                    user = None
+                    # Clear the session so the banned cookie is dropped.
+                    session.clear()
         except Exception:
             # Temporary database failure: continue anonymously, never authenticated.
             current_app.logger.exception("Could not load the signed-in user")

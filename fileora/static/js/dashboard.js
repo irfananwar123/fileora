@@ -309,11 +309,21 @@
 
     const daily = plan.dailyTasks;
     const usedToday = Math.max(0, Number(plan.usedToday || 0));
+    const remaining = daily === null || daily === undefined ? null : Math.max(0, Number(plan.remaining ?? (daily - usedToday)));
+    const blocked = daily !== null && daily !== undefined && remaining <= 0;
     const dailyPct = daily === null || daily === undefined ? 100 : meterPercent(usedToday, daily);
-    setText("[data-usage-count]", daily === null || daily === undefined ? `${usedToday} cloud tasks today · unlimited` : `${usedToday} of ${daily} cloud tasks today`);
-    setText("[data-usage-daily]", daily === null || daily === undefined ? "Unlimited" : `${usedToday} / ${daily}`);
+    if (daily === null || daily === undefined) {
+      setText("[data-usage-count]", `${usedToday} cloud tasks today - unlimited`);
+    } else if (blocked) {
+      setText("[data-usage-count]", `${usedToday} of ${daily} cloud tasks used today - daily limit reached. Come back tomorrow or upgrade.`);
+    } else {
+      setText("[data-usage-count]", `${usedToday} of ${daily} cloud tasks today - ${remaining} remaining`);
+    }
+    setText("[data-usage-daily]", daily === null || daily === undefined ? "Unlimited" : `${usedToday} / ${daily}${blocked ? " (limit reached)" : ` (${remaining} left)`}`);
     setWidth("[data-usage-daily-bar]", dailyPct);
     setWidth("[data-usage-bar]", dailyPct);
+    const countNode = $("[data-usage-count]", shell);
+    if (countNode) countNode.style.color = blocked ? "#b91c1c" : "";
 
     const highLimit = plan.highToolsPerDay;
     const highUsed = Math.max(0, Number(plan.highToolsUsedToday || 0));

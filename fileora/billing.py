@@ -628,7 +628,12 @@ def activate_paid_order(
     except Exception:
         plan_tier = "PRO_10"
     conn.execute(
-        "UPDATE users SET plan=?, pro_expires_at=?, plan_tier=?, subscription_status='ACTIVE', current_period_start=?, current_period_end=? WHERE id=?",
+        """UPDATE users
+           SET plan=?, pro_expires_at=?, plan_tier=?, subscription_status='ACTIVE',
+               current_period_start=?, current_period_end=?,
+               subscription_verified=1, subscription_source='CASHFREE',
+               fake_subscription_detected=0
+           WHERE id=?""",
         (plan_name, expires, plan_tier, period_start, expires, order["user_id"]),
     )
     conn.execute(

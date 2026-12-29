@@ -13,6 +13,8 @@
     <div class="app-sidebar__label">Administration</div>
     <button class="app-sidebar__link is-active" type="button" data-admin-target="overview">{{ icon('activity') }} Overview</button>
     <button class="app-sidebar__link" type="button" data-admin-target="users">{{ icon('user') }} Users</button>
+    <button class="app-sidebar__link" type="button" data-admin-target="subscriptions">{{ icon('credit-card') }} Subscriptions</button>
+    <button class="app-sidebar__link" type="button" data-admin-target="daily-usage">{{ icon('bar-chart') }} Daily usage</button>
     <button class="app-sidebar__link" type="button" data-admin-target="jobs">{{ icon('refresh') }} Jobs</button>
     <button class="app-sidebar__link" type="button" data-admin-target="events">{{ icon('shield') }} Security events</button>
     <button class="app-sidebar__link" type="button" data-admin-target="settings">{{ icon('settings') }} Settings</button>
@@ -34,6 +36,8 @@
       <div class="admin-tabs" role="tablist" aria-label="Admin sections">
         <button class="tab is-active" type="button" role="tab" aria-selected="true" data-admin-target="overview">Overview</button>
         <button class="tab" type="button" role="tab" aria-selected="false" data-admin-target="users">Users</button>
+        <button class="tab" type="button" role="tab" aria-selected="false" data-admin-target="subscriptions">Subscriptions</button>
+        <button class="tab" type="button" role="tab" aria-selected="false" data-admin-target="daily-usage">Daily usage</button>
         <button class="tab" type="button" role="tab" aria-selected="false" data-admin-target="jobs">Jobs</button>
         <button class="tab" type="button" role="tab" aria-selected="false" data-admin-target="events">Security events</button>
         <button class="tab" type="button" role="tab" aria-selected="false" data-admin-target="settings">Settings</button>
@@ -80,18 +84,24 @@
         </div>
       </section>
 
-      <section class="admin-view" data-admin-view="users" role="tabpanel">
+            <section class="admin-view" data-admin-view="users" role="tabpanel">
         <div class="card">
           <div class="card__header"><div class="card__title">Users</div><span class="text-sm subtle" data-users-total></span></div>
           <div class="filter-bar">
-            <div class="input-group">{{ icon('search') }}<label class="sr-only" for="admin-user-search">Search users</label><input class="input" id="admin-user-search" type="search" placeholder="Search name or email…" data-users-search></div>
+            <div class="input-group">{{ icon('search') }}<label class="sr-only" for="admin-user-search">Search users</label><input class="input" id="admin-user-search" type="search" placeholder="Search name or email..." data-users-search></div>
             <select class="select" data-users-role aria-label="Filter by role"><option value="all">All roles</option><option value="user">Users</option><option value="admin">Admins</option></select>
+            <select class="select" data-users-status aria-label="Filter by status"><option value="all">All statuses</option><option value="active">Active</option><option value="banned">Banned</option><option value="fake">Fake subscription</option></select>
+          </div>
+          <div class="filter-bar" style="margin-top:.5rem">
+            <div class="input-group"><label class="sr-only" for="admin-ban-email">Ban by email</label><input class="input" id="admin-ban-email" type="email" placeholder="Ban user by email..." data-ban-email></div>
+            <input class="input" type="text" placeholder="Reason (optional)" data-ban-reason style="max-width:260px">
+            <button class="btn btn--sm btn--danger" type="button" data-ban-email-btn>Ban by email</button>
           </div>
           <div class="table-wrap"><table class="table">
-            <thead><tr><th>User</th><th>Role</th><th>Plan</th><th>Jobs</th><th>Data</th><th>Joined</th><th class="text-right">Action</th></tr></thead>
-            <tbody data-users-body><tr><td colspan="7"><div class="skeleton skeleton--line"></div></td></tr></tbody>
+            <thead><tr><th>User</th><th>Role</th><th>Plan</th><th>Subscription</th><th>Status</th><th>Jobs</th><th>Joined</th><th class="text-right">Actions</th></tr></thead>
+            <tbody data-users-body><tr><td colspan="8"><div class="skeleton skeleton--line"></div></td></tr></tbody>
           </table></div>
-          <div class="pagination"><span data-users-range>—</span><div class="pagination__pages">
+          <div class="pagination"><span data-users-range>-</span><div class="pagination__pages">
             <button class="btn btn--icon btn--sm btn--secondary" type="button" data-users-prev aria-label="Previous page">{{ icon('chevron-left') }}</button>
             <span data-users-page>1</span>
             <button class="btn btn--icon btn--sm btn--secondary" type="button" data-users-next aria-label="Next page">{{ icon('chevron-right') }}</button>
@@ -99,6 +109,54 @@
         </div>
       </section>
 
+
+      <section class="admin-view" data-admin-view="subscriptions" role="tabpanel">
+        <div class="card">
+          <div class="card__header"><div class="card__title">Subscriptions</div><div style="display:flex;gap:.5rem;align-items:center"><span class="text-sm subtle" data-subs-total></span><button class="btn btn--sm btn--secondary" type="button" data-detect-fakes-btn>Detect fake/bypass</button></div></div>
+          <div class="filter-bar">
+            <div class="input-group">{{ icon('search') }}<label class="sr-only" for="admin-sub-search">Search subscriptions</label><input class="input" id="admin-sub-search" type="search" placeholder="Search name or email..." data-subs-search></div>
+            <select class="select" data-subs-tier aria-label="Filter by tier"><option value="all">All tiers</option><option value="FREE">Free</option><option value="STARTER_3">Starter</option><option value="PLUS_5">Plus</option><option value="PRO_10">Pro</option></select>
+            <select class="select" data-subs-verified aria-label="Filter by verification"><option value="all">All</option><option value="verified">Verified</option><option value="unverified">Unverified</option><option value="fake">Fake detected</option></select>
+          </div>
+          <div class="table-wrap"><table class="table">
+            <thead><tr><th>User</th><th>Plan</th><th>Status</th><th>Verified</th><th>Source</th><th>Period end</th><th class="text-right">Actions</th></tr></thead>
+            <tbody data-subs-body><tr><td colspan="7"><div class="skeleton skeleton--line"></div></td></tr></tbody>
+          </table></div>
+          <div class="pagination"><span data-subs-range>-</span><div class="pagination__pages">
+            <button class="btn btn--icon btn--sm btn--secondary" type="button" data-subs-prev aria-label="Previous page">{{ icon('chevron-left') }}</button>
+            <span data-subs-page>1</span>
+            <button class="btn btn--icon btn--sm btn--secondary" type="button" data-subs-next aria-label="Next page">{{ icon('chevron-right') }}</button>
+          </div></div>
+        </div>
+
+        <div class="card" style="margin-top:1rem">
+          <div class="card__header"><div class="card__title">Fake / bypassed subscriptions</div><span class="text-sm subtle" data-fake-total></span></div>
+          <div class="table-wrap"><table class="table">
+            <thead><tr><th>User</th><th>Plan</th><th>Status</th><th>Source</th><th>Detected</th><th class="text-right">Actions</th></tr></thead>
+            <tbody data-fake-body><tr><td colspan="6"><div class="skeleton skeleton--line"></div></td></tr></tbody>
+          </table></div>
+        </div>
+      </section>
+
+      <section class="admin-view" data-admin-view="daily-usage" role="tabpanel">
+        <div class="card">
+          <div class="card__header"><div class="card__title">Daily task usage (persistent)</div><span class="text-sm subtle" data-usage-total></span></div>
+          <p class="text-sm subtle" style="margin:0 0 .75rem 0">This counter is stored independently of job history. Deleting history does not reset limits.</p>
+          <div class="filter-bar">
+            <div class="input-group">{{ icon('search') }}<label class="sr-only" for="admin-usage-search">Search users</label><input class="input" id="admin-usage-search" type="search" placeholder="Search name or email..." data-usage-search></div>
+            <input class="input" type="date" data-usage-date aria-label="Usage date" style="max-width:180px">
+          </div>
+          <div class="table-wrap"><table class="table">
+            <thead><tr><th>User</th><th>Plan</th><th>Tasks used</th><th>High-tool used</th><th>Date</th><th>Updated</th><th>Status</th></tr></thead>
+            <tbody data-usage-body><tr><td colspan="7"><div class="skeleton skeleton--line"></div></td></tr></tbody>
+          </table></div>
+          <div class="pagination"><span data-usage-range>-</span><div class="pagination__pages">
+            <button class="btn btn--icon btn--sm btn--secondary" type="button" data-usage-prev aria-label="Previous page">{{ icon('chevron-left') }}</button>
+            <span data-usage-page>1</span>
+            <button class="btn btn--icon btn--sm btn--secondary" type="button" data-usage-next aria-label="Next page">{{ icon('chevron-right') }}</button>
+          </div></div>
+        </div>
+      </section>
       <section class="admin-view" data-admin-view="jobs" role="tabpanel">
         <div class="card">
           <div class="card__header"><div class="card__title">Job monitoring</div><span class="text-sm subtle" data-jobs-total></span></div>

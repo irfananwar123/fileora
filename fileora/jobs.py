@@ -23,7 +23,7 @@ import pymupdf as fitz
 from .converters import ConversionCancelled, MAX_IMAGE_PIXELS, convert
 from .db import close_db, connect_db, get_db, is_postgres, log_event, query_all, query_one, setting, utcnow
 from .entitlements import entitled_user, resolve_effective_tier
-from .plans import PlanLimitError, check_job_allowed, has_feature_access, limits_for, required_tier_for_tool
+from .plans import PlanLimitError, check_job_allowed, has_feature_access, increment_daily_usage, is_high_tool, limits_for, required_tier_for_tool
 from .rate_limit import retry_after_for, user_retry_after
 from .resilience import future_utc_iso, retry_delay
 from .security import current_user, login_required, new_id
@@ -399,6 +399,9 @@ def create_job():
                 priority,
             ),
         )
+        # Persist daily usage in a table that is NOT affected by history deletion.
+        # This is the real quota counter: deleting jobs/history can never reset it.
+        increment_daily_usage(conn, user["id"], is_high_tool=is_high_tool(tool["id"]))
         log_event(conn, "job_created", f"{tool['name']} queued with {len(names)} file(s)", user["id"], request.remote_addr)
     except PlanLimitError as error:
         shutil.rmtree(job_dir, ignore_errors=True)

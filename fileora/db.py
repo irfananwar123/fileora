@@ -115,7 +115,16 @@ CREATE TABLE IF NOT EXISTS users (
     provider_subscription_id TEXT,
     next_billing_at TEXT,
     created_at TEXT NOT NULL,
-    last_login_at TEXT
+    last_login_at TEXT,
+    is_banned INTEGER NOT NULL DEFAULT 0,
+    banned_at TEXT,
+    ban_reason TEXT,
+    banned_by TEXT,
+    daily_tasks_consumed INTEGER NOT NULL DEFAULT 0,
+    daily_tasks_reset_at TEXT,
+    subscription_verified INTEGER NOT NULL DEFAULT 0,
+    subscription_source TEXT,
+    fake_subscription_detected INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS jobs (
     id TEXT PRIMARY KEY,
@@ -178,7 +187,16 @@ CREATE TABLE IF NOT EXISTS users (
     provider_subscription_id TEXT,
     next_billing_at TEXT,
     created_at TEXT NOT NULL,
-    last_login_at TEXT
+    last_login_at TEXT,
+    is_banned INTEGER NOT NULL DEFAULT 0,
+    banned_at TEXT,
+    ban_reason TEXT,
+    banned_by TEXT,
+    daily_tasks_consumed INTEGER NOT NULL DEFAULT 0,
+    daily_tasks_reset_at TEXT,
+    subscription_verified INTEGER NOT NULL DEFAULT 0,
+    subscription_source TEXT,
+    fake_subscription_detected INTEGER NOT NULL DEFAULT 0
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower ON users (LOWER(email));
 CREATE TABLE IF NOT EXISTS jobs (
@@ -291,6 +309,37 @@ CREATE TABLE IF NOT EXISTS subscription_audit_log (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_subscription_audit_user_created ON subscription_audit_log(user_id, created_at DESC);
+"""
+
+# Persistent daily usage counter — independent of the jobs table so that
+# deleting conversion history can never reset or bypass daily limits.
+USER_DAILY_USAGE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS user_daily_usage (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    usage_date TEXT NOT NULL,
+    tasks_count INTEGER NOT NULL DEFAULT 0,
+    high_tools_count INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_user_daily_usage_user_date ON user_daily_usage(user_id, usage_date);
+CREATE INDEX IF NOT EXISTS idx_user_daily_usage_date ON user_daily_usage(usage_date);
+"""
+
+# Ban audit trail — records every ban/unban action for admin review.
+BANNED_USERS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS banned_users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    email TEXT NOT NULL,
+    banned_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    banned_at TEXT NOT NULL,
+    reason TEXT,
+    unbanned_at TEXT,
+    unbanned_by TEXT REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_banned_users_user_id ON banned_users(user_id);
+CREATE INDEX IF NOT EXISTS idx_banned_users_banned_at ON banned_users(banned_at);
 """
 
 # Stable application-wide key for PostgreSQL advisory locks around schema DDL.
@@ -762,6 +811,8 @@ def ensure_schema_upgrades() -> None:
             + _statements(BILLING_ORDERS_SCHEMA)
             + _statements(BILLING_EVENTS_SCHEMA)
             + _statements(SUBSCRIPTION_AUDIT_SCHEMA)
+            + _statements(USER_DAILY_USAGE_SCHEMA)
+            + _statements(BANNED_USERS_SCHEMA)
         )
         if is_postgres():
             upgrade_statements = upgrade_statements + [
@@ -778,6 +829,15 @@ def ensure_schema_upgrades() -> None:
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS cancel_at_period_end INTEGER NOT NULL DEFAULT 0",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS provider_subscription_id TEXT",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS next_billing_at TEXT",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_banned INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS banned_at TEXT",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS ban_reason TEXT",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS banned_by TEXT",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS daily_tasks_consumed INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS daily_tasks_reset_at TEXT",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS subscription_verified INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS subscription_source TEXT",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS fake_subscription_detected INTEGER NOT NULL DEFAULT 0",
                 "ALTER TABLE billing_orders ADD COLUMN IF NOT EXISTS idempotency_key TEXT",
                 "CREATE INDEX IF NOT EXISTS idx_jobs_queue ON jobs(status, priority, created_at)",
                 "CREATE UNIQUE INDEX IF NOT EXISTS idx_billing_orders_idem ON billing_orders(user_id, idempotency_key) WHERE idempotency_key IS NOT NULL",
@@ -832,6 +892,24 @@ def ensure_schema_upgrades() -> None:
             conn.execute("ALTER TABLE users ADD COLUMN provider_subscription_id TEXT")
         if "next_billing_at" not in user_columns:
             conn.execute("ALTER TABLE users ADD COLUMN next_billing_at TEXT")
+        if "is_banned" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN is_banned INTEGER NOT NULL DEFAULT 0")
+        if "banned_at" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN banned_at TEXT")
+        if "ban_reason" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN ban_reason TEXT")
+        if "banned_by" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN banned_by TEXT")
+        if "daily_tasks_consumed" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN daily_tasks_consumed INTEGER NOT NULL DEFAULT 0")
+        if "daily_tasks_reset_at" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN daily_tasks_reset_at TEXT")
+        if "subscription_verified" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN subscription_verified INTEGER NOT NULL DEFAULT 0")
+        if "subscription_source" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN subscription_source TEXT")
+        if "fake_subscription_detected" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN fake_subscription_detected INTEGER NOT NULL DEFAULT 0")
         conn.commit()
 
 

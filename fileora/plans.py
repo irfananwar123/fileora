@@ -1,8 +1,9 @@
 """Plan tiers, quotas and entitlement helpers.
 
 This is the Python source of truth for Fileora plan limits. The API and the job
-worker enforce these values. Usage is derived from the jobs table, so failed or
-cancelled jobs do not consume quota.
+worker enforce these values. Usage is derived from the persistent
+``user_daily_usage`` table so that deleting conversion history can never reset
+or bypass daily limits.
 
 Server-tool policy by tier:
 - FREE: 3 server tasks/day, 1 high-tier tool trial/day, standard queue with a
@@ -17,7 +18,7 @@ from __future__ import annotations
 from datetime import datetime, time, timezone
 from typing import Any
 
-from .db import query_one
+from .db import query_one, utcnow
 
 PLAN_TIERS = ("FREE", "STARTER_3", "PLUS_5", "PRO_10")
 
@@ -200,15 +201,51 @@ def day_start_iso() -> str:
     return datetime.combine(now.date(), time.min, tzinfo=timezone.utc).isoformat(timespec="seconds")
 
 
+def _ensure_daily_row(conn, user_id: str) -> None:
+    """Ensure a daily usage row exists for today.
+
+    The row is keyed by (user_id, usage_date) so a new calendar day naturally
+    starts at zero without deleting history. INSERT OR IGNORE makes this safe
+    under concurrent job creation.
+    """
+    today = day_start_iso()
+    conn.execute(
+        "INSERT OR IGNORE INTO user_daily_usage (user_id, usage_date, tasks_count, high_tools_count, updated_at) VALUES (?,?,0,0,?)",
+        (user_id, today, utcnow()),
+    )
+
+
+def increment_daily_usage(conn, user_id: str, is_high_tool: bool = False) -> None:
+    """Increment the persistent daily task counter for a user.
+
+    This counter survives history deletion: once a task is counted it stays
+    counted even if the corresponding job row is removed.
+    """
+    _ensure_daily_row(conn, user_id)
+    today = day_start_iso()
+    if is_high_tool:
+        conn.execute(
+            "UPDATE user_daily_usage SET tasks_count=tasks_count+1, high_tools_count=high_tools_count+1, updated_at=? WHERE user_id=? AND usage_date=?",
+            (utcnow(), user_id, today),
+        )
+    else:
+        conn.execute(
+            "UPDATE user_daily_usage SET tasks_count=tasks_count+1, updated_at=? WHERE user_id=? AND usage_date=?",
+            (utcnow(), user_id, today),
+        )
+
+
 def used_today(conn, user_id: str) -> int:
+    """Return the persistent daily task count — survives history deletion."""
     if not user_id:
         return 0
+    _ensure_daily_row(conn, user_id)
     row = query_one(
         conn,
-        "SELECT COUNT(*) AS n FROM jobs WHERE user_id=? AND created_at>=? AND status NOT IN ('FAILED','CANCELLED')",
+        "SELECT tasks_count FROM user_daily_usage WHERE user_id=? AND usage_date=?",
         (user_id, day_start_iso()),
     )
-    return int(row["n"] or 0) if row else 0
+    return int(row["tasks_count"] or 0) if row else 0
 
 
 def required_tier_for_tool(tool_id: str) -> str:
@@ -230,13 +267,16 @@ def is_high_tool(tool_id: str) -> bool:
 
 
 def used_high_tools_today(conn, user_id: str) -> int:
+    """Return the persistent daily high-tool count — survives history deletion."""
     if not user_id:
         return 0
-    rows = conn.execute(
-        "SELECT tool_id FROM jobs WHERE user_id=? AND created_at>=? AND status NOT IN ('FAILED','CANCELLED')",
+    _ensure_daily_row(conn, user_id)
+    row = query_one(
+        conn,
+        "SELECT high_tools_count FROM user_daily_usage WHERE user_id=? AND usage_date=?",
         (user_id, day_start_iso()),
-    ).fetchall()
-    return sum(1 for row in rows if is_high_tool(row["tool_id"]))
+    )
+    return int(row["high_tools_count"] or 0) if row else 0
 
 
 def has_feature_access(tier: str, required_tier: str) -> bool:
