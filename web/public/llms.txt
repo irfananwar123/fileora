@@ -1,97 +1,93 @@
-# FileToPDF.in — LLMs.txt
-# Structured directory for AI assistants (ChatGPT, Perplexity, Gemini, etc.)
+# FileToPDF.in
 
-# Site
-Site: https://www.filetopdf.in
-Name: FileToPDF.in
-Description: Free online PDF tools — merge, split, compress, convert, OCR, edit, protect, sign and summarize PDFs. Private by design; files stay on your device unless you choose server processing. One-click server purge available after every run.
+> Free online PDF tools — merge, split, compress, convert, OCR, edit, protect, sign and summarize PDFs. Private by design; files stay on your device unless you choose server processing.
 
-# Privacy
-Privacy: Local browser processing by default. Files are never stored longer than necessary. One-click server purge deletes files instantly.
-Supported formats: PDF, JPG, PNG, WEBP, BMP, DOCX, DOC, PPTX, XLSX, CSV, TXT, MD, HTML, EPUB
+## Site
 
-# Core Tools (35+ primary URLs)
-Tools:
-- https://www.filetopdf.in/merge-pdf — Merge multiple PDF files into one document.
-- https://www.filetopdf.in/split-pdf — Separate PDF pages into individual files.
-- https://www.filetopdf.in/split-by-size — Split a PDF into parts under a target size.
-- https://www.filetopdf.in/compress-pdf — Recompress PDF content to reduce file size.
-- https://www.filetopdf.in/organize-pdf — Reorder, rotate and trim PDF pages.
-- https://www.filetopdf.in/crop-pdf — Crop PDF pages.
-- https://www.filetopdf.in/remove-blank-pages — Remove blank pages from a PDF.
-- https://www.filetopdf.in/id-card-maker — Create printable ID card PDFs.
-- https://www.filetopdf.in/pdf-to-word — Convert PDF to editable Word document.
-- https://www.filetopdf.in/pdf-to-excel — Extract PDF tables into Excel.
-- https://www.filetopdf.in/pdf-to-ppt — Turn PDF pages into PowerPoint slides.
-- https://www.filetopdf.in/pdf-to-jpg — Export PDF pages as JPG images.
-- https://www.filetopdf.in/word-to-pdf — Convert Word documents to PDF.
-- https://www.filetopdf.in/excel-to-pdf — Convert spreadsheets to PDF.
-- https://www.filetopdf.in/ppt-to-pdf — Convert PowerPoint to PDF.
-- https://www.filetopdf.in/jpg-to-pdf — Combine JPG images into a PDF.
-- https://www.filetopdf.in/html-to-pdf — Convert HTML files to PDF.
-- https://www.filetopdf.in/markdown-to-pdf — Convert Markdown to PDF.
-- https://www.filetopdf.in/ebook-convert — Convert eBooks to PDF.
-- https://www.filetopdf.in/edit-pdf — Find and replace text in PDF files.
-- https://www.filetopdf.in/watermark-pdf — Stamp text watermarks on PDF pages.
-- https://www.filetopdf.in/page-numbers — Add page numbers to PDFs.
-- https://www.filetopdf.in/form-filler — Fill and flatten interactive PDF forms.
-- https://www.filetopdf.in/flatten-pdf — Flatten PDF form fields.
-- https://www.filetopdf.in/protect-unlock-pdf — Encrypt or remove PDF passwords.
-- https://www.filetopdf.in/repair-pdfa — Rebuild damaged PDFs and clean metadata.
-- https://www.filetopdf.in/scan-enhance — Clean phone photos and build a PDF.
-- https://www.filetopdf.in/ocr-pdf — Make scanned pages searchable with OCR.
-- https://www.filetopdf.in/extract-assets — Extract images and attachments from PDF.
-- https://www.filetopdf.in/ai-pdf-summary — Summarize PDFs with page citations.
-- https://www.filetopdf.in/bank-to-excel — Pull bank statements into Excel.
-- https://www.filetopdf.in/cdr-sanitizer — Sanitize CDR files.
-- https://www.filetopdf.in/qr-batch-split — Split PDFs by QR codes.
-- https://www.filetopdf.in/legal-bundle — Create legal document bundles.
-- https://www.filetopdf.in/research-latex — Convert research to LaTeX.
-- https://www.filetopdf.in/pixel-diff-heatmap — Compare PDF pages visually.
-- https://www.filetopdf.in/pdf-xray — Inspect PDF structure and metadata.
-- https://www.filetopdf.in/redact-pdf — Find and destroy PII in PDFs.
-- https://www.filetopdf.in/esign-studio — Sign, watermark and lock PDFs.
-- https://www.filetopdf.in/mail-merge — Create personalized PDFs from templates.
-- https://www.filetopdf.in/translate-pdf — Translate PDF text to another language.
-- https://www.filetopdf.in/audio-briefing — Generate audio summary of a PDF.
-- https://www.filetopdf.in/print-studio — Booklets, 2/4/6-up sheets, poster tiles.
+- [Home](https://www.filetopdf.in) — PDF workspace overview and quick tools
+- [Tools](https://www.filetopdf.in/tools) — Full tool directory with search and filters
+- [Pricing](https://www.filetopdf.in/pricing) — Free and Pro plans
+- [Contact](https://www.filetopdf.in/contact) — Support and contact
 
-# High-Intent Search Presets (pre-configured tool URLs)
-Presets:
-- https://www.filetopdf.in/compress-pdf-under-100kb — Compress PDF to under 100 KB for govt/exam forms.
-- https://www.filetopdf.in/compress-pdf-under-200kb — Compress PDF to under 200 KB for job/visa portals.
-- https://www.filetopdf.in/compress-pdf-under-500kb — Compress PDF to under 500 KB.
-- https://www.filetopdf.in/compress-pdf-under-1mb — Compress PDF to under 1 MB.
-- https://www.filetopdf.in/compress-pdf-under-2mb — Compress PDF to under 2 MB for visa portals.
-- https://www.filetopdf.in/jpg-to-pdf-under-200kb — JPG to PDF with auto-compress under 200 KB.
-- https://www.filetopdf.in/combine-photos-to-pdf — Batch images to A4 PDF.
-- https://www.filetopdf.in/aadhaar-pan-id-card-pdf — Aadhaar+PAN ID card on one A4 page.
-- https://www.filetopdf.in/bank-statement-to-excel — Bank statement table extraction.
-- https://www.filetopdf.in/gst-invoice-to-excel — GST invoice to Excel.
-- https://www.filetopdf.in/unlock-pdf-online-free — Remove known PDF password.
-- https://www.filetopdf.in/password-protect-pdf — AES-256 PDF encryption.
-- https://www.filetopdf.in/translate-pdf-english-to-hindi — PDF translation EN→HI.
-- https://www.filetopdf.in/invert-pdf-dark-to-white — Invert dark slides to save ink.
-- https://www.filetopdf.in/booklet-pdf-maker — Saddle-stitch booklet PDF.
-- https://www.filetopdf.in/two-pages-per-sheet-pdf — 2-Up/4-Up study sheet.
-- https://www.filetopdf.in/epub-to-pdf-converter — EPUB to PDF.
-- https://www.filetopdf.in/pdf-to-docx-editable — PDF to editable Word.
-- https://www.filetopdf.in/resume-pdf-editor — In-place resume PDF editing.
-- https://www.filetopdf.in/sign-pdf-online-free — Free PDF e-signature.
-- https://www.filetopdf.in/delete-pages-from-pdf — Delete pages from PDF.
-- https://www.filetopdf.in/rotate-pdf-permanently — Rotate PDF pages permanently.
+## Core Tools
 
-# How to Use
-Steps:
-1. Drop or select your file in the tool workspace.
-2. Choose a preset or adjust settings visually.
-3. Run the tool and download your result. Optionally purge from server in one click.
+- [Merge PDF](https://www.filetopdf.in/merge-pdf) — Merge multiple PDF files into one document
+- [Split PDF](https://www.filetopdf.in/split-pdf) — Separate PDF pages into individual files
+- [Split by Size](https://www.filetopdf.in/split-by-size) — Split a PDF into parts under a target size
+- [Compress PDF](https://www.filetopdf.in/compress-pdf) — Recompress PDF content to reduce file size
+- [Organize PDF](https://www.filetopdf.in/organize-pdf) — Reorder, rotate and trim PDF pages
+- [Crop PDF](https://www.filetopdf.in/crop-pdf) — Crop PDF pages
+- [Remove Blank Pages](https://www.filetopdf.in/remove-blank-pages) — Remove blank pages from a PDF
+- [ID Card Maker](https://www.filetopdf.in/id-card-maker) — Create printable ID card PDFs
+- [PDF to Word](https://www.filetopdf.in/pdf-to-word) — Convert PDF to editable Word document
+- [PDF to Excel](https://www.filetopdf.in/pdf-to-excel) — Extract PDF tables into Excel
+- [PDF to PPT](https://www.filetopdf.in/pdf-to-ppt) — Turn PDF pages into PowerPoint slides
+- [PDF to JPG](https://www.filetopdf.in/pdf-to-jpg) — Export PDF pages as JPG images
+- [Word to PDF](https://www.filetopdf.in/word-to-pdf) — Convert Word documents to PDF
+- [Excel to PDF](https://www.filetopdf.in/excel-to-pdf) — Convert spreadsheets to PDF
+- [PPT to PDF](https://www.filetopdf.in/ppt-to-pdf) — Convert PowerPoint to PDF
+- [JPG to PDF](https://www.filetopdf.in/jpg-to-pdf) — Combine JPG images into a PDF
+- [HTML to PDF](https://www.filetopdf.in/html-to-pdf) — Convert HTML files to PDF
+- [Markdown to PDF](https://www.filetopdf.in/markdown-to-pdf) — Convert Markdown to PDF
+- [eBook Convert](https://www.filetopdf.in/ebook-convert) — Convert eBooks to PDF
+- [Edit PDF](https://www.filetopdf.in/edit-pdf) — Find and replace text in PDF files
+- [Watermark PDF](https://www.filetopdf.in/watermark-pdf) — Stamp text watermarks on PDF pages
+- [Page Numbers](https://www.filetopdf.in/page-numbers) — Add page numbers to PDFs
+- [Form Filler](https://www.filetopdf.in/form-filler) — Fill and flatten interactive PDF forms
+- [Flatten PDF](https://www.filetopdf.in/flatten-pdf) — Flatten PDF form fields
+- [Protect & Unlock PDF](https://www.filetopdf.in/protect-unlock-pdf) — Encrypt or remove PDF passwords
+- [Repair & Archive](https://www.filetopdf.in/repair-pdfa) — Rebuild damaged PDFs and clean metadata
+- [Scan Enhance](https://www.filetopdf.in/scan-enhance) — Clean phone photos and build a PDF
+- [OCR PDF](https://www.filetopdf.in/ocr-pdf) — Make scanned pages searchable with OCR
+- [Extract Assets](https://www.filetopdf.in/extract-assets) — Extract images and attachments from PDF
+- [AI PDF Summary](https://www.filetopdf.in/ai-pdf-summary) — Summarize PDFs with page citations
+- [Bank to Excel](https://www.filetopdf.in/bank-to-excel) — Pull bank statements into Excel
+- [CDR Sanitizer](https://www.filetopdf.in/cdr-sanitizer) — Sanitize CDR files
+- [QR Batch Split](https://www.filetopdf.in/qr-batch-split) — Split PDFs by QR codes
+- [Legal Bundle](https://www.filetopdf.in/legal-bundle) — Create legal document bundles
+- [Research LaTeX](https://www.filetopdf.in/research-latex) — Convert research to LaTeX
+- [Pixel Diff Heatmap](https://www.filetopdf.in/pixel-diff-heatmap) — Compare PDF pages visually
+- [PDF X-Ray](https://www.filetopdf.in/pdf-xray) — Inspect PDF structure and metadata
+- [Redact PDF](https://www.filetopdf.in/redact-pdf) — Find and destroy PII in PDFs
+- [E-Sign Studio](https://www.filetopdf.in/esign-studio) — Sign, watermark and lock PDFs
+- [Mail Merge](https://www.filetopdf.in/mail-merge) — Create personalized PDFs from templates
+- [Translate PDF](https://www.filetopdf.in/translate-pdf) — Translate PDF text to another language
+- [Audio Briefing](https://www.filetopdf.in/audio-briefing) — Generate audio summary of a PDF
+- [Print Studio](https://www.filetopdf.in/print-studio) — Booklets, 2/4/6-up sheets, poster tiles
 
-# Pages
-- https://www.filetopdf.in — Home: PDF workspace overview and quick tools.
-- https://www.filetopdf.in/tools — Full tool directory with search and filters.
-- https://www.filetopdf.in/pricing — Free and Pro plans.
-- https://www.filetopdf.in/contact — Support and contact.
+## High-Intent Presets
 
-# Sitemap
-Sitemap: https://www.filetopdf.in/sitemap.xml
+- [Compress PDF Under 100KB](https://www.filetopdf.in/compress-pdf-under-100kb) — Compress PDF to under 100 KB for govt/exam forms
+- [Compress PDF Under 200KB](https://www.filetopdf.in/compress-pdf-under-200kb) — Compress PDF to under 200 KB for job/visa portals
+- [Compress PDF Under 500KB](https://www.filetopdf.in/compress-pdf-under-500kb) — Compress PDF to under 500 KB
+- [Compress PDF Under 1MB](https://www.filetopdf.in/compress-pdf-under-1mb) — Compress PDF to under 1 MB
+- [Compress PDF Under 2MB](https://www.filetopdf.in/compress-pdf-under-2mb) — Compress PDF to under 2 MB for visa portals
+- [JPG to PDF Under 200KB](https://www.filetopdf.in/jpg-to-pdf-under-200kb) — JPG to PDF with auto-compress under 200 KB
+- [Combine Photos to PDF](https://www.filetopdf.in/combine-photos-to-pdf) — Batch images to A4 PDF
+- [Aadhaar PAN ID Card PDF](https://www.filetopdf.in/aadhaar-pan-id-card-pdf) — Aadhaar+PAN ID card on one A4 page
+- [Bank Statement to Excel](https://www.filetopdf.in/bank-statement-to-excel) — Bank statement table extraction
+- [GST Invoice to Excel](https://www.filetopdf.in/gst-invoice-to-excel) — GST invoice to Excel
+- [Unlock PDF Online Free](https://www.filetopdf.in/unlock-pdf-online-free) — Remove known PDF password
+- [Password Protect PDF](https://www.filetopdf.in/password-protect-pdf) — AES-256 PDF encryption
+- [Translate PDF English to Hindi](https://www.filetopdf.in/translate-pdf-english-to-hindi) — PDF translation EN→HI
+- [Invert PDF Dark to White](https://www.filetopdf.in/invert-pdf-dark-to-white) — Invert dark slides to save ink
+- [Booklet PDF Maker](https://www.filetopdf.in/booklet-pdf-maker) — Saddle-stitch booklet PDF
+- [Two Pages Per Sheet PDF](https://www.filetopdf.in/two-pages-per-sheet-pdf) — 2-Up/4-Up study sheet
+- [EPUB to PDF Converter](https://www.filetopdf.in/epub-to-pdf-converter) — EPUB to PDF
+- [PDF to DOCX Editable](https://www.filetopdf.in/pdf-to-docx-editable) — PDF to editable Word
+- [Resume PDF Editor](https://www.filetopdf.in/resume-pdf-editor) — In-place resume PDF editing
+- [Sign PDF Online Free](https://www.filetopdf.in/sign-pdf-online-free) — Free PDF e-signature
+- [Delete Pages from PDF](https://www.filetopdf.in/delete-pages-from-pdf) — Delete pages from PDF
+- [Rotate PDF Permanently](https://www.filetopdf.in/rotate-pdf-permanently) — Rotate PDF pages permanently
+
+## Privacy
+
+Local browser processing by default. Files are never stored longer than necessary. One-click server purge deletes files instantly.
+
+## Supported Formats
+
+PDF, JPG, PNG, WEBP, BMP, DOCX, DOC, PPTX, XLSX, CSV, TXT, MD, HTML, EPUB
+
+## Sitemap
+
+[https://www.filetopdf.in/sitemap.xml](https://www.filetopdf.in/sitemap.xml)

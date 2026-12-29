@@ -4399,7 +4399,7 @@ body.focus-mode .section { padding-top: 16px; }
 .page-org3d__actions{display:flex; gap:4px;}
 
 .trust-bar{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:18px;}
-.trust-bar__pill{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border-radius:999px;background:rgba(255,255,255,0.72);border:1px solid rgba(0,0,0,0.08);font-size:12px;font-weight:700;color:#334155;box-shadow:0 6px 16px rgba(0,0,0,0.04);}
+.trust-bar__pill{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border-radius:999px;background:rgba(255,255,255,0.72);border:1px solid rgba(0,0,0,0.08);font-size:12px;font-weight:700;color:#334155;box-shadow:0 6px 16px rgba(0,0,0,0.04);min-height:38px;overflow-wrap:anywhere;}
 [data-theme="dark"] .trust-bar__pill{background:rgba(255,255,255,0.06);color:#e5e7eb;border-color:rgba(255,255,255,0.1);}
 .trust-bar--footer{justify-content:flex-start;margin:0 0 16px;}
 
