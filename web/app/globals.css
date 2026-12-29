@@ -2632,6 +2632,9 @@ button.chip:hover { background: var(--paper); color: var(--ink); transform: tran
   letter-spacing: -0.05em;
   font-weight: 600;
   text-align: center;
+  /* Reserve space so font-swap (font-display: swap) doesn't push
+     the trust-bar and everything below it down on Slow 4G. */
+  min-height: clamp(50px, 8vw, 110px);
 }
 .hero__title--center em {
   font-style: normal;
