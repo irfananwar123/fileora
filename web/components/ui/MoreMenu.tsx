@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { MoreHorizontal, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { useStudio } from "@/components/providers/StudioProvider";
 
 /**
@@ -34,7 +34,7 @@ export default function MoreMenu({ onClose }: { onClose?: () => void }) {
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        <MoreHorizontal size={18} aria-hidden="true" />
+        <Menu size={18} aria-hidden="true" />
       </button>
 
       {open ? (

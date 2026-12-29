@@ -6415,20 +6415,20 @@ body:has(.studio-frame--pricing) { background: #09090e; }
   height: 38px;
   border-radius: 12px;
   border: 1px solid rgba(0, 0, 0, 0.08);
-  background: rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.85);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: background 0.15s ease, transform 0.15s ease;
+  transition: background 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
 }
-.moremenu__trigger:hover { background: #ffffff; transform: translateY(-1px); }
+.moremenu__trigger:hover { background: #ffffff; transform: translateY(-1px); box-shadow: 0 6px 14px rgba(0, 0, 0, 0.08); }
 .moremenu__dropdown {
   position: absolute;
   right: 0;
   top: calc(100% + 8px);
   z-index: 120;
-  min-width: 200px;
+  min-width: 230px;
   padding: 8px;
   border-radius: 18px;
   border: 1px solid rgba(0, 0, 0, 0.08);
@@ -6530,4 +6530,28 @@ body:has(.studio-frame--pricing) { background: #09090e; }
 [data-theme="dark"] .mobile-nav__featured {
   background: rgba(255, 255, 255, 0.05);
   border-color: rgba(255, 255, 255, 0.1);
+}
+
+/* ------------------------- CSS 3D stage on phones ------------------------- */
+@media (max-width: 767px) {
+  .css-stage {
+    width: min(180px, 70vw);
+    height: min(160px, 55vw);
+  }
+  .css-stage__ring {
+    width: min(150px, 60vw);
+    height: min(150px, 60vw);
+  }
+  .css-stage__ring--2 {
+    width: min(100px, 44vw);
+    height: min(100px, 44vw);
+  }
+  .css-stage__stack {
+    width: min(110px, 62vw);
+    height: min(120px, 50vw);
+  }
+  .css-stage__glow {
+    width: min(110px, 60vw);
+    height: min(110px, 60vw);
+  }
 }

@@ -7,10 +7,8 @@ import {
   Check,
   CircleAlert,
   Menu,
-  Moon,
   Search,
   Sparkles,
-  Sun,
   X,
   Zap,
 } from "lucide-react";
@@ -77,7 +75,7 @@ export default function StudioShell({ children }: { children: ReactNode }) {
     };
   }, [isPricing]);
   const {
-    theme, toggleTheme, setPaletteOpen, setDrawerOpen, isDragging, toasts, account,
+    setPaletteOpen, setDrawerOpen, toasts, account, isDragging,
     plan, signOut, nativeApp, openAuth,
   } = useStudio();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -198,15 +196,6 @@ export default function StudioShell({ children }: { children: ReactNode }) {
               <Search size={15} aria-hidden="true" />
               <span className="search-pill__text">Search</span>
               <span className="kbd">Ctrl K</span>
-            </button>
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
-              title={theme === "light" ? "Dark mode" : "Warm mode"}
-              onClick={toggleTheme}
-            >
-              {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
             </button>
             <MoreMenu onClose={() => setMenuOpen(false)} />
             <button
