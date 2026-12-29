@@ -191,7 +191,7 @@ export default function StudioShell({ children }: { children: ReactNode }) {
                   <img src="/static/assets/logo-mark.svg" alt="" width={30} height={30} decoding="async" />
                 </span>
                 <span className="brand__word">
-                  Fileora
+                  FileToPDF.in
                   <small>PDF Studio</small>
                 </span>
               </a>
@@ -247,9 +247,17 @@ export default function StudioShell({ children }: { children: ReactNode }) {
                 <li><a href="/refunds-cancellations">Refunds &amp; Cancellations</a></li>
               </ul>
             </div>
+            <div className="footer-col">
+              <h4>Quick Presets</h4>
+              <ul>
+                {FOOTER_PRESETS.map(([href, label]) => (
+                  <li key={href}><a href={href}>{label}</a></li>
+                ))}
+              </ul>
+            </div>
           </div>
           <div className="footer-bottom">
-            <span>© 2026 Fileora. All rights reserved.</span>
+            <span>© 2026 FileToPDF.in. All rights reserved.</span>
             <span className="footer-bottom__links">
               <a href="/contact">Contact</a>
               <a href="/terms">Terms</a>
