@@ -13,6 +13,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import ToolDirectory from "@/components/home/ToolDirectory";
+import ToolsBackButton from "@/components/tools/ToolsBackButton";
 import { ALL_TOOLS, STUDIO_EXTRAS, getTool } from "@/lib/tools";
 
 export const metadata: Metadata = {
@@ -47,6 +48,7 @@ export default function ToolsPage() {
       <section className="ts-hero-wrap">
         <div className="shell">
           <div className="ts-hero">
+            <ToolsBackButton />
             <div className="ts-hero__glow" aria-hidden="true" />
             <div className="ts-hero__copy">
               <span className="ts-hero__kicker">

@@ -1,16 +1,13 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   Check,
   CircleAlert,
-  Menu,
   Search,
   Sparkles,
-  X,
-  Zap,
 } from "lucide-react";
 import { useStudio } from "@/components/providers/StudioProvider";
 import MobileAuthDialog from "@/components/auth/MobileAuthDialog";
@@ -24,7 +21,8 @@ import AppSidebar from "@/components/layout/AppSidebar";
 import MobileToolsLauncher from "@/components/layout/MobileToolsLauncher";
 import PiPJobMonitor from "@/components/workspace/PiPJobMonitor";
 import BatchQueueDock from "@/components/ui/BatchQueueDock";
-import MoreMenu from "@/components/ui/MoreMenu";
+import MoreMenu from "./MoreMenu";
+import HeaderProfile from "./HeaderProfile";
 import { ALL_TOOLS } from "@/lib/tools";
 
 const NAV = [
@@ -74,15 +72,7 @@ export default function StudioShell({ children }: { children: ReactNode }) {
       }
     };
   }, [isPricing]);
-  const {
-    setPaletteOpen, setDrawerOpen, toasts, account, isDragging,
-    plan, signOut, nativeApp, openAuth,
-  } = useStudio();
-  const [menuOpen, setMenuOpen] = useState(false);
-
-  useEffect(() => {
-    setMenuOpen(false);
-  }, [pathname]);
+  const { setPaletteOpen, toasts, isDragging, nativeApp, openAuth } = useStudio();
 
   useEffect(() => {
     let lenis: { destroy: () => void } | null = null;
@@ -141,7 +131,6 @@ export default function StudioShell({ children }: { children: ReactNode }) {
                   href={item.href}
                   className="nav__link"
                   data-active={isActive(item.href) ? "true" : "false"}
-                  onClick={() => { setMenuOpen(false); }}
                 >
                   {isActive(item.href) ? (
                     <motion.span
@@ -172,87 +161,15 @@ export default function StudioShell({ children }: { children: ReactNode }) {
             ))}
           </nav>
           <div className="header-actions">
-            <a
-              className="plan-badge"
-              data-tier={plan.tier}
-              href="/pricing"
-              title={plan.effective === "PRO" ? `${plan.name} plan` : "Free plan - see what plans unlock"}
-            >
-              {plan.effective === "PRO" ? (
-                <>
-                  <Zap size={12} aria-hidden="true" /> {plan.name.toUpperCase()}
-                </>
-              ) : (
-                <>
-                  Free
-                  {account && plan.dailyTasks !== null ? (
-                    <span className="plan-badge__count num">
-                      {plan.remaining}/{plan.dailyTasks} left
-                    </span>
-                  ) : null}
-                </>
-              )}            </a>
+            <HeaderProfile />
             <button type="button" className="search-pill" onClick={() => setPaletteOpen(true)} aria-label="Search tools (Ctrl+K)">
               <Search size={15} aria-hidden="true" />
               <span className="search-pill__text">Search</span>
               <span className="kbd">Ctrl K</span>
             </button>
-            <MoreMenu onClose={() => setMenuOpen(false)} />
-            <button
-              type="button"
-              className="icon-btn menu-toggle"
-              aria-label="Toggle navigation menu"
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((value) => !value)}
-            >
-              {menuOpen ? <X size={18} /> : <Menu size={18} />}
-            </button>
+            <MoreMenu />
           </div>
         </div>
-        {menuOpen ? (
-          <div className="mobile-nav mobile-nav__open">
-            <div className="shell">
-              <div className="mobile-nav__panel">
-                <a className="mobile-nav__featured" href="/tools" onClick={() => setMenuOpen(false)}>
-                  <span className="mobile-nav__featured-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg></span>
-                  <span className="mobile-nav__featured-text">
-                    <span className="mobile-nav__featured-kicker">Tool library · {ALL_TOOLS.length} tools</span>
-                    <strong>Open the tools shelf</strong>
-                    <small>Search, filter and launch every PDF tool</small>
-                  </span>
-                </a>
-                <div className="mobile-nav__row">
-                  {NAV.filter((item) => item.href !== "/tools").map((item) => (
-                    <a key={item.href} href={item.href} className="chip" onClick={() => setMenuOpen(false)}>
-                      {item.label}
-                    </a>
-                  ))}
-                  <a className="chip" href="/pricing">
-                    {plan.effective === "PRO" ? `${plan.name} plan` : "Free plan"}
-                  </a>
-                  <button type="button" className="chip" onClick={() => { setMenuOpen(false); setPaletteOpen(true); }}>
-                    <Search size={13} /> Search
-                  </button>
-                  {account ? (
-                    <>
-                      {nativeApp ? (
-                        <button type="button" className="chip" onClick={() => { setMenuOpen(false); setDrawerOpen(true); }}>Dashboard</button>
-                      ) : (
-                        <a className="chip" href="/dashboard" onClick={() => setMenuOpen(false)}>Dashboard</a>
-                      )}
-                      <button type="button" className="chip" onClick={() => { setMenuOpen(false); setDrawerOpen(true); }}>Recent files</button>
-                      <button type="button" className="chip" onClick={signOut}>Sign out</button>
-                    </>
-                  ) : nativeApp ? (
-                    <button type="button" className="chip" onClick={openAuth}>Sign in</button>
-                  ) : (
-                    <a className="chip" href={`/login?next=${encodeURIComponent(pathname)}`}>Sign in</a>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        ) : null}
       </header>
 
       <MobileToolsLauncher />

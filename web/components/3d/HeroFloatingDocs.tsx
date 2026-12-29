@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Float } from "@react-three/drei";
 import * as THREE from "three";
+import HeroCssScene from "./HeroCssScene";
 
 function DocSheet({ position, rotation, color, scale=1 }: { position: [number,number,number]; rotation:[number,number,number]; color:string; scale?:number }) {
   const ref = useRef<THREE.Mesh>(null!);
@@ -65,7 +66,7 @@ export default function HeroFloatingDocs() {
     io.observe(ref.current);
     return () => io.disconnect();
   }, []);
-  if (!ok) return <div className="hero-3d hero-3d--fallback" aria-hidden="true" />;
+  if (!ok) return <HeroCssScene />;
   return (
     <div ref={ref} className="hero-3d" aria-hidden="true">
       <Canvas camera={{ position: [0, 0, 5.2], fov: 45 }} dpr={[1, 1.5]} frameloop={inView ? "always" : "demand"} gl={{ antialias: true, alpha: true }}>

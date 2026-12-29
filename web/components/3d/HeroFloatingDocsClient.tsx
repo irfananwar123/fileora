@@ -1,7 +1,11 @@
 "use client";
 import dynamic from "next/dynamic";
+import HeroCssScene from "./HeroCssScene";
 
-const HeroFloatingDocs = dynamic(() => import("./HeroFloatingDocs"), { ssr: false, loading: () => <div className="hero-3d hero-3d--fallback" aria-hidden="true" /> });
+const HeroFloatingDocs = dynamic(() => import("./HeroFloatingDocs"), {
+  ssr: false,
+  loading: () => <HeroCssScene />,
+});
 
 export default function HeroFloatingDocsClient() {
   return <HeroFloatingDocs />;
