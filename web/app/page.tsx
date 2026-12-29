@@ -100,6 +100,46 @@ export default function HomePage() {
         </div>
       </section>
 
+      <section className="section" aria-labelledby="power-title">
+        <div className="shell">
+          <div className="section-head">
+            <div className="section-head__copy">
+              <span className="eyebrow eyebrow--paper">Built for serious work</span>
+              <h2 className="section-title" id="power-title">More powerful tools for real work</h2>
+              <p className="section-sub">Professional PDF tools used for office documents, business workflows, and government-ready records ? secure, accurate, and built to handle real files.</p>
+            </div>
+            <a className="btn btn--ghost" href="#tools">See all tools <ArrowRight size={15} aria-hidden="true" /></a>
+          </div>
+
+          <div className="power-tools-grid">
+            {[
+              { id: "protect-sign", tag: "Security", note: "E-sign, lock & protect documents" },
+              { id: "ocr-pdf", tag: "OCR", note: "Make scanned PDFs searchable" },
+              { id: "redact-audit", tag: "Compliance", note: "Permanently remove sensitive data" },
+              { id: "pdf-to-docx", tag: "Office", note: "Convert PDFs to editable Word files" },
+              { id: "bank-to-excel", tag: "Finance", note: "Extract bank tables to Excel" },
+              { id: "organize-pdf", tag: "Workflow", note: "Reorder, merge & structure pages" },
+            ].flatMap((item) => {
+              const tool = getTool(item.id);
+              return tool ? [{ ...item, tool }] : [];
+            }).map(({ id, tag, note, tool }) => (
+              <a key={id} href={`/${tool.id}`} className="power-tool-card" style={accentStyle(tool)}>
+                <div className="power-tool-card__media">
+                  <img className="power-tool-card__img" src={coverSrc(tool.id)} alt="" loading="lazy" decoding="async" width={500} height={300} />
+                  <span className="power-tool-card__badge">{tag}</span>
+                </div>
+                <div className="power-tool-card__body">
+                  <p className="power-tool-card__eyebrow">{categoryName(tool.category)}</p>
+                  <h3 className="power-tool-card__title">{tool.name}</h3>
+                  <p className="power-tool-card__desc">{note}. {tool.description}</p>
+                  <span className="power-tool-card__cta">Open tool <ArrowRight size={14} aria-hidden="true" /></span>
+                </div>
+              </a>
+            ))}
+          </div>
+        </div>
+      </section>
+
       <ProMembership />
 
       <section className="section" id="tools" aria-labelledby="tools-title">
