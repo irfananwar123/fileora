@@ -5702,11 +5702,11 @@ body:has(.studio-frame--pricing) { background: #09090e; }
   .tools-shelf .tool-card__media img {
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
     object-position: center;
     display: block;
     margin: 0;
-    transform: scale(1.01);
+    transform: none;
   }
   [data-theme="dark"] .tools-shelf .tool-card__media .sculpt-tool__img { background: #f3eee6; border-radius: 10px; }
 
