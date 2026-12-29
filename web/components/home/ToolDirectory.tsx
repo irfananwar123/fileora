@@ -84,8 +84,18 @@ export default function ToolDirectory({ includeExtras = false }: { includeExtras
   const [intent, setIntent] = useState<string>("all");
   const [group, setGroup] = useState("all");
   const [view, setView] = useState<"my" | "all">("all");
+  const [access, setAccess] = useState<"all" | "browser-free" | "cloud-limit">("all");
   const myTier: PlanTier = (plan.planTier as PlanTier) || (plan.effective === "PRO" ? "PRO_10" : "FREE");
   const sourceTools = includeExtras ? ALL_TOOLS : TOOLS;
+
+  const isCloudTool = (tool: Tool) => Boolean((tool as Tool & { serverOnly?: boolean }).serverOnly) || tool.id === "protect-sign" || tool.id === "esign-studio";
+  const accessKind = (tool: Tool) => {
+    const required = requiredTierForTool(tool.id);
+    const cloud = isCloudTool(tool);
+    if (!cloud && required === "FREE") return "browser-free" as const;
+    if (cloud) return "cloud-limit" as const;
+    return "premium-browser" as const;
+  };
 
   useEffect(() => {
     const applyFromUrl = () => {
@@ -155,10 +165,12 @@ export default function ToolDirectory({ includeExtras = false }: { includeExtras
       const intentDef = INTENTS.find((i) => i.id === intent);
       if (intentDef?.ids && !intentDef.ids.has(tool.id)) return false;
       if (!matches(tool, debouncedQuery)) return false;
+      if (access === "browser-free" && accessKind(tool) !== "browser-free") return false;
+      if (access === "cloud-limit" && accessKind(tool) !== "cloud-limit") return false;
       if (view === "my") return canUseToolByTier(tool.id);
       return true;
     }),
-    [sourceTools, debouncedQuery, category, intent, groupDef, view, myTier],
+    [sourceTools, debouncedQuery, category, intent, groupDef, view, myTier, access],
   );
 
   return (
@@ -195,6 +207,24 @@ export default function ToolDirectory({ includeExtras = false }: { includeExtras
               {entry.name}
             </button>
           ))}
+        </div>
+        <div className="filter-row filter-row--chips" role="group" aria-label="Filter by access type" style={{ marginTop: 10 }}>
+          <button type="button" className={`chip${access === "all" ? " is-active" : ""}`} aria-pressed={access === "all"} onClick={() => setAccess("all")}>All access types</button>
+          <button type="button" className={`chip${access === "browser-free" ? " is-active" : ""}`} aria-pressed={access === "browser-free"} onClick={() => setAccess("browser-free")}>Free browser ? Unlimited</button>
+          <button type="button" className={`chip${access === "cloud-limit" ? " is-active" : ""}`} aria-pressed={access === "cloud-limit"} onClick={() => setAccess("cloud-limit")}>Cloud tools ? Daily free limit</button>
+        </div>
+      </div>
+
+      <div className="tool-access-guide" aria-label="Free access guide">
+        <div className="tool-access-guide__card tool-access-guide__card--browser">
+          <div className="tool-access-guide__eyebrow">Free browser tools</div>
+          <div className="tool-access-guide__title">Unlimited local use</div>
+          <p className="tool-access-guide__text">Run on your device. No cloud-task quota used.</p>
+        </div>
+        <div className="tool-access-guide__card tool-access-guide__card--cloud">
+          <div className="tool-access-guide__eyebrow">Cloud tools</div>
+          <div className="tool-access-guide__title">Daily free limit</div>
+          <p className="tool-access-guide__text">Free plan: 3 cloud tasks/day + 1 high-tier trial/day.</p>
         </div>
       </div>
 
@@ -261,7 +291,12 @@ export default function ToolDirectory({ includeExtras = false }: { includeExtras
                   {TOOL_PREVIEW_META[tool.id]?.badge ? (
                     <span className="tool-card__tag tool-card__tag--accent">{TOOL_PREVIEW_META[tool.id].badge}</span>
                   ) : null}
-                  {requiredTier === "FREE" ? <span className="tool-card__tag tool-card__tag--free">Free</span> : null}
+                  {(() => {
+                    const kind = accessKind(tool);
+                    if (kind === "browser-free") return <span className="tool-card__tag tool-card__tag--free">Browser ? Unlimited</span>;
+                    if (kind === "cloud-limit") return <span className="tool-card__tag tool-card__tag--pro">Cloud ? Daily limit</span>;
+                    return <span className="tool-card__tag">Browser tool</span>;
+                  })()}
                   {tierLocked ? <span className="tool-card__tag tool-card__tag--pro">{tierLabel(requiredTier)}</span> : null}
                 </div>
                 <span className="tool-card__arrow" aria-hidden="true">
