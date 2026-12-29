@@ -16,7 +16,7 @@ declare global {
 function adsScriptPresent(): boolean {
   if (typeof window === "undefined") return false;
   if (window.__fileoraAdsenseLoaded) return true;
-  return !!document.querySelector<HTMLScriptElement>(`script[data-fileora-adsense="auto"]`);
+  return !!document.querySelector<HTMLScriptElement>(`script[src^="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"]`);
 }
 
 export default function AutoAds() {
@@ -59,26 +59,66 @@ export default function AutoAds() {
     }
 
     if (window.__fileoraAdsenseLoaded) return;
-    const existing = document.querySelector<HTMLScriptElement>(
-      `script[data-fileora-adsense="auto"][src="${ADSENSE_SRC}"]`,
-    );
-    if (existing) {
+
+    let cancelled = false;
+    let idleId: number | undefined;
+    let fallbackTimer: number | undefined;
+    let loadTimer: number | undefined;
+
+    const inject = () => {
+      if (cancelled || window.__fileoraAdsenseLoaded) return;
+      const existing = document.querySelector<HTMLScriptElement>(
+        `script[src^="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"]`,
+      );
+      if (existing) {
+        window.__fileoraAdsenseLoaded = true;
+        return;
+      }
+
+      const script = document.createElement("script");
+      script.async = true;
+      script.src = ADSENSE_SRC;
+      script.crossOrigin = "anonymous";
+      script.onerror = () => {
+        // Allow a future retry if the script fails to load.
+        window.__fileoraAdsenseLoaded = false;
+        script.remove();
+      };
+      document.head.appendChild(script);
       window.__fileoraAdsenseLoaded = true;
-      return;
+    };
+
+    /* Load AdSense after the page is interactive and the main thread is idle.
+       Injecting it during hydration made first paint and clicks feel sluggish
+       on desktop; ads still load a moment later for free visitors. */
+    const schedule = () => {
+      if (cancelled) return;
+      const win = window as Window & {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      };
+      if (typeof win.requestIdleCallback === "function") {
+        idleId = win.requestIdleCallback(() => inject(), { timeout: 2600 });
+      } else {
+        fallbackTimer = window.setTimeout(inject, 1800);
+      }
+    };
+
+    if (document.readyState === "complete") {
+      loadTimer = window.setTimeout(schedule, 350);
+    } else {
+      window.addEventListener("load", schedule, { once: true });
     }
 
-    const script = document.createElement("script");
-    script.async = true;
-    script.src = ADSENSE_SRC;
-    script.crossOrigin = "anonymous";
-    script.dataset.fileoraAdsense = "auto";
-    script.onerror = () => {
-      // Allow a future retry if the script fails to load.
-      window.__fileoraAdsenseLoaded = false;
-      script.remove();
+    return () => {
+      cancelled = true;
+      window.removeEventListener("load", schedule);
+      if (loadTimer) window.clearTimeout(loadTimer);
+      if (fallbackTimer) window.clearTimeout(fallbackTimer);
+      const win = window as Window & { cancelIdleCallback?: (id: number) => void };
+      if (idleId !== undefined && typeof win.cancelIdleCallback === "function") {
+        win.cancelIdleCallback(idleId);
+      }
     };
-    document.head.appendChild(script);
-    window.__fileoraAdsenseLoaded = true;
   }, [accountReady, plan.adFree]);
 
   return null;

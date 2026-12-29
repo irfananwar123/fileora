@@ -2,7 +2,6 @@
 
 import { useEffect, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { motion } from "framer-motion";
 import {
   Check,
   CircleAlert,
@@ -78,17 +77,26 @@ export default function StudioShell({ children }: { children: ReactNode }) {
     let lenis: { destroy: () => void } | null = null;
     let cancelled = false;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!reduced) {
-      void import("lenis")
-        .then((module) => {
-          if (cancelled) return;
-          const Lenis = module.default;
-          const instance = new Lenis({ duration: 1.05, smoothWheel: true, autoRaf: true });
-          lenis = instance;
-        })
-        .catch(() => {
-          /* native scroll remains available */
-        });
+    const coarse = window.matchMedia("(pointer: coarse)").matches;
+    if (!reduced && !coarse) {
+      const win = window as Window & {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      };
+      const start = () => {
+        if (cancelled) return;
+        void import("lenis")
+          .then((module) => {
+            if (cancelled) return;
+            const Lenis = module.default;
+            const instance = new Lenis({ duration: 1, smoothWheel: true, autoRaf: true });
+            lenis = instance;
+          })
+          .catch(() => {
+            /* native scroll remains available */
+          });
+      };
+      if (typeof win.requestIdleCallback === "function") win.requestIdleCallback(start, { timeout: 1800 });
+      else window.setTimeout(start, 600);
     }
     return () => {
       cancelled = true;
@@ -132,13 +140,7 @@ export default function StudioShell({ children }: { children: ReactNode }) {
                   className="nav__link"
                   data-active={isActive(item.href) ? "true" : "false"}
                 >
-                  {isActive(item.href) ? (
-                    <motion.span
-                      className="nav__pill"
-                      layoutId="studio-nav-pill"
-                      transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                    />
-                  ) : null}
+                  {isActive(item.href) ? <span className="nav__pill" aria-hidden="true" /> : null}
                   <span className="nav__label">{item.label}</span>
                 </a>
               ) : (
@@ -148,13 +150,7 @@ export default function StudioShell({ children }: { children: ReactNode }) {
                 className="nav__link"
                 data-active={isActive(item.href) ? "true" : "false"}
               >
-                {isActive(item.href) ? (
-                  <motion.span
-                    className="nav__pill"
-                    layoutId="studio-nav-pill"
-                    transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                  />
-                ) : null}
+                {isActive(item.href) ? <span className="nav__pill" aria-hidden="true" /> : null}
                 <span className="nav__label">{item.label}</span>
               </a>
               )

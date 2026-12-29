@@ -67,9 +67,9 @@ const CATEGORY_LINKS: CategoryLink[] = [
 
 function SectionLabel({ children, dark, hint }: { children: ReactNode; dark: boolean; hint?: string }) {
   return (
-    <div className={`flex items-baseline justify-between gap-2 px-2.5 pb-1.5 pt-1 ${dark ? "text-white/35" : "text-black/40"}`}>
-      <span className="text-[10px] font-semibold uppercase tracking-[0.14em]">{children}</span>
-      {hint ? <span className={`text-[9.5px] font-medium normal-case tracking-normal ${dark ? "text-white/30" : "text-black/35"}`}>{hint}</span> : null}
+    <div className={`flex items-baseline justify-between gap-2 px-2.5 pb-1.5 pt-1 ${dark ? "text-white/35" : "text-[#3d3b45]"}`}>
+      <span className="text-[10px] font-bold uppercase tracking-[0.14em]">{children}</span>
+      {hint ? <span className={`text-[9.5px] font-semibold normal-case tracking-normal ${dark ? "text-white/30" : "text-[#4c4a55]"}`}>{hint}</span> : null}
     </div>
   );
 }
@@ -100,9 +100,9 @@ function SidebarLink({
   /* NOTE: unlayered `a { color: inherit }` in globals.css outranks Tailwind text colors on
      anchors, so label colors live on inner spans/icons instead. */
   const textActive = dark ? "text-white" : "text-[#050505]";
-  const textIdle = dark ? "text-white/65 group-hover:text-white" : "text-black/60 group-hover:text-[#050505]";
-  const subActive = dark ? "text-white/55" : "text-black/50";
-  const subIdle = dark ? "text-white/40" : "text-black/45";
+  const textIdle = dark ? "text-white/65 group-hover:text-white" : "text-[#111015] group-hover:text-[#050505]";
+  const subActive = dark ? "text-white/55" : "text-[#2f2d37]";
+  const subIdle = dark ? "text-white/40" : "text-[#3d3b45]";
 
   return (
     <a
@@ -320,14 +320,14 @@ export default function AppSidebar() {
   const shell = dark
     ? "bg-[#0B0B0F] border-white/[0.08] text-white"
     : "bg-[#FAF9FA] border-black/[0.07] text-[#050505]";
-  const muted = dark ? "text-white/45" : "text-black/45";
+  const muted = dark ? "text-white/45" : "text-[#35333d]";
   const divider = dark ? "border-white/[0.07]" : "border-black/[0.06]";
   const popPanel = dark
     ? "border-white/10 bg-[#14141C] text-white shadow-[0_24px_60px_-20px_rgba(0,0,0,0.9)]"
     : "border-black/[0.08] bg-white text-[#050505] shadow-[0_24px_60px_-24px_rgba(5,5,5,0.35)]";
   const popItem = dark
     ? "nx-pop-item flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-white/75 transition hover:bg-white/[0.06] hover:text-white"
-    : "nx-pop-item flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-black/65 transition hover:bg-black/[0.04] hover:text-[#050505]";
+    : "nx-pop-item flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[#1d1c22] transition hover:bg-black/[0.04] hover:text-[#050505]";
 
   const cardCls = dark
     ? "border-white/[0.08] bg-white/[0.035] hover:border-white/[0.15] hover:bg-white/[0.06]"
@@ -420,7 +420,7 @@ export default function AppSidebar() {
               </svg>
             </span>
             <span className="min-w-0 flex-1">
-              <span className={`block text-[10px] font-semibold uppercase tracking-[0.14em] ${dark ? "text-white/35" : "text-black/40"}`}>
+              <span className={`block text-[10px] font-semibold uppercase tracking-[0.14em] ${dark ? "text-white/35" : "text-[#3d3b45]"}`}>
                 Workspace
               </span>
               <span className={`block break-words text-[13px] font-semibold leading-snug ${dark ? "text-white" : "text-[#050505]"}`}>{planSubtitle}</span>
@@ -482,7 +482,7 @@ export default function AppSidebar() {
               </div>
 
               <div className={`mt-1.5 border-t pt-2 ${divider}`}>
-                <div className={`px-2 pb-1 text-[9.5px] font-semibold uppercase tracking-[0.12em] ${dark ? "text-white/35" : "text-black/40"}`}>
+                <div className={`px-2 pb-1 text-[9.5px] font-bold uppercase tracking-[0.12em] ${dark ? "text-white/35" : "text-[#3d3b45]"}`}>
                   Plans
                 </div>
                 <div className="grid grid-cols-4 gap-1">
@@ -506,14 +506,14 @@ export default function AppSidebar() {
                       >
                         <span
                           className={`text-[10px] font-semibold leading-none ${
-                            current ? "text-white" : dark ? "text-white/65" : "text-black/60"
+                            current ? "text-white" : dark ? "text-white/65" : "text-[#22212a]"
                           }`}
                         >
                           {option.name}
                         </span>
                         <span
                           className={`text-[9.5px] leading-none ${
-                            current ? "text-white/80" : dark ? "text-white/45" : "text-black/45"
+                            current ? "text-white/80" : dark ? "text-white/45" : "text-[#3d3b45]"
                           }`}
                         >
                           {option.price}
@@ -541,7 +541,7 @@ export default function AppSidebar() {
           <span className={`flex-1 break-words text-[11.5px] leading-snug ${muted}`}>Search tools, pages &amp; commands...</span>
           <kbd
             className={`rounded-md border px-1.5 py-0.5 text-[9.5px] font-semibold leading-none ${
-              dark ? "border-white/10 bg-white/[0.06] text-white/60" : "border-black/10 bg-white text-black/50"
+              dark ? "border-white/10 bg-white/[0.06] text-white/60" : "border-black/10 bg-white text-[#33313b]"
             }`}
           >
             ⌘K
@@ -583,7 +583,7 @@ export default function AppSidebar() {
           trailing={
             <span
               className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
-                dark ? "bg-white/[0.07] text-white/60" : "bg-black/[0.05] text-black/50"
+                dark ? "bg-white/[0.07] text-white/60" : "bg-black/[0.07] text-[#2c2a34]"
               }`}
             >
               {ALL_TOOLS.length}
@@ -660,19 +660,19 @@ export default function AppSidebar() {
           <span className="flex min-w-0 flex-1 flex-col">
             <span
               className={`block text-[12.5px] font-medium leading-snug ${
-                dark ? "text-white/70 group-hover:text-white" : "text-black/65 group-hover:text-[#050505]"
+                dark ? "text-white/70 group-hover:text-white" : "text-[#111015] group-hover:text-[#050505]"
               }`}
             >
               Open pinned tools
             </span>
-            <span className={`mt-0.5 block text-[10.5px] font-normal leading-[1.4] ${dark ? "text-white/40" : "text-black/45"}`}>
+            <span className={`mt-0.5 block text-[10.5px] font-normal leading-[1.4] ${dark ? "text-white/40" : "text-[#3d3b45]"}`}>
               {pinnedTools.length ? "Jump straight to your starred tools" : "Star any tool in All Tools to pin it here"}
             </span>
           </span>
           {pinnedTools.length ? (
             <span
               className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
-                dark ? "bg-white/[0.07] text-white/60" : "bg-black/[0.05] text-black/50"
+                dark ? "bg-white/[0.07] text-white/60" : "bg-black/[0.07] text-[#2c2a34]"
               }`}
             >
               {pinnedTools.length}
@@ -692,10 +692,10 @@ export default function AppSidebar() {
               >
                 <Star size={10} className="mt-1 shrink-0 fill-[#F5A822] text-[#F5A822]" aria-hidden="true" />
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className={`break-words leading-snug ${dark ? "text-white/60 group-hover:text-white" : "text-black/60 group-hover:text-[#050505]"}`}>
+                  <span className={`break-words leading-snug ${dark ? "text-white/60 group-hover:text-white" : "text-[#111015] group-hover:text-[#050505]"}`}>
                     {tool.name}
                   </span>
-                  <span className={`mt-0.5 block break-words text-[10px] font-normal leading-[1.35] ${dark ? "text-white/35" : "text-black/40"}`}>
+                  <span className={`mt-0.5 block break-words text-[10px] font-normal leading-[1.35] ${dark ? "text-white/35" : "text-[#3d3b45]"}`}>
                     {categoryName(tool.category)}
                   </span>
                 </span>
@@ -707,7 +707,7 @@ export default function AppSidebar() {
                 className={`rounded-lg py-1.5 pl-6 pr-2 text-[10.5px] font-medium leading-snug transition ${
                   dark
                     ? "text-white/45 hover:bg-white/[0.05] hover:text-white"
-                    : "text-black/45 hover:bg-black/[0.04] hover:text-[#050505]"
+                    : "text-[#33313b] hover:bg-black/[0.04] hover:text-[#050505]"
                 }`}
               >
                 +{pinnedTools.length - 6} more pinned tools
@@ -756,7 +756,7 @@ export default function AppSidebar() {
                         : "text-[#050505]"
                       : dark
                         ? "text-white/65 group-hover:text-white"
-                        : "text-black/60 group-hover:text-[#050505]"
+                        : "text-[#111015] group-hover:text-[#050505]"
                   }`}
                 >
                   {category.label}
@@ -766,10 +766,10 @@ export default function AppSidebar() {
                     active
                       ? dark
                         ? "text-white/45"
-                        : "text-black/45"
+                        : "text-[#2f2d37]"
                       : dark
                         ? "text-white/35"
-                        : "text-black/40"
+                        : "text-[#3d3b45]"
                   }`}
                 >
                   {category.hint}
@@ -886,7 +886,7 @@ export default function AppSidebar() {
                   setWsOpen(false);
                 }}
                 className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition ${
-                  dark ? "text-white/55 hover:bg-white/[0.08] hover:text-white" : "text-black/50 hover:bg-black/[0.06] hover:text-[#050505]"
+                  dark ? "text-white/55 hover:bg-white/[0.08] hover:text-white" : "text-[#33313b] hover:bg-black/[0.06] hover:text-[#050505]"
                 }`}
               >
                 <MoreHorizontal size={15} aria-hidden="true" />
@@ -902,7 +902,7 @@ export default function AppSidebar() {
             <div className="flex items-start gap-2.5">
               <span
                 className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
-                  dark ? "bg-white/[0.07] text-white/70" : "bg-black/[0.05] text-black/55"
+                  dark ? "bg-white/[0.07] text-white/70" : "bg-black/[0.06] text-[#2c2a34]"
                 }`}
                 aria-hidden="true"
               >
@@ -923,7 +923,7 @@ export default function AppSidebar() {
                   type="button"
                   onClick={openAuth}
                   className={`inline-flex items-center gap-1 text-[11px] font-semibold underline-offset-2 transition hover:underline ${
-                    dark ? "text-[#D9CCEF]" : "text-black/65 hover:text-[#050505]"
+                    dark ? "text-[#D9CCEF]" : "text-[#1d1c22] hover:text-[#050505]"
                   }`}
                 >
                   Sign in <ArrowRight size={12} aria-hidden="true" />
@@ -932,7 +932,7 @@ export default function AppSidebar() {
                 <a
                   href={loginHref}
                   className={`inline-flex items-center gap-1 text-[11px] font-semibold underline-offset-2 transition hover:underline ${
-                    dark ? "text-[#D9CCEF]" : "text-black/65 hover:text-[#050505]"
+                    dark ? "text-[#D9CCEF]" : "text-[#1d1c22] hover:text-[#050505]"
                   }`}
                 >
                   Sign in <ArrowRight size={12} aria-hidden="true" />
@@ -941,7 +941,7 @@ export default function AppSidebar() {
               <a
                 href="/pricing"
                 className={`text-[10.5px] font-medium underline-offset-2 transition hover:underline ${
-                  dark ? "text-white/45 hover:text-white/75" : "text-black/45 hover:text-black/70"
+                  dark ? "text-white/45 hover:text-white/75" : "text-[#33313b] hover:text-[#050505]"
                 }`}
               >
                 See plans

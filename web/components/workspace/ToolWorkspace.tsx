@@ -3,9 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
+  Check,
   CircleAlert,
+  LoaderCircle,
   Lock,
   Play,
+  RotateCcw,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
@@ -198,6 +201,33 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
 
   const totalSize = files.reduce((sum, item) => sum + item.file.size, 0);
   const related = useMemo(() => relatedTools(tool), [tool]);
+  const workspaceRef = useRef<HTMLDivElement | null>(null);
+
+  const resetWorkspace = useCallback(() => {
+    setFiles([]);
+    setResult(null);
+    setServerJobId(null);
+    setDetail({});
+    setTelemetry([]);
+    setProgress({ percent: 0, label: "", detail: "" });
+    setError(null);
+    setPhase("idle");
+    phaseRef.current = "idle";
+  }, []);
+
+  /* Bring the processing stage into view the moment a run starts, even if the
+     user tapped Convert from the bottom of a long option panel. */
+  useEffect(() => {
+    if (phase !== "processing") return;
+    const node = workspaceRef.current;
+    if (!node) return;
+    const top = node.getBoundingClientRect().top + window.scrollY;
+    const offset = 66;
+    const target = Math.max(0, top - offset);
+    if (Math.abs(window.scrollY - target) > 140) {
+      window.scrollTo({ top: target, behavior: "smooth" });
+    }
+  }, [phase]);
 
   const setRunConfig = useCallback((patch: Partial<RunConfig>) => {
     setRunConfigState((current) => ({ ...current, ...patch }));
@@ -634,7 +664,89 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
 
         <div className="workspace">
           <div className="workspace__main">
-            <div className="workspace__content">
+            <div className="workspace__content" ref={workspaceRef}>
+            <div className="run-dock" data-phase={phase} role="region" aria-label="Run this tool">
+              <div className="run-dock__info">
+                <span className="run-dock__icon" aria-hidden="true">
+                  {phase === "processing" ? (
+                    <LoaderCircle size={18} className="spin" />
+                  ) : phase === "done" ? (
+                    <Check size={18} />
+                  ) : (
+                    <Sparkles size={18} />
+                  )}
+                </span>
+                <div className="run-dock__copy">
+                  <strong>
+                    {phase === "processing"
+                      ? `${tool.name} in progress…`
+                      : phase === "done"
+                        ? "Result ready"
+                        : files.length
+                          ? `${files.length} file${files.length === 1 ? "" : "s"} staged · ${formatBytes(totalSize)}`
+                          : "Add a file to begin"}
+                  </strong>
+                  <span>
+                    {phase === "processing"
+                      ? progress.label || "Preparing your conversion"
+                      : phase === "done"
+                        ? "Download, share or chain another tool below."
+                        : files.length
+                          ? tool.serverOnly
+                            ? "Encrypted cloud processing - processed files can be purged from History."
+                            : "Private processing - your file stays on your device."
+                          : tool.serverOnly
+                            ? "Add a file to unlock the secure cloud pipeline."
+                            : `Drop a file below, pick your options, then run ${runLabel(tool)}.`}
+                  </span>
+                </div>
+              </div>
+              <div className="run-dock__actions">
+                {phase === "processing" ? (
+                  <button type="button" className="btn btn--primary btn--large run-dock__cta is-busy" disabled>
+                    <LoaderCircle size={17} className="spin" aria-hidden="true" />
+                    Converting · {Math.round(progress.percent)}%
+                  </button>
+                ) : phase === "done" ? (
+                  <button type="button" className="btn btn--large run-dock__cta" onClick={resetWorkspace}>
+                    <RotateCcw size={16} aria-hidden="true" />
+                    Start over
+                  </button>
+                ) : tierLocked ? (
+                  <a className="btn btn--primary btn--large run-dock__cta" href="/billing">
+                    <Lock size={16} aria-hidden="true" />
+                    Upgrade to {tierLabel(requiredTier)}
+                  </a>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn--small run-dock__sample"
+                      onClick={() => void loadSample(false)}
+                      disabled={sampleLoading}
+                    >
+                      <Sparkles size={14} aria-hidden="true" />
+                      {sampleLoading ? "Loading sample..." : "Try sample"}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--primary btn--large run-dock__cta"
+                      onClick={() => void run()}
+                      disabled={!files.length}
+                    >
+                      <Play size={16} aria-hidden="true" />
+                      {runLabel(tool)}
+                    </button>
+                  </>
+                )}
+              </div>
+              {phase === "processing" ? (
+                <div className="run-dock__meter" aria-hidden="true">
+                  <span style={{ width: `${Math.max(3, progress.percent)}%` }} />
+                </div>
+              ) : null}
+            </div>
+
             {phase === "processing" ? (
               <ProcessingStage
                 tool={tool}
@@ -652,16 +764,7 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
                 inputFiles={files.map((item) => item.file)}
                 detail={detail}
                 serverJobId={serverJobId}
-                onReset={() => {
-                  setFiles([]);
-                  setResult(null);
-                  setServerJobId(null);
-                  setDetail({});
-                  setTelemetry([]);
-                  setProgress({ percent: 0, label: "", detail: "" });
-                  setError(null);
-                  setPhase("idle");
-                }}
+                onReset={resetWorkspace}
               />
             ) : null}
 
@@ -681,7 +784,8 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
               </div>
             ) : null}
 
-            <div aria-hidden={phase === "processing"}>
+            {phase !== "processing" ? (
+            <div className="workspace-controls">
               <section className="panel">
                 <div className="panel__head">
                   <span className="panel__title">
@@ -783,52 +887,8 @@ export default function ToolWorkspace({ tool }: { tool: Tool }) {
                 </section>
               ) : null}
 
-              <section className="panel" style={{ marginTop: 18 }}>
-                <div className="run-bar" style={{ borderTop: 0 }}>
-                  <div className="run-bar__info">
-                    <strong>
-                      {files.length
-                        ? `${files.length} file${files.length === 1 ? "" : "s"} staged · ${formatBytes(totalSize)}`
-                        : "No files yet"}
-                    </strong>
-                    <span>
-                      {tool.serverOnly
-                        ? "Encrypted cloud processing. You can clear processed files from History."
-                        : "Private processing - your file stays on your device."}
-                    </span>
-                  </div>
-                  <div className="run-bar__actions">
-                    {tierLocked ? (
-                      <a className="btn btn--primary btn--large" href="/billing">
-                        <Lock size={16} aria-hidden="true" />
-                        Upgrade to {tierLabel(requiredTier)}
-                      </a>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          className="btn btn--small"
-                          onClick={() => void loadSample(false)}
-                          disabled={sampleLoading}
-                        >
-                          <Sparkles size={14} aria-hidden="true" />
-                          {sampleLoading ? "Loading sample..." : "Try with Sample PDF"}
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn--primary btn--large"
-                          onClick={() => void run()}
-                          disabled={!files.length}
-                        >
-                          <Play size={16} aria-hidden="true" />
-                          {runLabel(tool)}
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              </section>
             </div>
+            ) : null}
             </div>
           </div>
 

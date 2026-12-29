@@ -35,7 +35,13 @@ export default function ProcessingStage({
     <section className="processing" data-mood={done ? "done" : "processing"} aria-live="polite" aria-label="Processing file">
       <div className="processing__grid">
         <div className="processing__stage">
-          <PdfProcessScene accent={tool.accent} progress={percent} mood={done ? "done" : "processing"} />
+          <PdfProcessScene
+            accent={tool.accent}
+            progress={percent}
+            mood={done ? "done" : "processing"}
+            fromLabel={tool.accept[0] || "INPUT"}
+            toLabel={tool.output || "OUTPUT"}
+          />
           <div className="processing__mascot">
             <Mascot id={tool.mascot} size={72} mood={done ? "done" : "processing"} />
           </div>

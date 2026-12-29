@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeftRight,
+  ArrowRight,
+  Check,
   Copy,
   Download,
   ExternalLink,
@@ -12,6 +14,7 @@ import {
   RotateCcw,
   Share2,
   ShieldCheck,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import Confetti from "@/components/mascots/Confetti";
@@ -119,17 +122,23 @@ export default function ResultCard({
 }) {
   const { toast } = useStudio();
   const [celebrate, setCelebrate] = useState(true);
+  const [downloaded, setDownloaded] = useState(false);
+  const downloadTimer = useRef<number | null>(null);
   const [qr, setQr] = useState<string | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setCelebrate(false), 1600);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      if (downloadTimer.current) window.clearTimeout(downloadTimer.current);
+    };
   }, []);
 
   const inputSize = inputFiles.reduce((sum, file) => sum + file.size, 0);
   const saved = inputSize - result.size;
   const ratio = inputSize > 0 ? Math.round((saved / inputSize) * 100) : 0;
+  const fileExt = (result.name.split(".").pop() || "").toUpperCase().slice(0, 6);
   const metaEntries = Object.entries(result.meta ?? {}).filter(
     ([, value]) => value !== "" && value !== null && value !== undefined,
   );
@@ -137,6 +146,9 @@ export default function ResultCard({
   const download = async () => {
     try {
       await downloadBlob(result.blob, result.name);
+      setDownloaded(true);
+      if (downloadTimer.current) window.clearTimeout(downloadTimer.current);
+      downloadTimer.current = window.setTimeout(() => setDownloaded(false), 2800);
       toast(`Saved ${result.name}`, "success");
     } catch (error) {
       toast(error instanceof Error ? error.message : "The file could not be saved.", "error");
@@ -153,7 +165,7 @@ export default function ResultCard({
 
   const showQr = async () => {
     if (qr) {
-      setQrOpen(true);
+      setQrOpen((open) => !open);
       return;
     }
     try {
@@ -212,31 +224,76 @@ export default function ResultCard({
   };
 
   return (
-    <div className="result-card" data-result-card="true">
+    <div className="result-card result-card--pro" data-result-card="true">
       <Confetti active={celebrate} />
-      <div className="result-card__head">
-        <span className="result-card__head-icon" aria-hidden="true">
-          <FileCheck2 size={20} />
+
+      <header className="result-hero">
+        <span className="result-hero__icon" aria-hidden="true">
+          <FileCheck2 size={22} />
         </span>
-        <div style={{ minWidth: 0 }}>
-          <h3 className="result-card__title">Result ready</h3>
-          <p className="result-card__sub">{result.name}</p>
+        <div className="result-hero__copy">
+          <span className="result-hero__eyebrow">
+            <Sparkles size={12} aria-hidden="true" /> Conversion complete
+          </span>
+          <h3 className="result-hero__title">Your file is ready</h3>
+          <p className="result-hero__name" title={result.name}>{result.name}</p>
         </div>
-        <div className="result-card__head-actions">
-          <span className="result-badge num">{formatBytes(result.size)}</span>
-          {inputSize > 0 ? (
-            <span className="result-badge result-badge--lime num">
+        <div className="result-hero__chips">
+          <span className="result-chip num">{formatBytes(result.size)}</span>
+          {inputSize > 0 && ratio > 0 ? (
+            <span className="result-chip result-chip--accent num">
               <ArrowLeftRight size={12} aria-hidden="true" />
-              {ratio >= 0 ? `${ratio}% smaller` : `${Math.abs(ratio)}% larger`}
+              {ratio}% smaller
             </span>
           ) : null}
         </div>
-      </div>
+      </header>
 
-      <div className="result-card__body">
+      <div className="result-body">
+        <div className="result-cta">
+          <button type="button" className="result-download" onClick={() => void download()} data-done={downloaded}>
+            <span className="result-download__icon" aria-hidden="true">
+              {downloaded ? <Check size={22} /> : <Download size={22} />}
+            </span>
+            <span className="result-download__text">
+              <strong>{downloaded ? "Saved to your device" : "Download result"}</strong>
+              <small>{result.name} · {formatBytes(result.size)}</small>
+            </span>
+            <span className="result-download__arrow" aria-hidden="true">
+              <ArrowRight size={18} />
+            </span>
+          </button>
+
+          <div className="result-quick" role="group" aria-label="More result actions">
+            <button type="button" className="result-quick__btn" onClick={() => void shareFile()}>
+              <Share2 size={17} aria-hidden="true" />
+              <span>Share</span>
+            </button>
+            <button type="button" className="result-quick__btn" onClick={openFile}>
+              <ExternalLink size={17} aria-hidden="true" />
+              <span>Open</span>
+            </button>
+            <button type="button" className="result-quick__btn" onClick={() => void showQr()} data-active={qrOpen}>
+              <QrCode size={17} aria-hidden="true" />
+              <span>QR / link</span>
+            </button>
+            <button type="button" className="result-quick__btn" onClick={onReset}>
+              <RotateCcw size={17} aria-hidden="true" />
+              <span>New file</span>
+            </button>
+          </div>
+        </div>
+
         <div className="result-grid">
-          <div className="result-preview">
-            <ResultPreview result={result} />
+          <div className="result-showcase">
+            <div className="result-showcase__bar" aria-hidden="true">
+              <span className="result-showcase__dots"><i /><i /><i /></span>
+              <span className="result-showcase__label">Live preview</span>
+              <span className="result-showcase__ext">{fileExt || "FILE"}</span>
+            </div>
+            <div className="result-showcase__canvas">
+              <ResultPreview result={result} />
+            </div>
           </div>
 
           <div className="result-side">
@@ -271,29 +328,6 @@ export default function ResultCard({
               </div>
             ) : null}
 
-            <div className="result-actions">
-              <button type="button" className="btn btn--primary" onClick={download}>
-                <Download size={16} aria-hidden="true" /> Download
-              </button>
-              <button type="button" className="btn" onClick={() => void shareFile()}>
-                <Share2 size={15} aria-hidden="true" /> Share file
-              </button>
-              <button type="button" className="btn" onClick={openFile}>
-                <ExternalLink size={15} aria-hidden="true" /> Open
-              </button>
-              <button type="button" className="btn" onClick={() => void showQr()}>
-                <QrCode size={15} aria-hidden="true" /> QR / link
-              </button>
-              <button type="button" className="btn btn--ghost" onClick={onReset}>
-                <RotateCcw size={15} aria-hidden="true" /> New file
-              </button>
-              {serverJobId ? (
-                <button type="button" className="btn btn--ghost" onClick={() => void deleteServerFiles()}>
-                  <Trash2 size={15} aria-hidden="true" /> Delete processed files
-                </button>
-              ) : null}
-            </div>
-
             {qrOpen ? (
               <div className="qr-pop">
                 {qr ? <img src={qr} alt={`QR code for ${tool.name}`} /> : null}
@@ -319,6 +353,12 @@ export default function ResultCard({
             </div>
 
             <ToolChainBar tool={tool} result={result} />
+
+            {serverJobId ? (
+              <button type="button" className="result-purge" onClick={() => void deleteServerFiles()}>
+                <Trash2 size={14} aria-hidden="true" /> Delete processed files from cloud
+              </button>
+            ) : null}
           </div>
         </div>
       </div>
