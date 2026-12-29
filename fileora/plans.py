@@ -222,18 +222,16 @@ def _ensure_daily_row(conn, user_id: str) -> None:
     under concurrent job creation.
     """
     today = day_start_iso()
+    sql = (
+        "INSERT INTO user_daily_usage (user_id, usage_date, tasks_count, high_tools_count, updated_at) "
+        "VALUES (?,?,0,0,?) ON CONFLICT(user_id, usage_date) DO NOTHING"
+    )
     try:
-        conn.execute(
-            "INSERT OR IGNORE INTO user_daily_usage (user_id, usage_date, tasks_count, high_tools_count, updated_at) VALUES (?,?,0,0,?)",
-            (user_id, today, utcnow()),
-        )
+        conn.execute(sql, (user_id, today, utcnow()))
     except Exception:
         # Self-heal if schema migration hasn't run yet on this DB.
         _ensure_daily_usage_table(conn)
-        conn.execute(
-            "INSERT OR IGNORE INTO user_daily_usage (user_id, usage_date, tasks_count, high_tools_count, updated_at) VALUES (?,?,0,0,?)",
-            (user_id, today, utcnow()),
-        )
+        conn.execute(sql, (user_id, today, utcnow()))
 
 
 def increment_daily_usage(conn, user_id: str, is_high_tool: bool = False) -> None:
