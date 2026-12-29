@@ -201,6 +201,19 @@ def day_start_iso() -> str:
     return datetime.combine(now.date(), time.min, tzinfo=timezone.utc).isoformat(timespec="seconds")
 
 
+def _ensure_daily_usage_table(conn) -> None:
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS user_daily_usage (
+            user_id TEXT NOT NULL,
+            usage_date TEXT NOT NULL,
+            tasks_count INTEGER NOT NULL DEFAULT 0,
+            high_tools_count INTEGER NOT NULL DEFAULT 0,
+            updated_at TEXT NOT NULL
+        )"""
+    )
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_user_daily_usage_user_date ON user_daily_usage(user_id, usage_date)")
+
+
 def _ensure_daily_row(conn, user_id: str) -> None:
     """Ensure a daily usage row exists for today.
 
@@ -209,10 +222,18 @@ def _ensure_daily_row(conn, user_id: str) -> None:
     under concurrent job creation.
     """
     today = day_start_iso()
-    conn.execute(
-        "INSERT OR IGNORE INTO user_daily_usage (user_id, usage_date, tasks_count, high_tools_count, updated_at) VALUES (?,?,0,0,?)",
-        (user_id, today, utcnow()),
-    )
+    try:
+        conn.execute(
+            "INSERT OR IGNORE INTO user_daily_usage (user_id, usage_date, tasks_count, high_tools_count, updated_at) VALUES (?,?,0,0,?)",
+            (user_id, today, utcnow()),
+        )
+    except Exception:
+        # Self-heal if schema migration hasn't run yet on this DB.
+        _ensure_daily_usage_table(conn)
+        conn.execute(
+            "INSERT OR IGNORE INTO user_daily_usage (user_id, usage_date, tasks_count, high_tools_count, updated_at) VALUES (?,?,0,0,?)",
+            (user_id, today, utcnow()),
+        )
 
 
 def increment_daily_usage(conn, user_id: str, is_high_tool: bool = False) -> None:
