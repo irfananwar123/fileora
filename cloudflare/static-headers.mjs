@@ -14,6 +14,16 @@ export function renderStaticHeaders() {
     lines.push(`  ${name}: ${value}`);
   }
   lines.push(
+    "/sitemap.xml",
+    "  Content-Type: application/xml; charset=utf-8",
+    "  Cache-Control: public, s-maxage=3600",
+    "/robots.txt",
+    "  Content-Type: text/plain; charset=utf-8",
+    "  Cache-Control: public, s-maxage=3600",
+    "/llms.txt",
+    "  Content-Type: text/markdown; charset=utf-8",
+    "  Cache-Control: public, s-maxage=3600",
+    "",
     "/_next/static/*",
     "  Cache-Control: public, max-age=31536000, immutable",
     "/static/studio/*",
