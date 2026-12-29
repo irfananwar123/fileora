@@ -905,6 +905,62 @@ export default function NixtioPricing({ services = [] }: { services?: PricingSer
           </div>
         </div>
 
+        {/* --------------------------- free access split --------------------------- */}
+        <section className="mt-10 rounded-[24px] border border-white/10 bg-[#0F0F15]/85 p-5 md:mt-12 md:p-7" aria-label="Free plan access details">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <span className="nx-kicker">Free plan, clearly explained</span>
+              <h2 className="mt-2 text-[21px] font-semibold tracking-[-0.03em] text-white md:text-[26px]">
+                Free tools you can use anytime ? and cloud tools you can try.
+              </h2>
+              <p className="mt-2 max-w-[760px] text-[12.5px] leading-[1.7] text-[#9A9AAB] md:text-[13.5px]">
+                Fileora keeps everyday browser tools free, and gives every free account a limited daily trial of advanced cloud tools so you can test premium quality before upgrading.
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-6 grid gap-4 lg:grid-cols-2">
+            <div className="rounded-[20px] border border-emerald-400/20 bg-emerald-400/[0.04] p-5">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-emerald-400/15 text-emerald-300"><Check size={16} aria-hidden="true" /></span>
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-emerald-300/90">Free browser tools</p>
+                  <h3 className="text-[17px] font-semibold tracking-[-0.02em] text-white">Unlimited on your device</h3>
+                </div>
+              </div>
+              <p className="mt-3 text-[12.5px] leading-[1.7] text-[#AEB7C6]">
+                These run locally in your browser for free users ? no cloud-task quota used.
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {["Merge PDF","Split PDF","Split by Size","Compress PDF","Rotate PDF","Extract Pages","Remove Blank Pages","Add Page Numbers","Inspect PDF","JPG to PNG","PNG to JPG","WebP to PNG","Image to WebP","Resize Image","ID Card Maker"].map((t) => (
+                  <span key={t} className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] text-white/85">{t}</span>
+                ))}
+              </div>
+              <p className="mt-4 text-[11.5px] text-emerald-200/85">Unlimited use ? Private on-device processing ? No cloud task consumed</p>
+            </div>
+
+            <div className="rounded-[20px] border border-[#B8A3D9]/25 bg-[#B8A3D9]/[0.05] p-5">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#B8A3D9]/15 text-[#D7C8F2]"><ShieldCheck size={16} aria-hidden="true" /></span>
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#D7C8F2]/90">Free cloud tools</p>
+                  <h3 className="text-[17px] font-semibold tracking-[-0.02em] text-white">Limited daily access</h3>
+                </div>
+              </div>
+              <p className="mt-3 text-[12.5px] leading-[1.7] text-[#BDB7CB]">
+                Advanced server-powered tools use secure cloud processing. Free accounts get limited daily access so you can try them.
+              </p>
+              <div className="mt-4 grid gap-2 text-[12px] text-white/88 sm:grid-cols-2">
+                <div className="rounded-xl border border-white/10 bg-black/10 px-3 py-2"><strong className="text-white">3 cloud tasks/day</strong><div className="mt-0.5 text-[11px] text-[#A9A3B8]">Total server tasks on Free plan</div></div>
+                <div className="rounded-xl border border-white/10 bg-black/10 px-3 py-2"><strong className="text-white">1 high-tier trial/day</strong><div className="mt-0.5 text-[11px] text-[#A9A3B8]">Try a premium cloud tool daily</div></div>
+                <div className="rounded-xl border border-white/10 bg-black/10 px-3 py-2"><strong className="text-white">15 MB / 25 pages</strong><div className="mt-0.5 text-[11px] text-[#A9A3B8]">Per file on Free cloud tasks</div></div>
+                <div className="rounded-xl border border-white/10 bg-black/10 px-3 py-2"><strong className="text-white">Standard queue</strong><div className="mt-0.5 text-[11px] text-[#A9A3B8]">Priority &amp; higher limits on paid plans</div></div>
+              </div>
+              <p className="mt-4 text-[11.5px] text-[#CFC6DE]">Cloud tools include PDF to Word/Excel/PPT, OCR, Protect/Unlock, Organize, Web to PDF, Watermark, eSign, and more (availability depends on plan/tool).</p>
+            </div>
+          </div>
+        </section>
+
         {/* ------------------------------- services ----------------------------- */}
         <section className="mt-12 rounded-[24px] border border-white/10 bg-[#0F0F15]/85 p-5 md:mt-14 md:p-7">
           <div className="flex flex-wrap items-end justify-between gap-3">
