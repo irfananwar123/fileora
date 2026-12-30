@@ -4,4 +4,4 @@
 :HL["/static/studio_app/_next/static/css/40a60dd32f8e4303.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":{"n":"tool","t":"d","k":"crop-repair","s":["_not-found","_global-error","api-docs","billing","contact","pricing","refunds-cancellations","terms","tools","workflows"]},"h":131168,"c":"$Q2"}]]
-0:{"b":"EIjOsZ6rtZtHLY4tdOpcO","t":{"t":{"s":"","h":262224,"c":"$Q1"}}}
+0:{"b":"BIrFhWAzh7yFeDWMsunaA","t":{"t":{"s":"","h":262224,"c":"$Q1"}}}

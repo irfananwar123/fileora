@@ -1,46 +1,81 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="750" viewBox="0 0 1200 750" role="img" aria-label="BANK TO EXCEL - Statements &amp; GST to .XLSX">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="750" viewBox="0 0 1200 750" role="img" aria-label="Bank to Excel - Extract banking data">
   <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#042F2E"/>
-      <stop offset="52%" stop-color="#059669"/>
-      <stop offset="100%" stop-color="#A7F3D0"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#F1EEE7"/>
     </linearGradient>
-    <radialGradient id="glow" cx="30%" cy="25%" r="60%">
-      <stop offset="0%" stop-color="rgba(255,255,255,0.32)"/>
-      <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
-    </radialGradient>
     <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
-      <path d="M24 0H0V24" fill="none" stroke="rgba(255,255,255,0.08)"/>
+      <path d="M24 0H0V24" fill="none" stroke="#111827" stroke-opacity="0.045"/>
     </pattern>
-    <filter id="shadow" x="-10%" y="-10%" width="140%" height="160%">
-      <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#000" flood-opacity="0.25"/>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="160%">
+      <feDropShadow dx="0" dy="20" stdDeviation="22" flood-color="#111827" flood-opacity="0.18"/>
     </filter>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="180%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#111827" flood-opacity="0.14"/>
+    </filter>
+    <clipPath id="window">
+      <rect x="120" y="110" width="960" height="540" rx="26"/>
+    </clipPath>
   </defs>
+
   <rect width="1200" height="750" fill="url(#bg)"/>
-  <rect width="1200" height="750" fill="url(#glow)"/>
   <rect width="1200" height="750" fill="url(#grid)"/>
-  <ellipse cx="980" cy="120" rx="260" ry="180" fill="rgba(255,255,255,0.10)"/>
-  <ellipse cx="180" cy="640" rx="260" ry="180" fill="rgba(0,0,0,0.12)"/>
-
-  <g transform="translate(64,150)"><rect x="0" y="0" width="96" height="96" rx="28" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.28)"/><rect x="1" y="1" width="94" height="94" rx="27" fill="none" stroke="rgba(255,255,255,0.18)"/><g transform="translate(16,16)"><path d="M12 16 H52 M12 26 H52 M12 36 H52 M12 46 H52 M22 10 V52 M32 10 V52 M42 10 V52" fill="none" stroke="rgba(255,255,255,0.75)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g></g>
-
-  <text x="64" y="320" font-family="Inter, Arial, Helvetica, sans-serif" font-size="72" font-weight="800" fill="#FFFFFF" letter-spacing="1">BANK TO EXCEL</text>
-  <text x="64" y="372" font-family="Inter, Arial, Helvetica, sans-serif" font-size="30" font-weight="500" fill="rgba(255,255,255,0.88)">Statements &amp; GST to .XLSX</text>
-
-  <g transform="translate(64,430)">
-    <rect x="0" y="0" rx="22" ry="22" width="220" height="52" fill="rgba(0,0,0,0.42)" stroke="rgba(255,255,255,0.20)"/>
-    <text x="22" y="33" font-family="Inter, Arial, Helvetica, sans-serif" font-size="22" font-weight="700" fill="#FFFFFF">PDF → XLSX</text>
-  </g>
+  <circle cx="1080" cy="120" r="250" fill="#1F6F5C" opacity="0.055"/>
+  <circle cx="120" cy="690" r="190" fill="#1F6F5C" opacity="0.045"/>
 
   <g filter="url(#shadow)">
-    <g transform="translate(700,130) rotate(-6 180 180)"><ellipse cx="190" cy="420" rx="190" ry="28" fill="rgba(0,0,0,0.22)"/><g><rect x="40" y="20" width="420" height="300" rx="18" fill="#ffffff" fill-opacity="0.96" stroke="rgba(0,0,0,0.08)"/>
-  <rect x="70" y="60" width="360" height="40" rx="8" fill="#059669" fill-opacity=".18"/>
-  <line x1="70" y1="100" x2="430" y2="100" stroke="#D1D5DB"/><line x1="70" y1="140" x2="430" y2="140" stroke="#D1D5DB"/><line x1="70" y1="180" x2="430" y2="180" stroke="#D1D5DB"/><line x1="70" y1="220" x2="430" y2="220" stroke="#D1D5DB"/><line x1="70" y1="260" x2="430" y2="260" stroke="#D1D5DB"/>
-  <line x1="70" y1="60" x2="70" y2="300" stroke="#D1D5DB"/><line x1="160" y1="60" x2="160" y2="300" stroke="#D1D5DB"/><line x1="250" y1="60" x2="250" y2="300" stroke="#D1D5DB"/><line x1="340" y1="60" x2="340" y2="300" stroke="#D1D5DB"/><line x1="430" y1="60" x2="430" y2="300" stroke="#D1D5DB"/>
-  <text x="90" y="86" font-size="16" font-weight="700" fill="#065F46">Date</text><text x="180" y="86" font-size="16" font-weight="700" fill="#065F46">Description</text><text x="270" y="86" font-size="16" font-weight="700" fill="#065F46">Debit</text><text x="355" y="86" font-size="16" font-weight="700" fill="#065F46">Balance</text>
-  <text x="90" y="126" font-size="14" fill="#374151">12 Apr</text><text x="180" y="126" font-size="14" fill="#374151">UPI Payment</text><text x="270" y="126" font-size="14" fill="#DC2626">-1,250</text><text x="355" y="126" font-size="14" fill="#059669">24,500</text></g></g>
+    <rect x="120" y="110" width="960" height="540" rx="26" fill="#FFFFFF"/>
+  </g>
+  <g clip-path="url(#window)">
+    <rect x="120" y="110" width="960" height="540" fill="#FFFFFF"/>
+    <rect x="120" y="110" width="960" height="58" fill="#F2EFE8"/>
+    <line x1="120" y1="168" x2="1080" y2="168" stroke="#E6E1D6" stroke-width="1.5"/>
+    <circle cx="152" cy="139" r="6" fill="#D9D3C7"/>
+    <circle cx="176" cy="139" r="6" fill="#D9D3C7"/>
+    <circle cx="200" cy="139" r="6" fill="#1F6F5C"/>
+    <rect x="244" y="124" width="360" height="28" rx="14" fill="#E9E5DB"/>
+    <text x="262" y="143" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#6B7280">filetopdf.in / bank-to-excel</text>
+
+    <rect x="120" y="168" width="220" height="482" fill="#F8F6F1"/>
+    <text x="148" y="202" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="700" letter-spacing="1.6" fill="#9AA0AA">TOOL</text>
+    <rect x="140" y="218" width="180" height="38" rx="10" fill="#1F6F5C" opacity="0.10"/>
+    <circle cx="162" cy="237" r="6" fill="#1F6F5C" opacity="0.55"/>
+    <rect x="180" y="231" width="104" height="8" rx="4" fill="#1F6F5C" opacity="0.55"/>
+    <rect x="148" y="276" width="150" height="9" rx="4.5" fill="#DED8CB"/>
+    <rect x="148" y="312" width="120" height="9" rx="4.5" fill="#E6E1D6"/>
+    <rect x="148" y="348" width="160" height="9" rx="4.5" fill="#E6E1D6"/>
+    <rect x="148" y="420" width="132" height="9" rx="4.5" fill="#E6E1D6"/>
+
+    <rect x="340" y="168" width="740" height="482" fill="#FFFFFF"/>
+    <text x="376" y="224" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="30" font-weight="700" letter-spacing="-0.6" fill="#111827">Bank to Excel</text>
+    <text x="378" y="254" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15" fill="#6B7280">Extract banking data</text>
+    <rect x="944" y="198" width="96" height="34" rx="17" fill="#1F6F5C" opacity="0.10"/>
+    <text x="992" y="221" text-anchor="middle" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" letter-spacing="1" fill="#1F6F5C">PDF</text>
+
+    <rect x="376" y="292" width="668" height="250" rx="20" fill="#FAF8F3" stroke="#E6E1D6" stroke-width="1.5"/>
+    <g transform="translate(710 390) scale(4.6)" fill="none" stroke="#1F6F5C" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+      <rect x='3' y='4' width='18' height='16' rx='2'/><path d='M3 10h18M9 4v16M15 4v16'/>
+    </g>
+    <text x="710" y="524" text-anchor="middle" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="21" font-weight="700" fill="#111827">Extract banking data</text>
+    <text x="710" y="552" text-anchor="middle" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="14" fill="#6B7280">Prepared in your browser</text>
+
+    <g filter="url(#soft)" transform="rotate(-1.5 940 560)">
+      <rect x="820" y="500" width="240" height="126" rx="18" fill="#FFFFFF" stroke="#E6E1D6" stroke-width="1.5"/>
+      <circle cx="852" cy="540" r="18" fill="#1F6F5C"/>
+      <path d="M845 540l4 4 8-9" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="882" y="546" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="700" fill="#111827">Output ready</text>
+      <text x="836" y="586" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#374151">output.xlsx</text>
+      <text x="836" y="610" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#6B7280">2.4 MB</text>
+    </g>
+
+    <g fill="none" stroke="#D8D2C6" stroke-width="2" stroke-linecap="round">
+      <circle cx="392" cy="614" r="12"/>
+      <circle cx="428" cy="614" r="12"/>
+      <circle cx="464" cy="614" r="12"/>
+      <path d="M500 614h120" stroke="#E6E1D6"/>
+    </g>
   </g>
 
-  <text x="64" y="700" font-family="Inter, Arial, Helvetica, sans-serif" font-size="18" font-weight="600" fill="rgba(255,255,255,0.60)">FILE TO PDF</text>
+  <rect x="120" y="110" width="960" height="540" rx="26" fill="none" stroke="#E4DFD4" stroke-width="2"/>
 </svg>

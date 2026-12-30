@@ -284,7 +284,20 @@ export default function AllToolsDropdown() {
             {active ? (
               <>
                 <div className="tools-dd__preview-media">
-                  <img src={`/images/tools/${active.id}.svg`} alt={active.name} width={500} height={300} decoding="async" />
+                  <img
+                  src={`/images/tools/${active.id}.svg`}
+                  alt={active.name}
+                  width={500}
+                  height={300}
+                  loading="eager"
+                  decoding="async"
+                  onError={(event) => {
+                    const image = event.currentTarget;
+                    if (image.dataset.fallback === "1") return;
+                    image.dataset.fallback = "1";
+                    image.src = "/images/tools/merge-pdf.svg";
+                  }}
+                />
                 </div>
                 <div className="tools-dd__preview-body">
                   <div className="tools-dd__preview-kicker">

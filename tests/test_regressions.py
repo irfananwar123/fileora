@@ -609,9 +609,10 @@ class FileoraRegressionTests(unittest.TestCase):
             self.assertIn('width="1200" height="750"', artwork)
             self.assertIn('viewBox="0 0 1200 750"', artwork)
             self.assertIn('fill="url(#bg)"', artwork)
-            self.assertIn('<text x="64" y="320"', artwork)
+            self.assertIn("filetopdf.in /", artwork)
+            self.assertIn("Output ready", artwork)
             self.assertNotRegex(artwork.lower(), r"#a3e635|#22c55e|#16a34a|#15803d")
-            match = re.search(r'<linearGradient id="bg"[^>]*>\s*<stop offset="0%" stop-color="(#[0-9a-fA-F]{6})"', artwork)
+            match = re.search(r'id="bg"[^>]*>.*?stop-color="(#[0-9a-fA-F]{6})"', artwork, re.S)
             self.assertIsNotNone(match, tool["id"])
             bg_colours.add(match.group(1))
             response = self.client.get(f"/static/assets/tools/{tool['id']}.svg")
@@ -621,7 +622,8 @@ class FileoraRegressionTests(unittest.TestCase):
                 self.assertGreater(len(response.data), 1200)
             finally:
                 response.close()
-        self.assertGreaterEqual(len(bg_colours), 7, "tool covers should use distinct family colours")
+        self.assertTrue(bg_colours, "tool covers should define a background")
+        self.assertLessEqual(len(bg_colours), 3, "tool covers should stay on one cohesive neutral palette")
 
         home = self.client.get("/").text
         self.assertEqual(home.count('data-tool-card="true"'), len(TOOLS))
