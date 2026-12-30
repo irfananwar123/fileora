@@ -333,12 +333,12 @@ def mobile_login_required(view):
     return wrapped
 
 
-def login_user(user_id: str, role: str = "user") -> None:
+def login_user(user_id: str, role: str = "user", remember: bool = True) -> None:
     # Never keep role/plan in the cookie: current_user() always reads them from
     # the database. Clearing the session rotates the CSRF token on login.
     session.clear()
     session["uid"] = user_id
-    session.permanent = True
+    session.permanent = bool(remember)
     csrf_token()
 
 

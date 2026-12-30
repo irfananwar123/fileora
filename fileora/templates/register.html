@@ -11,43 +11,89 @@
     <a class="auth-aside__brand" href="{{ url_for('routes.home') }}" aria-label="File to PDF home">
       <img src="{{ url_for('static', filename='assets/logo-dark.svg', v=4) }}" alt="File to PDF" width="136" height="29">
     </a>
-    <div class="auth-aside__copy">
-      <span class="eyebrow"><span class="eyebrow__line"></span> Get started</span>
-      <h2>A cleaner way to handle files.</h2>
-      <p>One account for every conversion, with a complete history and verified results.</p>
+
+    <div class="auth-aside__body">
+      <div class="auth-aside__copy">
+        <span class="eyebrow"><span class="eyebrow__line"></span> Get started</span>
+        <h2>A cleaner way to handle files.</h2>
+        <p>One account for every conversion, with a complete history and clear results.</p>
+      </div>
+
+      <div class="auth-document" aria-hidden="true">
+        <div class="auth-document__top"><i></i><i></i><i></i></div>
+        <div class="auth-document__title"></div>
+        <div class="auth-document__line"></div>
+        <div class="auth-document__line short"></div>
+        <div class="auth-document__lines"><i></i><i></i><i></i></div>
+        <div class="auth-document__action">Start in under a minute</div>
+      </div>
+
+      <ul class="auth-aside__features">
+        <li>{{ icon('check') }}<span>Set up with an email and a password.</span></li>
+        <li>{{ icon('check') }}<span>Keep every file tied to your own account.</span></li>
+        <li>{{ icon('check') }}<span>Use the same tools across the shelf.</span></li>
+      </ul>
     </div>
+
     <div class="auth-aside__foot">Free to use. No watermarks. No clutter.</div>
   </aside>
 
   <main class="auth-main">
     <div class="auth-card">
-      <h1 class="auth-card__title">Create your account</h1>
-      <p class="auth-card__sub">Set up in under a minute. Your files stay tied to your account.</p>
+      <div class="auth-card__head">
+        <span class="auth-card__badge">Create your account</span>
+        <h1 class="auth-card__title">Create your account</h1>
+        <p class="auth-card__sub">Set up in under a minute. Your files stay tied to your account.</p>
+      </div>
 
       {% if error %}
         <div class="notice notice--error auth-error" role="alert">{{ icon('alert') }}<span>{{ error }}</span></div>
       {% endif %}
 
-      <form class="auth-card__form" method="post" action="{{ url_for('routes.register') }}">
+      <form class="auth-card__form" method="post" action="{{ url_for('routes.register') }}" data-loading-on-submit>
         <input type="hidden" name="csrf_token" value="{{ csrf_token_value }}">
         <input type="hidden" name="next" value="{{ next }}">
-        <div class="field">
-          <label class="label" for="name">Full name</label>
-          <input class="input" id="name" name="name" type="text" autocomplete="name" required minlength="2" placeholder="Alex Morgan">
+
+        <div class="auth-field">
+          <label class="auth-label" for="name">Full name</label>
+          <input class="auth-input" id="name" name="name" type="text" autocomplete="name" required minlength="2" placeholder="Alex Morgan">
         </div>
-        <div class="field">
-          <label class="label" for="email">Email address</label>
-          <input class="input" id="email" name="email" type="email" autocomplete="email" required placeholder="you@company.com">
+
+        <div class="auth-field">
+          <label class="auth-label" for="email">Email address</label>
+          <input class="auth-input" id="email" name="email" type="email" inputmode="email" autocomplete="email" required placeholder="you@company.com">
         </div>
-        <div class="field">
-          <label class="label" for="password">Password</label>
-          <input class="input" id="password" name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128" placeholder="8+ characters, letters and numbers">
+
+        <div class="auth-field">
+          <label class="auth-label" for="password">Password</label>
+          <div class="auth-password">
+            <input class="auth-input auth-password__input" id="password" name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128" placeholder="8+ characters, letters and numbers" data-caps>
+            <button type="button" class="auth-password-toggle" data-toggle-password="password" aria-label="Show password" aria-pressed="false">
+              <svg class="auth-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.8"/></svg>
+              <svg class="auth-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.2A10.9 10.9 0 0 1 12 5c6.5 0 10 6 10 6a18.7 18.7 0 0 1-3.3 4"/><path d="M6.3 6.7C3.9 7.9 2 12 2 12s3.5 6 10 6a10.8 10.8 0 0 0 4.2-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+            </button>
+          </div>
+          <p class="auth-caps" data-caps-warning hidden>Caps Lock is on.</p>
+          <div class="auth-strength" data-strength>
+            <div class="auth-strength__track"><div class="auth-strength__fill" data-strength-fill></div></div>
+            <span class="auth-strength__text" data-strength-text>Password strength</span>
+          </div>
         </div>
-        <button class="btn btn--primary btn--lg btn--block" type="submit">Create account {{ icon('arrow-right') }}</button>
+
+        <p class="auth-note auth-consent">By creating an account you agree to the <a class="auth-link" href="{{ url_for('routes.terms') }}">Terms of Service</a>.</p>
+
+        <button class="btn btn--primary btn--lg btn--block auth-submit" type="submit">
+          <span data-submit-label>Create account</span> {{ icon('arrow-right') }}
+        </button>
+        <p class="auth-note">Free to use. No watermarks. Your files stay tied to your account.</p>
       </form>
 
       <div class="auth-card__foot">Already have an account? <a href="{{ url_for('routes.login', next=next) }}">Sign in</a></div>
     </div>
   </main>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/auth.js', v=1) }}"></script>
 {% endblock %}

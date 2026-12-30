@@ -6954,3 +6954,55 @@ body:has(.studio-frame--pricing) { background: #09090e; }
   .power-tool-card__title{font-size:19px}
   .power-tool-card__desc{-webkit-line-clamp:2}
 }
+
+
+/* ------------------------ Tool shelf: restrained, realistic ------------------------ */
+/* Restore the colourful tool artwork (the covers are illustrations, not UI colours). */
+.sculpt-tool__img { filter: none; }
+
+/* One accent for quick picks instead of a different gradient per card. */
+.ts-hero__orb {
+  background: radial-gradient(circle at 35% 30%, #E9F0EB 0%, #CFE0D6 58%, transparent 74%);
+}
+[data-theme="dark"] .ts-hero__orb {
+  background: radial-gradient(circle at 35% 30%, rgba(47, 143, 116, 0.28) 0%, rgba(47, 143, 116, 0.10) 58%, transparent 74%);
+}
+.ts-quick__icon {
+  background: #1F6F5C;
+  box-shadow: 0 8px 16px -10px rgba(31, 111, 92, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+[data-theme="dark"] .ts-quick__icon { background: #2F8F74; }
+
+/* The shelf search must follow the theme: light ink on light surface, not white on white. */
+.tools-shelf .tool-search--pro {
+  background: #FFFFFF;
+  border-color: rgba(15, 23, 42, 0.12);
+  color: #111827;
+  box-shadow: 0 8px 24px -18px rgba(24, 20, 40, 0.5);
+}
+.tools-shelf .tool-search--pro input { color: #111827; }
+.tools-shelf .tool-search--pro input::placeholder { color: #6B7280; }
+.tools-shelf .tool-search--pro:focus-within {
+  border-color: rgba(31, 111, 92, 0.55);
+  box-shadow: 0 0 0 4px rgba(31, 111, 92, 0.14), 0 8px 24px -18px rgba(24, 20, 40, 0.5);
+}
+.tools-shelf .tool-search__clear {
+  color: #4B5563;
+  border-color: rgba(15, 23, 42, 0.1);
+  background: #FFFFFF;
+}
+.tools-shelf .tool-search__clear:hover { color: #111827; background: #F3F4F6; }
+[data-theme="dark"] .tools-shelf .tool-search--pro {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #F5F3FF;
+  box-shadow: 0 8px 24px -18px rgba(0, 0, 0, 0.8);
+}
+[data-theme="dark"] .tools-shelf .tool-search--pro input { color: #F5F3FF; }
+[data-theme="dark"] .tools-shelf .tool-search--pro input::placeholder { color: rgba(255, 255, 255, 0.45); }
+[data-theme="dark"] .tools-shelf .tool-search__clear {
+  color: rgba(255, 255, 255, 0.75);
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+}
+[data-theme="dark"] .tools-shelf .tool-search__clear:hover { color: #FFFFFF; background: rgba(255, 255, 255, 0.12); }

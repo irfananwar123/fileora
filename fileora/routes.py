@@ -331,7 +331,9 @@ def login():
             current_app.logger.exception("Could not upgrade the stored password hash")
         conn.execute("UPDATE users SET last_login_at=? WHERE id=?", (utcnow(), row["id"]))
         log_event(conn, "login", "Signed in", row["id"], request.remote_addr)
-        login_user(row["id"], row["role"])
+        remember_raw = request.form.get("remember")
+        remember = True if remember_raw is None else remember_raw == "1"
+        login_user(row["id"], row["role"], remember=remember)
         return redirect(_safe_next(request.form.get("next", ""), url_for("routes.dashboard")))
     return render_login()
 
