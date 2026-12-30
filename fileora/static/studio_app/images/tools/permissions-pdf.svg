@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="750" viewBox="0 0 1200 750" role="img" aria-label="Permissions PDF - Password + fine-grained rights">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1220"/>
+      <stop offset="55%" stop-color="#7C3AED"/>
+      <stop offset="100%" stop-color="#2E1065"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="28%" cy="22%" r="62%">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.28)"/>
+      <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="750" fill="url(#bg)"/>
+  <rect width="1200" height="750" fill="url(#glow)"/>
+  <g opacity="0.10" fill="none" stroke="#FFFFFF" stroke-width="2">
+    <path d="M0 150 H1200 M0 300 H1200 M0 450 H1200 M0 600 H1200"/>
+    <path d="M200 0 V750 M400 0 V750 M600 0 V750 M800 0 V750 M1000 0 V750"/>
+  </g>
+  <g transform="translate(80,190)">
+    <rect x="0" y="0" width="120" height="120" rx="34" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.30)"/>
+    <g transform="translate(22,22) scale(2.1)" color="#FFFFFF"><rect x="6" y="11" width="12" height="9" rx="3" fill="none" stroke="currentColor" stroke-width="4"/><path d="M9 11 V8 a3 3 0 0 1 6 0 v3" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="12" cy="15" r="1.4" fill="currentColor"/></g>
+  </g>
+  <text x="80" y="420" font-family="Inter, Arial, Helvetica, sans-serif" font-size="76" font-weight="800" fill="#FFFFFF" letter-spacing="0.5">PERMISSIONS PDF</text>
+  <text x="82" y="472" font-family="Inter, Arial, Helvetica, sans-serif" font-size="30" font-weight="500" fill="rgba(255,255,255,0.86)">Password + fine-grained rights</text>
+  <rect x="80" y="512" width="180" height="8" rx="4" fill="rgba(255,255,255,0.55)"/>
+</svg>

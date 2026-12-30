@@ -18,7 +18,7 @@ import { ALL_TOOLS, STUDIO_EXTRAS, getTool } from "@/lib/tools";
 
 export const metadata: Metadata = {
   title: "All PDF tools",
-  description: "Browse all 57 Fileora PDF, image and office tools, including AI chat, OCR, security and protect & sign.",
+  description: `Browse all ${ALL_TOOLS.length} Fileora PDF, image and office tools, including AI chat, OCR, security and protect & sign.`,
 };
 
 type QuickPick = {

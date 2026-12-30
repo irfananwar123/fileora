@@ -1,7 +1,7 @@
 import { ALL_TOOLS, type Tool } from "./tools";
 import { SEO_PRESETS, type SeoPreset, getPresetTool } from "./seo-presets";
 
-export type ToolCategory = "Optimize" | "Organize" | "Convert" | "AI & Study" | "Security & Sign" | "Image" | "Office";
+export type ToolCategory = "Optimize" | "Organize" | "Convert" | "AI & Study" | "Security & Sign" | "Edit" | "Image" | "Office";
 
 export type ToolFaq = { question: string; answer: string };
 
@@ -35,6 +35,7 @@ const CATEGORY_LABEL: Record<string, ToolCategory> = {
   "convert-from-pdf": "Convert",
   "convert-to-pdf": "Convert",
   security: "Security & Sign",
+  edit: "Edit",
   image: "Image",
   office: "Office",
 };

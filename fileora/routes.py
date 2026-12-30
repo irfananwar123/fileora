@@ -317,7 +317,7 @@ def login():
             sleep_auth_delay(current_app, 1)
             return render_login(401)
         # Reject banned accounts — they cannot log in under any circumstances.
-        if row.get("is_banned"):
+        if row["is_banned"]:
             error = "This account has been banned and cannot sign in. Contact support if you believe this is in error."
             try:
                 log_event(conn, "login_banned", f"Banned sign-in attempt for {email or 'unknown'}", row["id"], request.remote_addr)

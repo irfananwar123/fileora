@@ -1,75 +1,99 @@
 # Fileora Tool Registry
 
-Source of truth: `fileora/tools.py` (`TOOLS`), verified against the running API.
-Status is only assigned from real input/output work.
+Source of truth: `fileora/tools.py` (`TOOLS` + `EXTRA_SERVER_TOOLS`), verified against the running API. Status is only assigned from real input/output work.
 
-## Registered tools (28)
+## Registered tools (59)
 
-Every tool below has a matching converter branch and a card in the categorized catalogue.
-Tools 1–19 were verified over HTTP (`/api/jobs` → poll → download) on SQLite and
-PostgreSQL 18.6. The added/expanded tools (Extract PDF Pages, Add Page Numbers,
-Summarize PDF, PDF to JPG, PDF to DOCX, Protect PDF, Unlock PDF) are covered by
-`tests/test_regressions.py`; the browser Live Processor flow was also exercised
-against a real local instance for Compress PDF.
+Every tool below has a matching converter branch and a card in the categorised catalogue. The 18 advanced tools added in the latest pass (Delete Pages through Clean PDF) are covered by `tests/test_advanced_tools.py` (20 tests) and an end-to-end `/api/jobs` smoke run.
 
 | # | Tool ID | Category | Name | Input → Output | Status |
 |---|---|---|---|---|---|
-| 1 | `merge-pdf` | Organize PDF | Merge PDF | 2+ PDF → PDF | WORKING |
-| 2 | `split-pdf` | Organize PDF | Split PDF | PDF → ZIP of single-page PDFs | WORKING |
-| 3 | `extract-pdf-pages` | Organize PDF | Extract PDF Pages | PDF → PDF (selected pages) | WORKING |
-| 4 | `rotate-pdf` | Organize PDF | Rotate PDF | PDF → PDF | WORKING |
-| 5 | `add-page-numbers` | Organize PDF | Add Page Numbers | PDF → PDF | WORKING |
-| 6 | `compress-pdf` | Optimize PDF | Compress PDF | PDF → PDF | WORKING |
-| 7 | `summarize-pdf` | Optimize PDF | Summarize PDF | PDF → TXT (local extractive summary) | WORKING |
-| 8 | `inspect-pdf` | Optimize PDF | Inspect PDF | PDF → TXT report | WORKING |
-| 9 | `pdf-to-png` | Convert from PDF | PDF to PNG | PDF → ZIP of PNG pages | WORKING |
-| 10 | `pdf-to-jpg` | Convert from PDF | PDF to JPG | PDF → ZIP of JPG pages | WORKING |
-| 11 | `pdf-to-text` | Convert from PDF | PDF to Text | PDF → TXT | WORKING |
-| 12 | `pdf-to-docx` | Convert from PDF | PDF to DOCX | PDF → DOCX (text only) | WORKING |
-| 13 | `image-to-pdf` | Convert to PDF | Image to PDF | 1–10 images → PDF | WORKING |
-| 14 | `docx-to-pdf` | Convert to PDF | DOCX to PDF | DOCX → PDF (text/tables) | PARTIALLY WORKING — layout is not preserved |
-| 15 | `pptx-to-pdf` | Convert to PDF | PPTX to PDF | PPTX → PDF (slide text) | PARTIALLY WORKING — layout, images and animations are not preserved |
-| 16 | `txt-to-pdf` | Convert to PDF | Text to PDF | TXT/MD → PDF | WORKING |
-| 17 | `protect-pdf` | Security & Sign | Protect PDF | PDF → PDF (AES-256 encrypted) | WORKING |
-| 18 | `unlock-pdf` | Security & Sign | Unlock PDF | PDF → PDF (password removed) | WORKING |
-| 19 | `jpg-to-png` | Image tools | JPG to PNG | JPG/JPEG → PNG | WORKING |
-| 20 | `png-to-jpg` | Image tools | PNG to JPG | PNG → JPG | WORKING |
-| 21 | `webp-to-png` | Image tools | WEBP to PNG | WEBP → PNG | WORKING |
-| 22 | `image-to-webp` | Image tools | Image to WEBP | JPG/PNG/WEBP/BMP → WEBP | WORKING |
-| 23 | `resize-image` | Image tools | Resize Image | image → PNG | WORKING |
-| 24 | `docx-to-text` | Office tools | DOCX to Text | DOCX → TXT | WORKING |
-| 25 | `pptx-to-text` | Office tools | PPTX to Text | PPTX → TXT | WORKING |
-| 26 | `txt-to-docx` | Office tools | Text to DOCX | TXT/MD → DOCX | WORKING |
-| 27 | `csv-to-xlsx` | Office tools | CSV to XLSX | CSV → XLSX | WORKING |
-| 28 | `xlsx-to-csv` | Office tools | XLSX to CSV | XLSX → CSV | WORKING |
+| 1 | `merge-pdf` | organize | Merge PDF | .pdf → `.pdf` | WORKING |
+| 2 | `split-pdf` | organize | Split PDF | .pdf → `.zip` | WORKING |
+| 3 | `split-pdf-by-size` | organize | Split by Size | .pdf → `.zip` | WORKING |
+| 4 | `remove-blank-pages` | organize | Remove Blank Pages | .pdf → `.pdf` | WORKING |
+| 5 | `id-card-maker` | image | ID Card Maker | .jpg + .jpeg + .png + .webp → `.pdf` | WORKING |
+| 6 | `extract-pdf-pages` | organize | Extract PDF Pages | .pdf → `.pdf` | WORKING |
+| 7 | `rotate-pdf` | organize | Rotate PDF | .pdf → `.pdf` | WORKING |
+| 8 | `add-page-numbers` | organize | Add Page Numbers | .pdf → `.pdf` | WORKING |
+| 9 | `compress-pdf` | optimize | Compress PDF | .pdf → `.pdf` | WORKING |
+| 10 | `summarize-pdf` | optimize | Summarize PDF | .pdf → `.txt` | WORKING — local extractive |
+| 11 | `inspect-pdf` | optimize | Inspect PDF | .pdf → `.txt` | WORKING |
+| 12 | `pdf-to-png` | convert-from-pdf | PDF to PNG | .pdf → `.zip` | WORKING |
+| 13 | `pdf-to-jpg` | convert-from-pdf | PDF to JPG | .pdf → `.zip` | WORKING |
+| 14 | `pdf-to-text` | convert-from-pdf | PDF to Text | .pdf → `.txt` | WORKING |
+| 15 | `pdf-to-docx` | convert-from-pdf | PDF to DOCX | .pdf → `.docx` | WORKING — text only |
+| 16 | `image-to-pdf` | convert-to-pdf | Image to PDF | .jpg + .jpeg + .png + .webp + .bmp → `.pdf` | WORKING |
+| 17 | `docx-to-pdf` | convert-to-pdf | DOCX to PDF | .docx → `.pdf` | PARTIAL — layout not preserved |
+| 18 | `pptx-to-pdf` | convert-to-pdf | PPTX to PDF | .pptx → `.pdf` | PARTIAL — layout/images not preserved |
+| 19 | `txt-to-pdf` | convert-to-pdf | Text to PDF | .txt + .md → `.pdf` | WORKING |
+| 20 | `protect-pdf` | security | Protect PDF | .pdf → `.pdf` | WORKING — AES-256 |
+| 21 | `unlock-pdf` | security | Unlock PDF | .pdf → `.pdf` | WORKING |
+| 22 | `jpg-to-png` | image | JPG to PNG | .jpg + .jpeg → `.png` | WORKING |
+| 23 | `png-to-jpg` | image | PNG to JPG | .png → `.jpg` | WORKING |
+| 24 | `webp-to-png` | image | WEBP to PNG | .webp → `.png` | WORKING |
+| 25 | `image-to-webp` | image | Image to WEBP | .jpg + .jpeg + .png + .webp + .bmp → `.webp` | WORKING |
+| 26 | `resize-image` | image | Resize Image | .jpg + .jpeg + .png + .webp + .bmp → `.png` | WORKING |
+| 27 | `docx-to-text` | office | DOCX to Text | .docx → `.txt` | WORKING |
+| 28 | `pptx-to-text` | office | PPTX to Text | .pptx → `.txt` | WORKING |
+| 29 | `txt-to-docx` | office | Text to DOCX | .txt + .md → `.docx` | WORKING |
+| 30 | `csv-to-xlsx` | office | CSV to XLSX | .csv → `.xlsx` | WORKING |
+| 31 | `xlsx-to-csv` | office | XLSX to CSV | .xlsx → `.csv` | WORKING |
+| 32 | `redact-audit` | security | Redact Audit | .pdf → `.pdf` | WORKING |
+| 33 | `organize-pdf` | organize | Organize PDF | .pdf → `.pdf` | WORKING |
+| 34 | `repair-pdfa` | optimize | Repair & Archive | .pdf → `.pdf` | WORKING |
+| 35 | `pdf-to-excel` | convert-from-pdf | PDF to Excel | .pdf → `.xlsx` | WORKING — tables/text |
+| 36 | `pdf-to-ppt` | convert-from-pdf | PDF to PPT | .pdf → `.pptx` | WORKING — slides/snapshots |
+| 37 | `excel-to-pdf` | convert-to-pdf | Excel to PDF | .xlsx + .csv → `.pdf` | WORKING |
+| 38 | `html-to-pdf` | convert-to-pdf | Web to PDF | .html + .htm → `.pdf` | WORKING |
+| 39 | `watermark-pdf` | security | Watermark PDF | .pdf → `.pdf` | WORKING |
+| 40 | `protect-unlock-pdf` | security | Lock & Unlock PDF | .pdf → `.pdf` | WORKING |
+| 41 | `pdf-to-word` | convert-from-pdf | PDF to Word | .pdf → `.docx` | WORKING |
+| 42 | `delete-pages` | organize | Delete Pages | .pdf → `.pdf` | WORKING |
+| 43 | `add-blank-pages` | organize | Add Blank Pages | .pdf → `.pdf` | WORKING |
+| 44 | `reverse-pages` | organize | Reverse Page Order | .pdf → `.pdf` | WORKING |
+| 45 | `split-odd-even` | organize | Split Odd / Even Pages | .pdf → `.zip` | WORKING |
+| 46 | `add-text` | edit | Add Text | .pdf → `.pdf` | WORKING |
+| 47 | `annotate-pdf` | edit | Annotate PDF | .pdf → `.pdf` | WORKING |
+| 48 | `bookmarks-pdf` | edit | Add Bookmarks | .pdf → `.pdf` | WORKING |
+| 49 | `header-footer` | edit | Header & Footer | .pdf → `.pdf` | WORKING |
+| 50 | `flatten-pdf` | edit | Flatten PDF | .pdf → `.pdf` | WORKING |
+| 51 | `pdf-to-html` | convert-from-pdf | PDF to HTML | .pdf → `.html` | WORKING |
+| 52 | `pdf-to-epub` | convert-from-pdf | PDF to EPUB | .pdf → `.epub` | WORKING |
+| 53 | `pdf-to-social` | convert-from-pdf | PDF to Social Images | .pdf → `.zip` | WORKING |
+| 54 | `compare-pdf` | convert-from-pdf | Compare PDF | .pdf → `.html` | WORKING |
+| 55 | `extract-form-data` | office | Extract Form Data | .pdf → `.csv` / `.xlsx` | WORKING |
+| 56 | `permissions-pdf` | security | Permissions PDF | .pdf → `.pdf` | WORKING |
+| 57 | `duplicate-pages` | organize | Duplicate Pages | .pdf → `.pdf` | WORKING |
+| 58 | `crop-pages` | organize | Crop Pages | .pdf → `.pdf` | WORKING |
+| 59 | `clean-pdf` | security | Clean PDF | .pdf → `.pdf` | WORKING |
 
 Notes:
-- `summarize-pdf` is an offline extractive summarizer (sentence scoring); it does not
-  call any external AI service. Scanned PDFs without selectable text need OCR first.
+- `summarize-pdf` is an offline extractive summarizer (sentence scoring); it does not call any external AI service. Scanned PDFs without selectable text need OCR first.
 - `protect-pdf` requires a password of at least 4 characters and uses AES-256.
-- `resize-image` preserves aspect ratio by default (`keep_aspect=1`), supports exact
-  `width × height` (`keep_aspect=0`), applies EXIF orientation, preserves alpha for
-  PNG, flattens CMYK/palette images safely, and enforces a 40 MP limit.
+- `resize-image` preserves aspect ratio by default (`keep_aspect=1`), supports exact `width × height` (`keep_aspect=0`), applies EXIF orientation, preserves alpha for PNG, flattens CMYK/palette images safely, and enforces a 40 MP limit.
 - `image-to-pdf` accepts multiple images and caps the combined decoded size at 80 MP.
-- Upload validation checks real content, not only the extension (image format,
-  PDF readability, OOXML archive structure, page count).
+- `pdf-to-docx` and `pdf-to-word` share a text-only extractor: paragraphs and page breaks, not layout, tables, headers or images.
+- `docx-to-pdf` and `pptx-to-pdf` are readable text/table fallbacks; layout, fonts, images, animations and exact pagination are not preserved.
+- `pdf-to-excel` extracts tables where detectable and falls back to text lines; `pdf-to-ppt` creates one slide per PDF page (with a visual snapshot where available).
+- `extract-form-data` can emit CSV or XLSX and includes page and field names.
+- Upload validation checks real content, not only the extension (image format, PDF readability, OOXML archive structure, page count).
 
 ## Requested but NOT IMPLEMENTED
 
 No button or route exists for these; they are not advertised as working.
 
 ### PDF
-Delete pages, reorder pages, add watermark, sign PDF, PDF to Excel, PDF to PowerPoint,
-PDF to CSV, PDF to HTML.
+- Sign PDF (certificate/signature fields)
+- PDF to CSV
+- Arbitrary page reorder (Reverse Page Order reverses the whole document; it does not reorder selected pages arbitrarily)
 
 ### Image
-Separate JPG-to-PDF and PNG-to-PDF tools (covered by multi-file `image-to-pdf`),
-separate JPG/PNG conversion variants (covered by the registered converters),
-image crop, image compress.
+- Image crop
+- Image compress
 
 ### Office
-Excel to PDF, HTML to PDF. Word to PDF and Excel/CSV conversions are covered by
-`docx-to-pdf`, `xlsx-to-csv` and `csv-to-xlsx`; PowerPoint to PDF is text-only.
+Nothing outstanding beyond the layout-fidelity limits noted above.
 
 ## BLOCKED BY INFRASTRUCTURE
 
@@ -81,9 +105,7 @@ Excel to PDF, HTML to PDF. Word to PDF and Excel/CSV conversions are covered by
 
 ## Dependency and licence audit
 
-All runtime dependencies are free and open source. "Commercial use" describes
-whether a closed-source commercial product can use the licence without extra
-obligations.
+All runtime dependencies are free and open source. "Commercial use" describes whether a closed-source commercial product can use the licence without extra obligations.
 
 | Dependency | Licence | Free | Commercial use | Render Linux | Notes |
 |---|---|---|---|---|---|
@@ -107,31 +129,24 @@ Optional tools that were evaluated but **not added**:
 | pytesseract | MIT | Yes | No without Tesseract | Not added |
 | LibreOffice | MPL-2.0 | Yes | **No** (system binary, heavy) | Not added; pure-Python fallbacks used |
 
-**Licence action required:** PyMuPDF is AGPL/commercial dual-licensed. A commercial
-closed-source deployment must either buy an Artifex commercial licence or comply
-with AGPL (including offering source to network users). A permissive migration path
-is `pypdfium2` (Apache-2.0, with BSD-licensed PDFium) plus `pypdf`, but that is an
-engine migration that must be fully re-tested.
+**Licence action required:** PyMuPDF is AGPL/commercial dual-licensed. A commercial closed-source deployment must either buy an Artifex commercial licence or comply with AGPL (including offering source to network users). A permissive migration path is `pypdfium2` (Apache-2.0, with BSD-licensed PDFium) plus `pypdf`, but that is an engine migration that must be fully re-tested.
 
 ## Free-first architecture
 
 - All conversion runs locally in the Flask process; no per-conversion paid API.
-- No Redis, paid queue or external conversion service. The job queue is in-process
-  with two worker threads per Gunicorn worker.
-- PostgreSQL (Neon) stores users, jobs, events and settings; files stay on the
-  Render local disk under `FILEORA_UPLOAD_ROOT` and expire on the retention schedule.
-- Free-tier safeguards: 50 MB per file, 40 MP per image, 80 MP per image-PDF batch,
-  validated content, bounded PostgreSQL pool, background conversion threads and
-  hourly cleanup.
-- Render free tier is CPU/RAM constrained and its disk is ephemeral; there is no
-  unlimited processing guarantee. Large PDFs at high DPI or OCR are not reliable
-  there without a paid plan or Docker with system packages.
+- No Redis, paid queue or external conversion service. The job queue is database-backed (PostgreSQL or SQLite) with atomic claiming and bounded retries.
+- PostgreSQL (Neon/Supabase) stores users, jobs, events and settings; files stay on the Render local disk under `FILEORA_UPLOAD_ROOT` and expire on the retention schedule.
+- Free-tier safeguards: 50 MB per file, 40 MP per image, 80 MP per image-PDF batch, validated content, bounded PostgreSQL pool, background conversion workers and hourly cleanup.
+- Render free tier is CPU/RAM constrained and its disk is ephemeral; there is no unlimited processing guarantee. Large PDFs at high DPI or OCR are not reliable there without a paid plan or Docker with system packages.
 
 ## Verification commands
 
 ```bash
 # SQLite
 python -m unittest discover -s tests -p "test_*.py"
+
+# Advanced tools only
+python -m unittest tests.test_advanced_tools -v
 
 # PostgreSQL (dedicated test database)
 $env:FILEORA_TEST_DATABASE_URL="postgresql://.../fileora_test"

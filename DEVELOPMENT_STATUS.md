@@ -110,6 +110,15 @@
 - All 21 tools verified with real files: 19 through the HTTP API on both engines, PPTX tools through the regression suite.
 - SQLite → PostgreSQL migration script tested twice (initial copy and idempotent rerun) against a real local PostgreSQL instance: users 2, jobs 73, events 236, settings 3, with no orphan jobs.
 
+### Latest addition: advanced organise/edit/convert tools
+- Added 18 tools: delete pages, add blank pages, reverse page order, split odd/even, duplicate pages, crop pages, clean PDF, add text, annotate PDF, add bookmarks, header/footer, flatten PDF, PDF to HTML, PDF to EPUB, PDF to social images, compare PDF, extract form data, and permissions PDF. Total registered tools: 59.
+- Implemented in `fileora/converters.py` and registered in `fileora/tools.py`; catalogue, category and icon wiring is in `web/lib/tools.ts`, `web/lib/tools-config.ts`, `web/app/tools/page.tsx` and `web/components/ui/ToolGlyph.tsx`.
+- `tests/test_advanced_tools.py` has 20 tests; all pass. An end-to-end smoke run submitted all 18 new tools through `/api/jobs`, polled to COMPLETED, downloaded and validated the outputs (PDF page counts, ZIP members, EPUB/HTML markers, encrypted permissions), and returned 200 for both `/<tool>` and `/tools/<tool>`.
+- Fixed a logging leak: Flask's lazy plain `StreamHandler` on `app.logger` could emit unredacted secrets to stderr. `configure_logging` now routes `app.logger` through the JSON handler with `propagate=False`; the redaction test and full suite pass.
+- `TOOL_REGISTRY.md` updated to 59 tools and accurate "not implemented" limits.
+
+Verification: full suite 288 tests OK (13 skipped), `npm run typecheck` OK, 18-tool API smoke OK.
+
 ## Remaining deployment steps (external)
 1. Deploy the latest `main` commit to Render, then confirm `/health` returns 200 and the sign-in page source contains no demo credentials.
 2. Set or verify these Render environment variables: `FILEORA_ENV=production` (recommended explicitly), `FILEORA_SECRET_KEY` (32+ random characters), `DATABASE_URL` (Supabase URI), `FILEORA_ADMIN_EMAIL`, `FILEORA_ADMIN_PASSWORD`, and `FILEORA_UPLOAD_ROOT`.

@@ -624,23 +624,21 @@ class FileoraRegressionTests(unittest.TestCase):
         self.assertGreaterEqual(len(bg_colours), 7, "tool covers should use distinct family colours")
 
         home = self.client.get("/").text
-        self.assertEqual(
-            home.count('class="tool-card__media tool-card__media--preview"'), len(TOOLS)
-        )
+        self.assertEqual(home.count('data-tool-card="true"'), len(TOOLS))
         self.assertIn('class="tool-card__content"', home)
         self.assertEqual(home.count('class="quick-card__cover"'), 3)
         self.assertEqual(home.count('class="quick-card__content"'), 3)
-        self.assertIn("assets/tools/merge-pdf.svg?v=4", home)
+        self.assertIn("/images/tools/merge-pdf.svg", home)
         self.assertNotIn('class="tool-card__logo"', home)
         self.assertNotIn('class="quick-card__logo"', home)
         self.assertNotIn("tool-card__scrim", home)
         self.assertNotIn("quick-card__scrim", home)
         self.assertIn("assets/logo-mark.svg", home)
         tools_page = self.client.get("/tools").text
-        self.assertEqual(
-            tools_page.count('class="tool-card__media tool-card__media--preview"'),
-            len(TOOLS),
+        self.assertGreaterEqual(
+            tools_page.count('data-tool-card="true"'), len(TOOLS)
         )
+        self.assertIn("Delete Pages", tools_page)
         tool_page = self.client.get("/tools/compress-pdf").text
         self.assertIn("tool-hero__media", tool_page)
         self.assertIn("tool-hero__media--preview", tool_page)

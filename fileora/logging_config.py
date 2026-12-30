@@ -258,6 +258,17 @@ def configure_logging(app: Any) -> None:
         handler.setLevel(level)
         handler.setFormatter(formatter)
         root.setLevel(level)
+    # Flask lazily attaches a plain StreamHandler to app.logger. Route that
+    # logger through the JSON handler instead, otherwise a log line can reach
+    # stderr unredacted before it reaches the root handler.
+    app_logger = app.logger
+    for existing in list(app_logger.handlers):
+        if not getattr(existing, "_fileora_json_handler", False):
+            app_logger.removeHandler(existing)
+    if not any(getattr(item, "_fileora_json_handler", False) for item in app_logger.handlers):
+        app_logger.addHandler(handler)
+    app_logger.setLevel(level)
+    app_logger.propagate = False
     # Keep noisy third-party access loggers from duplicating our access line.
     for name in ("werkzeug",):
         logging.getLogger(name).setLevel(max(level, logging.WARNING))

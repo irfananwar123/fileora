@@ -6,7 +6,9 @@ progress only after a concrete unit of work has completed.
 
 from __future__ import annotations
 
+import base64
 import csv
+import difflib
 import html as html_lib
 import io
 import os
@@ -165,6 +167,53 @@ def _parse_pages(raw: str, page_count: int) -> set[int]:
     if not pages:
         raise ValueError("No valid pages were selected.")
     return pages
+
+
+def _ordered_pages(raw: str, page_count: int) -> list[int]:
+    """Parse '1,3-5' into an ordered 0-based list, preserving the written order."""
+    raw = (raw or "").strip()
+    if not raw:
+        return list(range(page_count))
+    pages: list[int] = []
+    seen: set[int] = set()
+    for part in raw.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if "-" in part:
+            start, end = part.split("-", 1)
+            if not start.isdigit() or not end.isdigit():
+                raise ValueError(f"Invalid page range: {part}")
+            low, high = int(start), int(end)
+            if low < 1 or high > page_count or low > high:
+                raise ValueError(f"Page range {part} is outside this document.")
+            indices = range(low - 1, high)
+        elif part.isdigit():
+            page = int(part)
+            if page < 1 or page > page_count:
+                raise ValueError(f"Page {page} does not exist in this document.")
+            indices = [page - 1]
+        else:
+            raise ValueError(f"Invalid page number: {part}")
+        for index in indices:
+            if index not in seen:
+                seen.add(index)
+                pages.append(index)
+    if not pages:
+        raise ValueError("No valid pages were selected.")
+    return pages
+
+
+def _hex_rgb(value: str) -> tuple[float, float, float]:
+    value = (value or "").strip().lstrip("#")
+    if len(value) == 3:
+        value = "".join(ch * 2 for ch in value)
+    if len(value) != 6:
+        return (0.1, 0.1, 0.12)
+    try:
+        return (int(value[0:2], 16) / 255, int(value[2:4], 16) / 255, int(value[4:6], 16) / 255)
+    except ValueError:
+        return (0.1, 0.1, 0.12)
 
 
 def _text_document_to_pdf(lines: list[str], output: str, title: str) -> None:
@@ -1400,6 +1449,615 @@ def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
         progress_cb(90, "ID card PDF created")
         return target, "id-card.pdf"
 
+    if operation == "delete_pages":
+        doc = fitz.open(first)
+        out = None
+        try:
+            if doc.needs_pass:
+                raise ValueError("This PDF is password protected. Unlock it first.")
+            total = doc.page_count
+            doomed = set(_parse_pages(str(options.get("pages") or ""), total))
+            if not doomed:
+                raise ValueError("Select at least one page to delete.")
+            keep = [index for index in range(total) if index not in doomed]
+            if not keep:
+                raise ValueError("That would remove every page. Keep at least one page.")
+            out = fitz.open()
+            for index in keep:
+                _check(cancel_cb)
+                out.insert_pdf(doc, from_page=index, to_page=index)
+            target = _output_path(out_dir, f"{_stem(first)}-deleted.pdf")
+            out.save(target, deflate=True, garbage=4)
+            progress_cb(90, f"Removed {len(doomed)} page(s), kept {len(keep)}")
+            return target, f"{_stem(first)}-deleted.pdf"
+        finally:
+            if out is not None:
+                out.close()
+            doc.close()
+
+    if operation == "add_blank_pages":
+        reader = PdfReader(first)
+        if reader.is_encrypted and reader.decrypt("") == 0:
+            raise ValueError("This PDF is password protected. Unlock it first.")
+        size = str(options.get("size") or "a4").strip().lower()
+        if size == "custom":
+            try:
+                width_mm = float(options.get("width_mm") or 210)
+                height_mm = float(options.get("height_mm") or 297)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Custom page size must be numbers in millimetres.") from exc
+        elif size == "letter":
+            width_mm, height_mm = 215.9, 279.4
+        else:
+            width_mm, height_mm = 210.0, 297.0
+        width_pt, height_pt = width_mm * 72 / 25.4, height_mm * 72 / 25.4
+        raw_positions = str(options.get("pages") or "").strip()
+        positions = set(_ordered_pages(raw_positions, len(reader.pages))) if raw_positions else set()
+        append_blank = not raw_positions
+        writer = PdfWriter()
+        for index in range(len(reader.pages)):
+            _check(cancel_cb)
+            if index in positions:
+                writer.add_blank_page(width_pt, height_pt)
+            writer.add_page(reader.pages[index])
+            progress_cb(50 + int(40 * (index + 1) / max(1, len(reader.pages))), f"Placed page {index + 1}")
+        if append_blank:
+            writer.add_blank_page(width_pt, height_pt)
+        target = _output_path(out_dir, f"{_stem(first)}-blanks.pdf")
+        with open(target, "wb") as handle:
+            writer.write(handle)
+        progress_cb(90, f"Added {len(positions) + (1 if append_blank else 0)} blank page(s)")
+        return target, f"{_stem(first)}-blanks.pdf"
+
+    if operation == "reverse_pages":
+        reader = PdfReader(first)
+        if reader.is_encrypted and reader.decrypt("") == 0:
+            raise ValueError("This PDF is password protected. Unlock it first.")
+        writer = PdfWriter()
+        for index in range(len(reader.pages) - 1, -1, -1):
+            _check(cancel_cb)
+            writer.add_page(reader.pages[index])
+        target = _output_path(out_dir, f"{_stem(first)}-reversed.pdf")
+        with open(target, "wb") as handle:
+            writer.write(handle)
+        progress_cb(90, "Page order reversed")
+        return target, f"{_stem(first)}-reversed.pdf"
+
+    if operation == "split_odd_even":
+        reader = PdfReader(first)
+        if reader.is_encrypted and reader.decrypt("") == 0:
+            raise ValueError("This PDF is password protected. Unlock it first.")
+        mode = str(options.get("mode") or "odd").strip().lower()
+        if mode not in {"odd", "even"}:
+            raise ValueError("Choose odd or even pages.")
+        target = _output_path(out_dir, f"{_stem(first)}-{mode}-pages.zip")
+        with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+            for label, indices in (
+                ("odd", [i for i in range(len(reader.pages)) if i % 2 == 0]),
+                ("even", [i for i in range(len(reader.pages)) if i % 2 == 1]),
+            ):
+                if mode != label:
+                    continue
+                if not indices:
+                    raise ValueError(f"This document has no {label} pages.")
+                writer = PdfWriter()
+                for index in indices:
+                    writer.add_page(reader.pages[index])
+                buffer = io.BytesIO()
+                writer.write(buffer)
+                archive.writestr(f"{_stem(first)}-{label}-pages.pdf", buffer.getvalue())
+                progress_cb(80, f"Collected {label} pages")
+        progress_cb(90, f"Split into {mode} pages")
+        return target, f"{_stem(first)}-{mode}-pages.zip"
+
+    if operation == "add_text":
+        doc = fitz.open(first)
+        try:
+            if doc.needs_pass:
+                raise ValueError("This PDF is password protected. Unlock it first.")
+            text = str(options.get("text") or "").strip()
+            if not text:
+                raise ValueError("Type the text you want to add.")
+            position = str(options.get("position") or "bottom-center").strip().lower()
+            try:
+                font_size = max(6, min(72, int(float(options.get("font_size") or 12))))
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Font size must be a number.") from exc
+            color = _hex_rgb(str(options.get("color") or "#111111"))
+            pages = _parse_pages(str(options.get("pages") or ""), doc.page_count)
+            margin = 26.0
+            for index in range(doc.page_count):
+                if index not in pages:
+                    continue
+                page = doc.load_page(index)
+                rect = page.rect
+                if position.startswith("top"):
+                    box = fitz.Rect(margin, margin, rect.width - margin, margin + font_size * 2.4)
+                    align = 1 if position.endswith("center") else (2 if position.endswith("right") else 0)
+                elif position.startswith("bottom"):
+                    box = fitz.Rect(margin, rect.height - margin - font_size * 2.4, rect.width - margin, rect.height - margin)
+                    align = 1 if position.endswith("center") else (2 if position.endswith("right") else 0)
+                else:
+                    box = fitz.Rect(margin, rect.height / 2 - font_size * 1.2, rect.width - margin, rect.height / 2 + font_size * 1.2)
+                    align = 1 if position.endswith("center") else (2 if position.endswith("right") else 0)
+                page.insert_textbox(box, text, fontsize=font_size, fontname="helv", color=color, align=align)
+                progress_cb(50 + int(40 * (index + 1) / doc.page_count), f"Added text to page {index + 1}")
+            target = _output_path(out_dir, f"{_stem(first)}-text.pdf")
+            doc.save(target, deflate=True, garbage=4)
+            progress_cb(90, "Text added")
+            return target, f"{_stem(first)}-text.pdf"
+        finally:
+            doc.close()
+
+    if operation == "annotate_pdf":
+        doc = fitz.open(first)
+        try:
+            if doc.needs_pass:
+                raise ValueError("This PDF is password protected. Unlock it first.")
+            needle = str(options.get("text") or "").strip()
+            if not needle:
+                raise ValueError("Enter the text you want to highlight, underline or strike through.")
+            kind = str(options.get("annotation") or "highlight").strip().lower()
+            if kind not in {"highlight", "underline", "strikeout"}:
+                raise ValueError("Choose highlight, underline or strikeout.")
+            color = {"yellow": (1, 1, 0), "red": (1, 0.25, 0.25), "green": (0.25, 1, 0.4), "blue": (0.2, 0.45, 1)}.get(
+                str(options.get("color") or "yellow").lower(), (1, 1, 0)
+            )
+            pages = _parse_pages(str(options.get("pages") or ""), doc.page_count)
+            hits = 0
+            for index in range(doc.page_count):
+                if index not in pages:
+                    continue
+                page = doc.load_page(index)
+                for rect in page.search_for(needle):
+                    _check(cancel_cb)
+                    if kind == "underline":
+                        annot = page.add_underline_annot(rect)
+                    elif kind == "strikeout":
+                        annot = page.add_strikeout_annot(rect)
+                    else:
+                        annot = page.add_highlight_annot(rect)
+                    try:
+                        annot.set_colors(stroke=color)
+                        annot.update()
+                    except Exception:
+                        pass
+                    hits += 1
+                progress_cb(50 + int(40 * (index + 1) / doc.page_count), f"Scanned page {index + 1}")
+            if not hits:
+                raise ValueError(f"No match found for “{needle}”. Check the spelling or choose other pages.")
+            target = _output_path(out_dir, f"{_stem(first)}-annotated.pdf")
+            doc.save(target, deflate=True, garbage=4)
+            progress_cb(90, f"Applied {kind} to {hits} match(es)")
+            return target, f"{_stem(first)}-annotated.pdf"
+        finally:
+            doc.close()
+
+    if operation == "bookmarks_pdf":
+        doc = fitz.open(first)
+        try:
+            if doc.needs_pass:
+                raise ValueError("This PDF is password protected. Unlock it first.")
+            mode = str(options.get("mode") or "auto").strip().lower()
+            toc: list[list[object]] = []
+            for index in range(doc.page_count):
+                page = doc.load_page(index)
+                title = ""
+                if mode == "pages":
+                    title = f"Page {index + 1}"
+                else:
+                    best_size = 0.0
+                    best_text = ""
+                    for block in page.get_text("dict").get("blocks", []):
+                        for line in block.get("lines", []):
+                            for span in line.get("spans", []):
+                                text = (span.get("text") or "").strip()
+                                if not text:
+                                    continue
+                                size = float(span.get("size") or 0)
+                                if size >= best_size:
+                                    best_size = size
+                                    best_text = text
+                    title = best_text[:160]
+                if not title:
+                    title = page.get_text("text")[:160].strip()
+                if title:
+                    toc.append([1, title, index + 1])
+            if not toc:
+                raise ValueError("No text was found, so there is nothing to bookmark.")
+            doc.set_toc(toc)
+            target = _output_path(out_dir, f"{_stem(first)}-bookmarks.pdf")
+            doc.save(target, deflate=True, garbage=4)
+            progress_cb(90, f"Added {len(toc)} bookmark(s)")
+            return target, f"{_stem(first)}-bookmarks.pdf"
+        finally:
+            doc.close()
+
+    if operation == "header_footer":
+        doc = fitz.open(first)
+        try:
+            if doc.needs_pass:
+                raise ValueError("This PDF is password protected. Unlock it first.")
+            text = str(options.get("text") or "").strip()
+            if not text:
+                raise ValueError("Type a header or footer text.")
+            position = str(options.get("position") or "footer").strip().lower()
+            if position not in {"header", "footer"}:
+                raise ValueError("Choose header or footer.")
+            placement = str(options.get("placement") or "center").strip().lower()
+            show_numbers = str(options.get("page_numbers") or "1") == "1"
+            try:
+                font_size = max(6, min(48, int(float(options.get("font_size") or 9))))
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Font size must be a number.") from exc
+            color = _hex_rgb(str(options.get("color") or "#444444"))
+            pages = _parse_pages(str(options.get("pages") or ""), doc.page_count)
+            margin = 30.0
+            for index in range(doc.page_count):
+                if index not in pages:
+                    continue
+                page = doc.load_page(index)
+                rect = page.rect
+                label = text
+                if show_numbers:
+                    label = f"{text}  ·  Page {index + 1} of {doc.page_count}" if text else f"Page {index + 1} of {doc.page_count}"
+                if position == "header":
+                    box = fitz.Rect(margin, margin, rect.width - margin, margin + font_size * 2.2)
+                    line_y = margin + font_size * 2.6
+                else:
+                    box = fitz.Rect(margin, rect.height - margin - font_size * 2.2, rect.width - margin, rect.height - margin)
+                    line_y = rect.height - margin - font_size * 2.8
+                align = 1 if placement == "center" else (2 if placement == "right" else 0)
+                page.insert_textbox(box, label, fontsize=font_size, fontname="helv", color=color, align=align)
+                if str(options.get("line") or "0") == "1":
+                    page.draw_line(fitz.Point(margin, line_y), fitz.Point(rect.width - margin, line_y), color=color, width=0.6)
+                progress_cb(50 + int(40 * (index + 1) / doc.page_count), f"Added {position} to page {index + 1}")
+            target = _output_path(out_dir, f"{_stem(first)}-header-footer.pdf")
+            doc.save(target, deflate=True, garbage=4)
+            progress_cb(90, "Header/footer added")
+            return target, f"{_stem(first)}-header-footer.pdf"
+        finally:
+            doc.close()
+
+    if operation == "flatten_pdf":
+        doc = fitz.open(first)
+        try:
+            if doc.needs_pass:
+                raise ValueError("This PDF is password protected. Unlock it first.")
+            doc.bake()
+            target = _output_path(out_dir, f"{_stem(first)}-flattened.pdf")
+            doc.save(target, deflate=True, garbage=4)
+            progress_cb(90, "Annotations and form fields flattened")
+            return target, f"{_stem(first)}-flattened.pdf"
+        finally:
+            doc.close()
+
+    if operation == "pdf_to_html":
+        doc = fitz.open(first)
+        try:
+            include_images = str(options.get("images") or "0") == "1"
+            sections: list[str] = []
+            for index in range(doc.page_count):
+                page = doc.load_page(index)
+                body: list[str] = []
+                for block in page.get_text("dict").get("blocks", []):
+                    if block.get("type") == 1:
+                        if include_images:
+                            for image in block.get("images", []):
+                                raw = image.get("image") or b""
+                                if not raw:
+                                    continue
+                                ext = (image.get("ext") or "png").lower()
+                                if ext not in {"png", "jpeg", "jpg", "webp"}:
+                                    ext = "png"
+                                b64 = base64.b64encode(raw).decode("ascii")
+                                body.append(f'<img class="pdf-image" src="data:image/{ext};base64,{b64}" alt="Page {index + 1} image" />')
+                        continue
+                    text = "".join(span.get("text") or "" for line in block.get("lines", []) for span in line.get("spans", []))
+                    if text.strip():
+                        body.append(f"<p>{html_lib.escape(text)}</p>")
+                uris: list[str] = []
+                for link in page.get_links() or []:
+                    uri = link.get("uri")
+                    if uri and uri not in uris:
+                        uris.append(uri)
+                link_html = ""
+                if uris:
+                    items = "".join(
+                        f'<a href="{html_lib.escape(uri, quote=True)}" rel="noopener noreferrer" target="_blank">{html_lib.escape(uri)}</a>'
+                        for uri in uris
+                    )
+                    link_html = f'<div class="pdf-links"><strong>Links on this page</strong>{items}</div>'
+                sections.append(
+                    f'<section class="pdf-page" data-page="{index + 1}">'
+                    + "".join(body)
+                    + link_html
+                    + "</section>"
+                )
+            title = html_lib.escape(_stem(first))
+            document = (
+                "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\" />"
+                "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />"
+                f"<title>{title}</title><style>"
+                "body{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.6;color:#14181f;background:#fff;margin:0}"
+                ".wrap{max-width:820px;margin:0 auto;padding:48px 24px 80px}"
+                "h1{font-size:2rem;margin:0 0 24px}.pdf-page{margin:0 0 44px;padding-bottom:32px;border-bottom:1px solid #e6e8ec}"
+                ".pdf-page p{margin:0 0 12px;white-space:pre-wrap}"
+                ".pdf-image{max-width:100%;height:auto;margin:12px 0;border-radius:8px}"
+                ".pdf-links{margin-top:16px;font-size:.9rem}.pdf-links a{display:block;word-break:break-all;color:#1d4ed8}"
+                "@media(max-width:600px){body{font-size:15px}.wrap{padding:28px 16px 60px}}"
+                "</style></head><body><div class=\"wrap\">"
+                f"<h1>{title}</h1>"
+                + "".join(sections)
+                + "</div></body></html>"
+            )
+            target = _output_path(out_dir, f"{_stem(first)}.html")
+            Path(target).write_text(document, encoding="utf-8")
+            progress_cb(90, f"Exported {doc.page_count} page(s) to HTML")
+            return target, f"{_stem(first)}.html"
+        finally:
+            doc.close()
+
+    if operation == "pdf_to_epub":
+        doc = fitz.open(first)
+        try:
+            if doc.needs_pass:
+                raise ValueError("This PDF is password protected. Unlock it first.")
+            try:
+                chapter_size = max(1, min(20, int(float(options.get("chapter_size") or 4))))
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Chapter size must be a whole number of pages.") from exc
+            title = str(options.get("title") or "").strip() or _stem(first).replace("-", " ").replace("_", " ").title()
+            chapters: list[tuple[str, str]] = []
+            for start in range(0, doc.page_count, chapter_size):
+                part_number = start // chapter_size + 1
+                body: list[str] = []
+                for index in range(start, min(start + chapter_size, doc.page_count)):
+                    page = doc.load_page(index)
+                    body.append(f"<h1>Page {index + 1}</h1>")
+                    for block in page.get_text("dict").get("blocks", []):
+                        if block.get("type") != 0:
+                            continue
+                        text = "".join(
+                            span.get("text") or "" for line in block.get("lines", []) for span in line.get("spans", [])
+                        ).strip()
+                        if text:
+                            body.append(f"<p>{html_lib.escape(text)}</p>")
+                chapters.append((f"chapter-{part_number:03d}.xhtml", "".join(body)))
+            manifest = "\n".join(
+                f'  <item id="ch{i}" href="{href}" media-type="application/xhtml+xml"/>' for i, (href, _) in enumerate(chapters, start=1)
+            )
+            spine = "\n".join(f'    <itemref idref="ch{i}"/>' for i in range(1, len(chapters) + 1))
+            opf = (
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="fileora-id">\n'
+                "  <metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n"
+                f"    <dc:identifier id=\"fileora-id\">fileora-{_stem(first)}</dc:identifier>\n"
+                f"    <dc:title>{html_lib.escape(title)}</dc:title>\n"
+                "    <dc:language>en</dc:language>\n"
+                "    <dc:creator>Fileora</dc:creator>\n"
+                "  </metadata>\n"
+                "  <manifest>\n"
+                '    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>\n'
+                f"{manifest}\n"
+                "  </manifest>\n"
+                "  <spine>\n"
+                f"{spine}\n"
+                "  </spine>\n"
+                "</package>\n"
+            )
+            nav_body = "".join(
+                f'<li><a href="{href}">Chapter {i}</a></li>' for i, (href, _) in enumerate(chapters, start=1)
+            )
+            nav = (
+                "<!doctype html><html xmlns=\"http://www.w3.org/1999/xhtml\"><head><meta charset=\"utf-8\"/>"
+                f"<title>{html_lib.escape(title)}</title></head><body><nav epub:type=\"toc\" id=\"toc\">"
+                f"<h1>{html_lib.escape(title)}</h1><ol>{nav_body}</ol></nav></body></html>"
+            )
+            toc_ncx = (
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">\n'
+                "  <head><meta name=\"dtb:uid\" content=\"fileora\"/></head>\n"
+                "  <docTitle><text>Fileora</text></docTitle>\n"
+                "  <navMap>\n"
+                + "".join(
+                    f'    <navPoint id="np{i}" playOrder="{i}"><navLabel><text>Chapter {i}</text></navLabel>'
+                    f'<content href="{href}"/></navPoint>\n'
+                    for i, (href, _) in enumerate(chapters, start=1)
+                )
+                + "  </navMap>\n</ncx>\n"
+            )
+            target = _output_path(out_dir, f"{_stem(first)}.epub")
+            with zipfile.ZipFile(target, "w") as archive:
+                archive.writestr("mimetype", "application/epub+zip", compress_type=zipfile.ZIP_STORED)
+                archive.writestr("META-INF/container.xml", (
+                    '<?xml version="1.0" encoding="UTF-8"?>'
+                    '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+                    '<rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>'
+                    "</rootfiles></container>"
+                ))
+                archive.writestr("OEBPS/content.opf", opf)
+                archive.writestr("OEBPS/nav.xhtml", nav)
+                archive.writestr("OEBPS/toc.ncx", toc_ncx)
+                for href, body in chapters:
+                                    page_html = (
+                                        '<?xml version="1.0" encoding="UTF-8"?>'
+                                        '<html xmlns="http://www.w3.org/1999/xhtml"><head><meta charset="utf-8"/>'
+                                        f"<title>{html_lib.escape(title)}</title></head><body>{''.join(body)}</body></html>"
+                                    )
+                                    archive.writestr(f"OEBPS/{href}", page_html)
+            progress_cb(90, f"Created EPUB with {len(chapters)} chapter(s)")
+            return target, f"{_stem(first)}.epub"
+        finally:
+            doc.close()
+
+    if operation == "pdf_to_social":
+        doc = fitz.open(first)
+        try:
+            if doc.needs_pass:
+                raise ValueError("This PDF is password protected. Unlock it first.")
+            sizes = {"story": (1080, 1920), "post": (1080, 1350), "banner": (1200, 630)}
+            width, height = sizes.get(str(options.get("size") or "story").lower(), sizes["story"])
+            output_format = str(options.get("format") or "jpg").lower()
+            quality = max(60, min(95, int(float(options.get("quality") or 90))))
+            target = _output_path(out_dir, f"{_stem(first)}-social.zip")
+            with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+                for index in range(doc.page_count):
+                    _check(cancel_cb)
+                    page = doc.load_page(index)
+                    rect = page.rect
+                    scale = min(width / rect.width, height / rect.height)
+                    pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
+                    image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+                    canvas_image = Image.new("RGB", (width, height), (255, 255, 255))
+                    x = (width - image.width) // 2
+                    y = (height - image.height) // 2
+                    canvas_image.paste(image, (x, y))
+                    buffer = io.BytesIO()
+                    if output_format == "png":
+                        canvas_image.save(buffer, format="PNG", optimize=True)
+                        extension = "png"
+                    else:
+                        canvas_image.save(buffer, format="JPEG", quality=quality, optimize=True)
+                        extension = "jpg"
+                    archive.writestr(f"{_stem(first)}-page-{index + 1:03d}.{extension}", buffer.getvalue())
+                    progress_cb(50 + int(40 * (index + 1) / doc.page_count), f"Sized page {index + 1}")
+            progress_cb(90, "Social images ready")
+            return target, f"{_stem(first)}-social.zip"
+        finally:
+            doc.close()
+
+    if operation == "compare_pdf":
+        if len(paths) != 2:
+            raise ValueError("Compare PDF needs exactly two files: the original and the revised copy.")
+        first_doc = fitz.open(paths[0])
+        second_doc = fitz.open(paths[1])
+        try:
+            left = [page.get_text("text") for page in first_doc]
+            right = [page.get_text("text") for page in second_doc]
+            rows: list[str] = []
+            added = removed = 0
+            for index in range(max(len(left), len(right))):
+                old = left[index] if index < len(left) else ""
+                new = right[index] if index < len(right) else ""
+                diff = list(difflib.unified_diff(old.splitlines(), new.splitlines(), fromfile=f"Page {index + 1} (original)", tofile=f"Page {index + 1} (revised)", lineterm=""))
+                if not diff:
+                    continue
+                added += sum(1 for line in diff if line.startswith("+") and not line.startswith("+++"))
+                removed += sum(1 for line in diff if line.startswith("-") and not line.startswith("---"))
+                highlighted = " ".join(
+                    f'<span class="{"ins" if line.startswith("+") and not line.startswith("+++") else "del" if line.startswith("-") and not line.startswith("---") else "ctx"}">{html_lib.escape(line)}</span>'
+                    for line in diff
+                )
+                rows.append(f'<section class="diff-page"><h3>Page {index + 1}</h3><pre>{highlighted}</pre></section>')
+            if not rows:
+                rows = ['<section class="diff-page"><h3>No text differences</h3><p>The two PDFs have the same extractable text.</p></section>']
+            document = (
+                "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\" />"
+                "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />"
+                "<title>PDF comparison</title><style>"
+                "body{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#14181f;background:#f6f7f9;margin:0}"
+                ".wrap{max-width:980px;margin:0 auto;padding:40px 24px 80px}"
+                "h1{font-size:2rem;margin:0 0 8px}.meta{color:#5b6270;margin:0 0 24px}"
+                ".stats{display:flex;gap:12px;flex-wrap:wrap;margin:0 0 28px}.stats div{background:#fff;border:1px solid #e3e6eb;border-radius:14px;padding:14px 18px;min-width:140px}"
+                ".stats strong{display:block;font-size:1.5rem}.diff-page{background:#fff;border:1px solid #e3e6eb;border-radius:14px;padding:20px;margin:0 0 20px;overflow:auto}"
+                "pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:1.55;margin:0;white-space:pre-wrap}"
+                ".ins{background:#e7f8ed}.del{background:#fdecec}.ctx{color:#4b5260}"
+                "</style></head><body><div class=\"wrap\">"
+                "<h1>PDF comparison</h1>"
+                f'<p class="meta">{html_lib.escape(_stem(paths[0]))} compared with {html_lib.escape(_stem(paths[1]))}</p>'
+                f'<div class="stats"><div><strong>{len(rows)}</strong><span>changed page(s)</span></div>'
+                f'<div><strong>{added}</strong><span>line(s) added</span></div><div><strong>{removed}</strong><span>line(s) removed</span></div></div>'
+                + "".join(rows)
+                + "</div></body></html>"
+            )
+            target = _output_path(out_dir, f"{_stem(first)}-compare.html")
+            Path(target).write_text(document, encoding="utf-8")
+            progress_cb(90, f"Compared {len(left)} and {len(right)} page(s)")
+            return target, f"{_stem(first)}-compare.html"
+        finally:
+            first_doc.close()
+            second_doc.close()
+
+    if operation == "extract_form_data":
+        doc = fitz.open(first)
+        try:
+            if doc.needs_pass:
+                raise ValueError("This PDF is password protected. Unlock it first.")
+            rows: list[tuple[str, ...]] = [("Page", "Field", "Value", "Type")]
+            for index in range(doc.page_count):
+                page = doc.load_page(index)
+                for widget in page.widgets() or []:
+                    rows.append((
+                        str(index + 1),
+                        str(widget.field_name or ""),
+                        str(widget.field_value or ""),
+                        str(widget.field_type_string or "Text"),
+                    ))
+            if len(rows) <= 1:
+                raise ValueError("This PDF has no fillable form fields.")
+            output_format = str(options.get("format") or "csv").strip().lower()
+            sheet = str(options.get("sheet") or "Form data")[:31] or "Form data"
+            if output_format == "xlsx":
+                workbook = Workbook()
+                active = workbook.active
+                active.title = sheet
+                for row in rows:
+                    active.append(list(row))
+                for column in active.columns:
+                    length = max(len(str(cell.value)) if cell.value is not None else 0 for cell in column)
+                    active.column_dimensions[column[0].column_letter].width = min(80, max(12, length + 2))
+                target = _output_path(out_dir, f"{_stem(first)}-form-data.xlsx")
+                workbook.save(target)
+                workbook.close()
+            else:
+                target = _output_path(out_dir, f"{_stem(first)}-form-data.csv")
+                with open(target, "w", encoding="utf-8-sig", newline="") as handle:
+                    writer = csv.writer(handle)
+                    writer.writerows(rows)
+            progress_cb(90, f"Exported {len(rows) - 1} field(s)")
+            return target, Path(target).name
+        finally:
+            doc.close()
+
+    if operation == "permissions_pdf":
+        from pypdf.constants import UserAccessPermissions
+
+        reader = PdfReader(first)
+        if reader.is_encrypted:
+            raise ValueError("This PDF is already password protected. Unlock it first.")
+        user_password = str(options.get("user_password") or "")
+        owner_password = str(options.get("owner_password") or "") or user_password
+        if len(user_password) < 4:
+            raise ValueError("The user password must be at least 4 characters.")
+        flags = UserAccessPermissions(0)
+        if str(options.get("allow_print") or "1") == "1":
+            flags |= UserAccessPermissions.PRINT
+        if str(options.get("allow_copy") or "0") == "1":
+            flags |= UserAccessPermissions.EXTRACT | UserAccessPermissions.EXTRACT_TEXT_AND_GRAPHICS
+        if str(options.get("allow_modify") or "0") == "1":
+            flags |= UserAccessPermissions.MODIFY | UserAccessPermissions.ADD_OR_MODIFY
+        if str(options.get("allow_annotate") or "0") == "1":
+            flags |= UserAccessPermissions.ADD_OR_MODIFY
+        if str(options.get("allow_forms") or "0") == "1":
+            flags |= UserAccessPermissions.FILL_FORM_FIELDS
+        writer = PdfWriter()
+        for page in reader.pages:
+            writer.add_page(page)
+        if reader.metadata:
+            writer.add_metadata({key: value for key, value in reader.metadata.items() if value is not None})
+        writer.encrypt(
+            user_password,
+            owner_password,
+            permissions_flag=flags,
+            algorithm="AES-256",
+        )
+        target = _output_path(out_dir, f"{_stem(first)}-protected.pdf")
+        with open(target, "wb") as handle:
+            writer.write(handle)
+        progress_cb(90, "PDF encrypted with permissions")
+        return target, f"{_stem(first)}-protected.pdf"
+
     if operation == "xlsx_to_csv":
         workbook = load_workbook(first, read_only=True, data_only=True)
         try:
@@ -1416,5 +2074,102 @@ def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
             return target, Path(target).name
         finally:
             workbook.close()
+
+    if operation == "duplicate_pages":
+        doc = fitz.open(first)
+        out = None
+        try:
+            if doc.needs_pass:
+                raise ValueError("This PDF is password protected. Unlock it first.")
+            total = doc.page_count
+            raw = str(options.get("pages") or "").strip()
+            targets = set(_parse_pages(raw, total)) if raw else set(range(total))
+            if not targets:
+                raise ValueError("Select at least one page to duplicate.")
+            out = fitz.open()
+            for index in range(total):
+                _check(cancel_cb)
+                out.insert_pdf(doc, from_page=index, to_page=index)
+                if index in targets:
+                    out.insert_pdf(doc, from_page=index, to_page=index)
+                progress_cb(50 + int(40 * (index + 1) / max(1, total)), f"Processed page {index + 1}")
+            target = _output_path(out_dir, f"{_stem(first)}-duplicated.pdf")
+            out.save(target, deflate=True, garbage=4)
+            progress_cb(90, f"Duplicated {len(targets)} page(s)")
+            return target, f"{_stem(first)}-duplicated.pdf"
+        finally:
+            if out is not None:
+                out.close()
+            doc.close()
+
+    if operation == "crop_pages":
+        doc = fitz.open(first)
+        out = None
+        try:
+            if doc.needs_pass:
+                raise ValueError("This PDF is password protected. Unlock it first.")
+            total = doc.page_count
+            raw = str(options.get("pages") or "").strip()
+            targets = set(_parse_pages(raw, total)) if raw else set(range(total))
+            mode = str(options.get("mode") or "cropbox").strip().lower()
+            try:
+                left = float(options.get("left_mm") or 0) * 72 / 25.4
+                top = float(options.get("top_mm") or 0) * 72 / 25.4
+                right = float(options.get("right_mm") or 0) * 72 / 25.4
+                bottom = float(options.get("bottom_mm") or 0) * 72 / 25.4
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Crop values must be numbers in millimetres.") from exc
+            if min(left, top, right, bottom) < 0:
+                raise ValueError("Crop values cannot be negative.")
+            for index in sorted(targets):
+                page = doc[index]
+                rect = page.rect
+                if left + right >= rect.width or top + bottom >= rect.height:
+                    raise ValueError(f"Cropping page {index + 1} would remove the entire page.")
+                new_rect = fitz.Rect(rect.x0 + left, rect.y0 + top, rect.x1 - right, rect.y1 - bottom)
+                page.set_cropbox(new_rect)
+                if mode == "trim":
+                    page.set_mediabox(new_rect)
+            out = fitz.open()
+            for index in range(total):
+                _check(cancel_cb)
+                out.insert_pdf(doc, from_page=index, to_page=index)
+                progress_cb(50 + int(40 * (index + 1) / max(1, total)), f"Cropped page {index + 1}")
+            target = _output_path(out_dir, f"{_stem(first)}-cropped.pdf")
+            out.save(target, deflate=True, garbage=4)
+            progress_cb(90, f"Cropped {len(targets)} page(s)")
+            return target, f"{_stem(first)}-cropped.pdf"
+        finally:
+            if out is not None:
+                out.close()
+            doc.close()
+
+    if operation == "clean_pdf":
+        doc = fitz.open(first)
+        out = None
+        try:
+            if doc.needs_pass:
+                raise ValueError("This PDF is password protected. Unlock it first.")
+            if str(options.get("remove_metadata") or "0") == "1":
+                doc.set_metadata({})
+            if str(options.get("remove_annotations") or "0") == "1":
+                for page in doc:
+                    for annot in list(page.annots() or []):
+                        page.delete_annot(annot)
+            if str(options.get("remove_links") or "0") == "1":
+                for page in doc:
+                    for link in list(page.get_links() or []):
+                        page.delete_link(link)
+            if str(options.get("remove_attachments") or "0") == "1":
+                for name in list(doc.embfile_names() or []):
+                    doc.embfile_del(name)
+            target = _output_path(out_dir, f"{_stem(first)}-clean.pdf")
+            doc.save(target, deflate=True, garbage=4, clean=True)
+            progress_cb(90, "Cleaned PDF")
+            return target, f"{_stem(first)}-clean.pdf"
+        finally:
+            if out is not None:
+                out.close()
+            doc.close()
 
     raise ValueError(f"No converter is implemented for {operation}.")
