@@ -149,15 +149,16 @@ def tool_detail(tool_id: str):
 def root_tool(tool_id: str):
     if not SAFE_TOOL_ID.fullmatch(tool_id):
         abort(404)
-    studio_candidate = STUDIO_EXPORT / f"{tool_id}.html"
-    known = studio_candidate.is_file() or tool_id in TOOL_MAP
+    studio_candidate = STUDIO_EXPORT / "tools" / f"{tool_id}.html"
+    root_candidate = STUDIO_EXPORT / f"{tool_id}.html"
+    known = studio_candidate.is_file() or root_candidate.is_file() or tool_id in TOOL_MAP
     if not known:
         abort(404)
     if current_user() is None and tool_id not in GUEST_TOOL_IDS:
         return redirect(
             url_for("routes.login", next=f"/{tool_id}", locked="1")
         )
-    studio = render_studio(f"{tool_id}.html")
+    studio = render_studio("tools", f"{tool_id}.html") or render_studio(f"{tool_id}.html")
     if studio is not None:
         return studio
     tool = TOOL_MAP.get(tool_id)
@@ -181,6 +182,16 @@ def billing_page():
     if studio is not None:
         return studio
     return render_template("pricing.html", section="pricing")
+
+
+@routes_bp.get("/brand/<path:filename>")
+def brand_asset(filename: str):
+    candidate = Path(__file__).resolve().parent.parent / "web" / "public" / "brand" / filename
+    if not candidate.is_file():
+        candidate = STUDIO_EXPORT / "brand" / filename
+    if not candidate.is_file():
+        abort(404)
+    return send_from_directory(candidate.parent, candidate.name, max_age=3600)
 
 
 @routes_bp.get("/manifest.json")

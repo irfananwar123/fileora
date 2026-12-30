@@ -26,7 +26,7 @@ export const metadata: Metadata = {
       "x-default": "en",
     },
   },
-  icons: { icon: [{ url: "/brand/favicon.svg", type: "image/svg+xml" }, { url: "/static/assets/logo-mark.svg", type: "image/svg+xml" }], apple: "/brand/app-icon.svg" },
+  icons: { icon: [{ url: "/brand/favicon.svg", type: "image/svg+xml" }], apple: "/brand/app-icon.svg" },
   manifest: "/manifest.json",
   openGraph: {
     title: "File to PDF - Free Online PDF Tools",
@@ -68,7 +68,6 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" suppressHydrationWarning>
       <head>
         <meta name="google-adsense-account" content="ca-pub-9399625968173273" />
-        <link rel="icon" href="/static/assets/logo-mark.svg" type="image/svg+xml" />
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body>

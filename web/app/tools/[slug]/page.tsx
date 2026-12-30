@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import ToolWorkspace from "@/components/workspace/ToolWorkspace";
+import { ToolShowcase } from "@/components/tools/ToolShowcase";
 import OpenToolsLink from "@/components/layout/OpenToolsLink";
 import { getToolConfig, TOOL_SLUGS, SITE_URL } from "@/lib/tools-config";
 import { ALL_TOOLS, getTool } from "@/lib/tools";
@@ -41,7 +42,9 @@ export default async function LegacyToolPage({ params }: { params: Promise<{ slu
   const related = relatedTools(slug);
   return (
     <>
-      <ToolWorkspace tool={tool} />
+      <div id="tool-workspace" />
+            <ToolWorkspace tool={tool} />
+            <ToolShowcase tool={tool} />
       <section className="tool-related-top" aria-label="Related tools">
         <div className="shell">
           <div className="tool-related-top__head">
