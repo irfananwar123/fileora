@@ -1,4 +1,4 @@
-"""OpenTelemetry tracing for Fileora.
+"""OpenTelemetry tracing for File to PDF.
 
 Each Flask app owns a ``TracerProvider`` (no process-global provider mutation,
 so multiple apps/tests can coexist). Inbound HTTP requests become SERVER spans

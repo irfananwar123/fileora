@@ -459,7 +459,7 @@ def cancel_job(job_id: str):
 
 
 def _attachment_disposition(name: str | None) -> str:
-    clean = str(name or "file-to-pdf-output").replace("\r", "").replace("\n", "").strip() or "file-to-pdf-output"
+    clean = str(name or "fileora-output").replace("\r", "").replace("\n", "").strip() or "fileora-output"
     ascii_name = clean.encode("ascii", "ignore").decode("ascii").replace('"', "").strip() or "download"
     return f'attachment; filename="{ascii_name}"; filename*=UTF-8\'\'{quote(clean, safe="")}'
 
@@ -568,7 +568,7 @@ def download_job(job_id: str):
     # Release the pooled connection before streaming the file to the client.
     close_db()
     if plan_enforced and kbps:
-        name = row["output_name"] or "file-to-pdf-output"
+        name = row["output_name"] or "fileora-output"
         headers = {
             "Content-Type": mimetypes.guess_type(name)[0] or "application/octet-stream",
             "Content-Length": str(Path(row["output_path"]).stat().st_size),
@@ -586,7 +586,7 @@ def download_job(job_id: str):
     response = send_file(
         row["output_path"],
         as_attachment=True,
-        download_name=row["output_name"] or "file-to-pdf-output",
+        download_name=row["output_name"] or "fileora-output",
         max_age=0,
     )
     # Private job output must never be stored by browsers or shared caches.
@@ -691,7 +691,8 @@ class JobManager:
                     )
             try:
                 self._recover_interrupted_jobs()
-                self._cleanup_expired()
+                if minutes % 60 == 0:
+                    self._cleanup_expired()
                 backoff = 5.0
             except Exception:
                 self.app.logger.exception("Maintenance failed; retrying in %.0f s", backoff)
@@ -856,62 +857,21 @@ class JobManager:
                 self.app.logger.exception("Could not recover interrupted jobs")
 
     def _cleanup_expired(self) -> None:
-        """Delete every expired job folder, including failed and cancelled jobs.
-
-        Runs from the maintenance thread every minute, so files disappear on the
-        advertised 24-hour schedule instead of waiting for the next hourly sweep.
-        """
         with self.app.app_context():
             conn = None
             try:
                 conn = get_db("maintenance:cleanup")
-                hours = max(1, int(setting(conn, "retention_hours", "24")))
-                cutoff_dt = datetime.now(timezone.utc) - timedelta(hours=hours)
-                cutoff = cutoff_dt.isoformat()
-                rows = query_all(
-                    conn,
-                    "SELECT id FROM jobs WHERE status IN ('COMPLETED','FAILED','CANCELLED') "
-                    "AND COALESCE(completed_at, created_at) < ?",
-                    (cutoff,),
-                )
-                uploads = Path(self.app.config["UPLOAD_ROOT"]).resolve()
+                hours = int(setting(conn, "retention_hours", "24"))
+                cutoff = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
+                rows = query_all(conn, "SELECT id,output_path FROM jobs WHERE completed_at IS NOT NULL AND completed_at < ?", (cutoff,))
                 for row in rows:
-                    job_dir = (uploads / row["id"]).resolve()
-                    # Only ever delete a direct child directory of the upload root.
-                    if job_dir.parent == uploads:
-                        shutil.rmtree(job_dir, ignore_errors=True)
+                    if row["output_path"]:
+                        shutil.rmtree(Path(row["output_path"]).parent.parent, ignore_errors=True)
                 conn.execute(
-                    "UPDATE jobs SET output_path=NULL, output_name=NULL, output_bytes=NULL, "
-                    "message=CASE WHEN status='COMPLETED' THEN 'Output expired and was removed.' ELSE message END "
-                    "WHERE status IN ('COMPLETED','FAILED','CANCELLED') "
-                    "AND COALESCE(completed_at, created_at) < ?",
+                    "UPDATE jobs SET output_path=NULL, output_name=NULL, output_bytes=NULL, message='Output expired and was removed.' WHERE completed_at IS NOT NULL AND completed_at < ?",
                     (cutoff,),
                 )
                 conn.commit()
-
-                # Sweep leftover folders whose job row was never created (crashed
-                # uploads) or whose folder survived an earlier failed pass.
-                cutoff_ts = cutoff_dt.timestamp()
-                if uploads.is_dir():
-                    for child in uploads.iterdir():
-                        if child.name == "inspect":
-                            continue
-                        try:
-                            if child.is_dir() and child.stat().st_mtime < cutoff_ts:
-                                shutil.rmtree(child, ignore_errors=True)
-                        except OSError:
-                            continue
-                    # Temporary files written by the inspect endpoint while reading
-                    # a file's metadata must not outlive their request by long.
-                    inspect_dir = uploads / "inspect"
-                    if inspect_dir.is_dir():
-                        inspect_cutoff = time.time() - 3600
-                        for item in inspect_dir.iterdir():
-                            try:
-                                if item.is_file() and item.stat().st_mtime < inspect_cutoff:
-                                    item.unlink(missing_ok=True)
-                            except OSError:
-                                continue
             except Exception:
                 if conn is not None:
                     try:

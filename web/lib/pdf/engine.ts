@@ -96,9 +96,9 @@ export async function mergePdfs(
     const copied = await merged.copyPages(source, indices);
     copied.forEach((page) => merged.addPage(page));
   }
-  merged.setTitle("Merged with File to PDF");
-  merged.setCreator("File to PDF");
-  merged.setProducer("File to PDF (pdf-lib)");
+  merged.setTitle("Merged with File to PDF Studio");
+  merged.setCreator("File to PDF Studio");
+  merged.setProducer("File to PDF Studio (pdf-lib)");
   report?.(88, "Writing bookmarks & page tree");
   const bytes = await merged.save({ useObjectStreams: true });
   const pageCount = merged.getPageCount();
@@ -573,8 +573,8 @@ export async function buildPdfFromBlocks(blocks: TextDocBlock[], title = "File t
   const { PDFDocument, StandardFonts, rgb } = await getPdfLib();
   const doc = await PDFDocument.create();
   doc.setTitle(title);
-  doc.setCreator("File to PDF");
-  doc.setProducer("File to PDF (pdf-lib)");
+  doc.setCreator("File to PDF Studio");
+  doc.setProducer("File to PDF Studio (pdf-lib)");
   const regular = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const pageWidth = 595.28;
@@ -904,7 +904,7 @@ export async function buildDocxFromText(text: string, title = "File to PDF docum
   );
   zip.file(
     "docProps/core.xml",
-    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${escapeXml(title)}</dc:title><dc:creator>File to PDF</dc:creator></cp:coreProperties>`,
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${escapeXml(title)}</dc:title><dc:creator>File to PDF Studio</dc:creator></cp:coreProperties>`,
   );
   return zip.generateAsync({ type: "blob", mimeType: mimeForExtension(".docx") });
 }
@@ -1086,8 +1086,8 @@ export async function imageToPdf(files: File[], report?: ProgressFn): Promise<Re
       source.release();
     }
   }
-  doc.setTitle("Images from File to PDF");
-  doc.setCreator("File to PDF");
+  doc.setTitle("Images from File to PDF Studio");
+  doc.setCreator("File to PDF Studio");
   report?.(88, "Writing PDF pages");
   const bytes = await doc.save({ useObjectStreams: true });
   return {

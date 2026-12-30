@@ -1,4 +1,4 @@
-"""Fileora application factory."""
+"""File to PDF application factory."""
 
 from __future__ import annotations
 

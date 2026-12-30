@@ -287,7 +287,7 @@ export default function MobileAuthDialog() {
 
         <p className="mobile-auth__trust">
           <ShieldCheck size={13} aria-hidden="true" />
-          Protected by Android Keystore and Argon2id password hashing. On-device tools never upload your file.
+          Protected by Android Keystore and Argon2id password hashing. Files stay private.
         </p>
       </form>
     </div>

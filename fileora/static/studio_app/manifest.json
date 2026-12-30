@@ -1,6 +1,6 @@
 {
-  "name": "Fileora - PDF Tools",
-  "short_name": "Fileora",
+  "name": "File to PDF - PDF Tools",
+  "short_name": "File to PDF",
   "description": "Fast, secure PDF tools. Merge, compress, convert, edit, and sign PDFs.",
   "start_url": "/",
   "scope": "/",

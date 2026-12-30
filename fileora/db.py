@@ -265,7 +265,7 @@ CREATE INDEX IF NOT EXISTS idx_mobile_sessions_previous ON mobile_sessions(previ
 CREATE INDEX IF NOT EXISTS idx_mobile_sessions_user ON mobile_sessions(user_id);
 """
 
-# Fileora's own payment orders. Deliberately separate from any other product
+# File to PDF's own payment orders. Deliberately separate from any other product
 # sharing the Cashfree merchant account: plans are only fulfilled for order IDs
 # recorded here, never from an email or an unverified webhook payload.
 BILLING_ORDERS_SCHEMA = """
@@ -350,7 +350,7 @@ SCHEMA_MIGRATION_LOCK_KEY = 0x46494C4F5241
 def _neon_direct_host(hostname: str) -> str:
     """Use the direct Neon endpoint for session state instead of its pooler.
 
-    Fileora already maintains a small connection pool per process, while Neon's
+    File to PDF already maintains a small connection pool per process, while Neon's
     pooled endpoint runs PgBouncer in transaction mode and does not reliably
     support session-level SET commands or long-lived session state.
     """

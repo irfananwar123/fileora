@@ -1,6 +1,6 @@
 # Spring Product Brief
 
-Fileora helps teams handle documents without waiting on desktop software. Every tool runs directly in the browser and keeps files on the device.
+File to PDF helps teams handle documents without waiting on desktop software. Every tool runs directly in the browser and keeps files on the device.
 
 ## Highlights
 

@@ -16,7 +16,7 @@ export default function StudioExtras({ compact = false }: { compact?: boolean })
             Studio extras
           </h2>
           <p className="section-sub">
-            Deeper tools for the jobs a one-button converter cannot cover, with clear labels for what runs on your device and what uploads to a server.
+            Deeper tools for the jobs a one-button converter cannot cover - private by design and ready to use.
           </p>
         </div>
         <span className="badge num">{STUDIO_EXTRAS.length} studio tools</span>

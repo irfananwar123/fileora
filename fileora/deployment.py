@@ -240,7 +240,7 @@ def check_health(
     *,
     timeout: float = DEFAULT_REQUEST_TIMEOUT,
 ) -> dict[str, Any]:
-    """Perform one strict probe of Fileora's ``/health`` JSON contract."""
+    """Perform one strict probe of File to PDF's ``/health`` JSON contract."""
     result: dict[str, Any] = {"ok": False, "status": None, "detail": ""}
     try:
         request = urllib.request.Request(

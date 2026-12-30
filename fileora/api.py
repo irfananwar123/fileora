@@ -1212,7 +1212,7 @@ def billing_checkout():
                         duration_days=duration_days,
                         config=config,
                     )
-            current_app.logger.exception("Could not persist Fileora billing order")
+            current_app.logger.exception("Could not persist File to PDF billing order")
             return jsonify({"error": "Could not start checkout. Please try again."}), 503
 
         try:
@@ -1293,7 +1293,7 @@ def _billing_order_payload(order, *, paid: bool, provider_status: str | None = N
 @api_bp.get("/billing/orders/<order_id>")
 @login_required
 def billing_order_status(order_id: str):
-    """Verify a Fileora order with Cashfree before telling the browser it is paid."""
+    """Verify a File to PDF order with Cashfree before telling the browser it is paid."""
     user = current_user()
     conn = get_db()
     order = query_one(
@@ -1349,7 +1349,7 @@ def billing_order_status(order_id: str):
                 conn.rollback()
             except Exception:
                 pass
-            current_app.logger.exception("Could not activate paid Fileora order %s", order_id)
+            current_app.logger.exception("Could not activate paid File to PDF order %s", order_id)
             return jsonify({"error": "Payment could not be confirmed right now. Please retry."}), 503
         refreshed = query_one(
             conn,
@@ -1468,7 +1468,7 @@ def _cashfree_receipt_response(
 
 
 def _handle_cashfree_webhook(body: bytes, signature: str, timestamp: str):
-    """Verify and process only Fileora Cashfree orders; ignore other products' orders."""
+    """Verify and process only File to PDF Cashfree orders; ignore other products' orders."""
     config = current_app.config
     secret = cashfree_webhook_secret(config)
     if not secret:
@@ -1513,7 +1513,7 @@ def _handle_cashfree_webhook(body: bytes, signature: str, timestamp: str):
         order = _cashfree_order_row(conn, order_id)
         if not order:
             # A valid webhook for another product on the same merchant account.
-            # Never touch unrelated orders or users in Fileora.
+            # Never touch unrelated orders or users in File to PDF.
             return jsonify({"received": True, "updated": False})
         if str(payment.get("payment_status") or "").strip().upper() != "SUCCESS":
             return jsonify({"error": "Cashfree payment is not successful."}), 400
@@ -1723,11 +1723,11 @@ def billing_order_receipt(order_id: str):
         y -= 20
     y -= 10
     p.setFont("Helvetica", 9)
-    p.drawString(48, y, "This receipt confirms a verified payment recorded by File to PDF. For support, contact imirfan7738t@gmail.com.")
+    p.drawString(48, y, "This receipt confirms a verified payment recorded by File to PDF. For support, contact File to PDF support.")
     p.showPage()
     p.save()
     buf.seek(0)
-    return send_file(buf, mimetype="application/pdf", as_attachment=True, download_name=f"file-to-pdf-receipt-{order_id}.pdf")
+    return send_file(buf, mimetype="application/pdf", as_attachment=True, download_name=f"fileora-receipt-{order_id}.pdf")
 
 @api_bp.get("/billing/orders")
 @login_required

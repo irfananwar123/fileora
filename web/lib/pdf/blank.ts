@@ -89,8 +89,8 @@ export async function removeBlankPages(file: File, report?: ProgressFn): Promise
   const copied = await output.copyPages(source, keep);
   copied.forEach((page) => output.addPage(page));
   output.setTitle("Cleaned with File to PDF");
-  output.setCreator("File to PDF");
-  output.setProducer("File to PDF (pdf-lib)");
+  output.setCreator("File to PDF Studio");
+  output.setProducer("File to PDF Studio (pdf-lib)");
   const bytes = await output.save({ useObjectStreams: true });
   report?.(96, "Writing PDF");
   return {

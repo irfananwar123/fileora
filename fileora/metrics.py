@@ -301,13 +301,13 @@ class RequestMetrics:
             if parsed.scheme not in {"http", "https"} or not parsed.netloc:
                 return
             body = json.dumps({
-                "text": f"[Fileora] {alert.get('message', 'Reliability alert')}",
+                "text": f"[File to PDF] {alert.get('message', 'Reliability alert')}",
                 "alert": alert,
             }).encode("utf-8")
             request = urllib.request.Request(
                 url,
                 data=body,
-                headers={"Content-Type": "application/json", "User-Agent": "Fileora-Alerts/1.0"},
+                headers={"Content-Type": "application/json", "User-Agent": "File to PDF-Alerts/1.0"},
                 method="POST",
             )
             with urllib.request.urlopen(request, timeout=5) as response:

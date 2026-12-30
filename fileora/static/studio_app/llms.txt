@@ -1,4 +1,4 @@
-# FileToPDF.in
+# filetopdf.in
 
 > Free online PDF tools — merge, split, compress, convert, OCR, edit, protect, sign and summarize PDFs. Private by design; files stay on your device unless you choose server processing.
 

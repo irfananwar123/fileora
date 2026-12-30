@@ -38,5 +38,5 @@
   <rect x="320" y="30" width="120" height="120" rx="18" fill="#ffffff" fill-opacity="0.96" stroke="rgba(0,0,0,0.08)"/><rect x="320" y="170" width="120" height="120" rx="18" fill="#ffffff" fill-opacity="0.96" stroke="rgba(0,0,0,0.08)"/><text x="350" y="98" font-size="18" font-weight="700" fill="#7F1D1D">1-5</text><text x="345" y="238" font-size="18" font-weight="700" fill="#7F1D1D">6-12</text></g></g>
   </g>
 
-  <text x="64" y="700" font-family="Inter, Arial, Helvetica, sans-serif" font-size="18" font-weight="600" fill="rgba(255,255,255,0.60)">FILE TO PDF</text>
+  <text x="64" y="700" font-family="Inter, Arial, Helvetica, sans-serif" font-size="18" font-weight="600" fill="rgba(255,255,255,0.60)">FILEORA</text>
 </svg>

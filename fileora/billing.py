@@ -1,12 +1,12 @@
-"""Cashfree Payment Gateway integration for Fileora.
+"""Cashfree Payment Gateway integration for File to PDF.
 
-Everything here is Fileora-specific: backend-only credentials, Fileora order
-IDs and Fileora's own ``billing_orders``/``billing_events`` records. Other
+Everything here is File to PDF-specific: backend-only credentials, File to PDF order
+IDs and File to PDF's own ``billing_orders``/``billing_events`` records. Other
 products sharing the same Cashfree merchant account are never consulted or
 updated, and webhooks for unknown order IDs are ignored.
 
 No real payment is initiated by this module during tests; outbound HTTP calls
-only happen when a signed-in user starts checkout or when Fileora verifies a
+only happen when a signed-in user starts checkout or when File to PDF verifies a
 returned order status with Cashfree's Get Order API.
 """
 
@@ -38,7 +38,7 @@ CASHFREE_PRODUCTION_BASE = "https://api.cashfree.com/pg"
 CASHFREE_SANDBOX_BASE = "https://sandbox.cashfree.com/pg"
 CASHFREE_PRODUCTION_ENVS = {"production", "prod", "live"}
 CASHFREE_SANDBOX_ENVS = {"sandbox", "test"}
-PRODUCTION_FILEORA_ENVS = {"production", "staging", "prod"}
+PRODUCTION_FILE TO PDF_ENVS = {"production", "staging", "prod"}
 CASHFREE_DEFAULT_API_VERSION = "2026-01-01"
 CASHFREE_ORDER_PREFIX = "fileora_"
 CASHFREE_DEFAULT_PHONE = "9999999999"
@@ -83,7 +83,7 @@ def fileora_environment(config) -> str:
 
 
 def is_production_environment(config) -> bool:
-    return fileora_environment(config) in PRODUCTION_FILEORA_ENVS
+    return fileora_environment(config) in PRODUCTION_FILE TO PDF_ENVS
 
 
 def cashfree_mode(config) -> str:
@@ -160,7 +160,7 @@ def _validate_public_base_url(base: str, *, production: bool) -> str:
         or parsed.fragment
     ):
         raise BillingConfigError(
-            "The Fileora public URL is not configured correctly for payments. Set FILEORA_PUBLIC_URL to the HTTPS site origin."
+            "The File to PDF public URL is not configured correctly for payments. Set FILEORA_PUBLIC_URL to the HTTPS site origin."
         )
     if production:
         host = (parsed.hostname or "").lower()
@@ -177,7 +177,7 @@ def _validate_public_base_url(base: str, *, production: bool) -> str:
 
 
 def resolve_public_base_url(config, request) -> str:
-    """Return the public Fileora origin used in Cashfree return URLs."""
+    """Return the public File to PDF origin used in Cashfree return URLs."""
     mode = cashfree_mode(config)
     configured = _configured_public_base_url(config)
     if mode == "production" and not configured:
@@ -216,7 +216,7 @@ def cashfree_checkout_ready(config) -> bool:
 
 
 def new_cashfree_order_id() -> str:
-    """Unique Fileora order ID (Cashfree allows 3-45 alphanumeric/_/- chars)."""
+    """Unique File to PDF order ID (Cashfree allows 3-45 alphanumeric/_/- chars)."""
     # 8 + 32 = 40 characters, safely below Cashfree's 45-character limit.
     return f"{CASHFREE_ORDER_PREFIX}{uuid.uuid4().hex}"
 
@@ -477,7 +477,7 @@ def fetch_cashfree_order(config, order_id: str) -> dict:
 
 
 def cashfree_order_matches(order, provider_order: dict) -> tuple[bool, str | None]:
-    """Check that Cashfree's order matches the Fileora order it claims to pay."""
+    """Check that Cashfree's order matches the File to PDF order it claims to pay."""
     if str(provider_order.get("order_id") or "") != str(order["order_id"]):
         return False, "order_id mismatch"
     if not amount_matches(provider_order.get("order_amount"), order["amount_paise"]):
@@ -587,7 +587,7 @@ def activate_paid_order(
     source: str = "webhook",
     ip: str | None = None,
 ) -> tuple[bool, str | None]:
-    """Atomically mark a Fileora order paid and extend the owner's subscription.
+    """Atomically mark a File to PDF order paid and extend the owner's subscription.
 
     The caller owns the transaction and must commit/rollback. Returns
     ``(False, None)`` if the order was already paid or refunded.
@@ -657,7 +657,7 @@ def refund_paid_order(
     source: str = "webhook",
     ip: str | None = None,
 ) -> tuple[bool, bool]:
-    """Mark a Fileora order fully refunded; revoke Pro if no other paid order exists.
+    """Mark a File to PDF order fully refunded; revoke Pro if no other paid order exists.
 
     Returns ``(updated, access_revoked)``. Caller owns transaction.
     """

@@ -1,18 +1,24 @@
 {
-  "name": "File to PDF",
+  "name": "File to PDF - PDF Tools",
   "short_name": "File to PDF",
-  "description": "PDF tools with clear privacy labels. Every tool says whether it runs on your device or uploads to server.",
+  "description": "Fast, secure PDF tools. Merge, compress, convert, edit, and sign PDFs.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#FFFFFF",
-  "theme_color": "#1E3A8A",
+  "background_color": "#E9E4E6",
+  "theme_color": "#E9E4E6",
   "icons": [
     {
       "src": "/brand/app-icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
+    },
+    {
+      "src": "/static/assets/logo-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
     }
   ]
 }

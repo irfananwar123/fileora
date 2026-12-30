@@ -148,7 +148,7 @@ export async function convertFiles(
   report?.(94, "Packing converted files", `${outputs.length} outputs`);
   const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
   return {
-    name: `file-to-pdf-${target}-bundle.zip`,
+    name: `fileora-${target}-bundle.zip`,
     blob,
     size: blob.size,
     mime: "application/zip",

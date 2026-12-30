@@ -12,7 +12,6 @@ export type DropzoneProps = {
   variant?: "default" | "hero" | "compact";
   title?: string;
   hint?: string;
-  server?: boolean;
 };
 
 export function matchesAccept(file: File, accept: string[]): boolean {
@@ -30,7 +29,6 @@ export default function Dropzone({
   variant = "default",
   title,
   hint,
-  server = false,
 }: DropzoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -62,8 +60,8 @@ export default function Dropzone({
   const resolvedHint =
     hint ??
     (accept.length
-      ? `Accepts ${accept.join(", ")} · ${server ? "uploads to server, deleted after 24 hours" : "processed on your device, not uploaded"}`
-      : "Any PDF, image, Word, PowerPoint, text or spreadsheet");
+      ? `Accepts ${accept.join(", ")} · files stay on your device`
+      : "Any PDF, image, Word, PowerPoint, text or spreadsheet · we pick the right tool");
 
   return (
     <div

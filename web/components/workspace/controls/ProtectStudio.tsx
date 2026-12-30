@@ -253,8 +253,8 @@ export default function ProtectStudio({ runConfig, setRunConfig }: ControlProps)
         </div>
         <p className="field-hint">
           <Lock size={11} style={{ display: "inline", marginRight: 4 }} aria-hidden="true" />
-          Leave this blank to sign, watermark and clean the file on your device. Adding a password uses File to PDF&apos;s
-          server to encrypt the PDF, so that file is uploaded for processing and can be deleted from the result screen.
+          A password encrypts the finished PDF with File to PDF's secure cloud processing, so it needs a signed-in
+          account. Without one you still get the local signed copy.
         </p>
       </section>
 

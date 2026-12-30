@@ -788,7 +788,7 @@ def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
         try:
             metadata = doc.metadata or {}
             lines = [
-                "FILE TO PDF INSPECTION REPORT",
+                "FILE TO PDF PDF INSPECTION REPORT",
                 "=" * 30,
                 f"File: {original_names[0]}",
                 f"Size: {Path(first).stat().st_size:,} bytes",
@@ -1832,7 +1832,7 @@ def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
                 '<?xml version="1.0" encoding="UTF-8"?>\n'
                 '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="file-to-pdf-id">\n'
                 "  <metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n"
-                f"    <dc:identifier id=\"file-to-pdf-id\">file-to-pdf-{_stem(first)}</dc:identifier>\n"
+                f"    <dc:identifier id=\"fileora-id\">file-to-pdf-{_stem(first)}</dc:identifier>\n"
                 f"    <dc:title>{html_lib.escape(title)}</dc:title>\n"
                 "    <dc:language>en</dc:language>\n"
                 "    <dc:creator>File to PDF</dc:creator>\n"

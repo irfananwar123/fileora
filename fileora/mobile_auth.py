@@ -1,4 +1,4 @@
-"""Token-based authentication for the Fileora Android app.
+"""Token-based authentication for the File to PDF Android app.
 
 The website keeps its Flask cookie session and CSRF protection. Mobile clients
 use a short-lived signed access token plus a rotating, hashed refresh token

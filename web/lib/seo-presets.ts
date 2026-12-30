@@ -54,10 +54,10 @@ const COMPRESS_PRESETS: SeoPreset[] = [
     faqs: [
       {
         question: "Can I compress a PDF to under 100 KB for free?",
-        answer: "Yes. File to PDF lets you compress any PDF to under 100 KB online for free, with no watermark and no signup required.",
+        answer: "Yes. filetopdf.in lets you compress any PDF to under 100 KB online for free, with no watermark and no signup required.",
       },
       {
-        question: "Is it safe to compress PDFs on File to PDF?",
+        question: "Is it safe to compress PDFs on filetopdf.in?",
         answer: "Yes. Files are processed privately on your device by default and can be purged from the server with one click.",
       },
       {
@@ -66,7 +66,7 @@ const COMPRESS_PRESETS: SeoPreset[] = [
       },
       {
         question: "Can I use this on mobile?",
-        answer: "Yes. File to PDF works on any modern phone or desktop browser — no app install needed.",
+        answer: "Yes. filetopdf.in works on any modern phone or desktop browser — no app install needed.",
       },
     ],
     presetOptions: { target_kb: 100 },
@@ -87,7 +87,7 @@ const COMPRESS_PRESETS: SeoPreset[] = [
     faqs: [
       {
         question: "Can I compress a PDF to under 200 KB for free?",
-        answer: "Yes. Compress any PDF to under 200 KB online for free on File to PDF — no signup, no watermark.",
+        answer: "Yes. Compress any PDF to under 200 KB online for free on filetopdf.in — no signup, no watermark.",
       },
       {
         question: "Is my file secure?",
@@ -120,7 +120,7 @@ const COMPRESS_PRESETS: SeoPreset[] = [
     faqs: [
       {
         question: "Can I compress a PDF to under 500 KB for free?",
-        answer: "Yes. File to PDF compresses PDFs to under 500 KB free, with no registration required.",
+        answer: "Yes. filetopdf.in compresses PDFs to under 500 KB free, with no registration required.",
       },
       {
         question: "Are files kept private?",
@@ -149,7 +149,7 @@ const COMPRESS_PRESETS: SeoPreset[] = [
     faqs: [
       {
         question: "Can I compress a PDF to under 1 MB for free?",
-        answer: "Yes. Compress any PDF under 1 MB online at no cost on File to PDF.",
+        answer: "Yes. Compress any PDF under 1 MB online at no cost on filetopdf.in.",
       },
       {
         question: "Is it secure?",
@@ -174,7 +174,7 @@ const COMPRESS_PRESETS: SeoPreset[] = [
     faqs: [
       {
         question: "Can I compress a PDF to under 2 MB for free?",
-        answer: "Yes. File to PDF compresses PDFs to under 2 MB free — ideal for visa and job portal uploads.",
+        answer: "Yes. filetopdf.in compresses PDFs to under 2 MB free — ideal for visa and job portal uploads.",
       },
       {
         question: "Is my data safe?",
@@ -205,7 +205,7 @@ const IMAGE_PRESETS: SeoPreset[] = [
     faqs: [
       {
         question: "Can I convert JPG to PDF under 200 KB for free?",
-        answer: "Yes. Convert JPG images to PDF and auto-compress to under 200 KB for free on File to PDF.",
+        answer: "Yes. Convert JPG images to PDF and auto-compress to under 200 KB for free on filetopdf.in.",
       },
       {
         question: "Can I convert multiple JPGs at once?",
@@ -238,7 +238,7 @@ const IMAGE_PRESETS: SeoPreset[] = [
       },
       {
         question: "Is it free?",
-        answer: "Yes, combining photos to PDF is free on File to PDF.",
+        answer: "Yes, combining photos to PDF is free on filetopdf.in.",
       },
     ],
     presetOptions: {},
@@ -265,7 +265,7 @@ const ID_CARD_PRESETS: SeoPreset[] = [
     faqs: [
       {
         question: "Can I make an Aadhaar PAN ID card PDF for free?",
-        answer: "Yes. File to PDF lets you create a printable ID card PDF with Aadhaar and PAN details free.",
+        answer: "Yes. filetopdf.in lets you create a printable ID card PDF with Aadhaar and PAN details free.",
       },
       {
         question: "Does it fit front and back on one A4 page?",
@@ -296,7 +296,7 @@ const BANK_PRESETS: SeoPreset[] = [
     faqs: [
       {
         question: "Can I convert a bank statement to Excel for free?",
-        answer: "Yes — File to PDF offers a free tier for bank statement to Excel conversion.",
+        answer: "Yes — filetopdf.in offers a free tier for bank statement to Excel conversion.",
       },
       {
         question: "Are tables preserved?",
@@ -321,7 +321,7 @@ const BANK_PRESETS: SeoPreset[] = [
     faqs: [
       {
         question: "Can I convert a GST invoice to Excel?",
-        answer: "Yes. Convert GST invoice PDFs to Excel spreadsheets on File to PDF.",
+        answer: "Yes. Convert GST invoice PDFs to Excel spreadsheets on filetopdf.in.",
       },
       {
         question: "Is tax data extracted?",
@@ -352,7 +352,7 @@ const SECURITY_PRESETS: SeoPreset[] = [
     faqs: [
       {
         question: "Can I unlock a PDF for free?",
-        answer: "Yes. Unlock password-protected PDFs free on File to PDF — no install required.",
+        answer: "Yes. Unlock password-protected PDFs free on filetopdf.in — no install required.",
       },
       {
         question: "Is it safe?",
@@ -377,7 +377,7 @@ const SECURITY_PRESETS: SeoPreset[] = [
     faqs: [
       {
         question: "Can I password protect a PDF for free?",
-        answer: "Yes. Encrypt any PDF with a password free on File to PDF.",
+        answer: "Yes. Encrypt any PDF with a password free on filetopdf.in.",
       },
       {
         question: "What encryption is used?",
@@ -408,7 +408,7 @@ const TRANSLATE_PRESETS: SeoPreset[] = [
     faqs: [
       {
         question: "Can I translate a PDF from English to Hindi for free?",
-        answer: "Yes. Translate PDF documents from English to Hindi on File to PDF.",
+        answer: "Yes. Translate PDF documents from English to Hindi on filetopdf.in.",
       },
       {
         question: "Is the layout preserved?",
@@ -440,11 +440,11 @@ const PRINT_PRESETS: SeoPreset[] = [
     faqs: [
       {
         question: "Can I invert a PDF from dark to white?",
-        answer: "Yes. File to PDF inverts dark PDF pages to white backgrounds to save ink.",
+        answer: "Yes. filetopdf.in inverts dark PDF pages to white backgrounds to save ink.",
       },
       {
         question: "Is it free?",
-        answer: "Yes, inverting PDFs is free on File to PDF.",
+        answer: "Yes, inverting PDFs is free on filetopdf.in.",
       },
     ],
     presetOptions: { mode: "invert" },
@@ -466,7 +466,7 @@ const PRINT_PRESETS: SeoPreset[] = [
     faqs: [
       {
         question: "Can I make a booklet PDF for free?",
-        answer: "Yes. Create saddle-stitch booklet PDFs free on File to PDF.",
+        answer: "Yes. Create saddle-stitch booklet PDFs free on filetopdf.in.",
       },
     ],
     presetOptions: { mode: "booklet" },
@@ -516,7 +516,7 @@ const EBOOK_PRESETS: SeoPreset[] = [
     faqs: [
       {
         question: "Can I convert EPUB to PDF for free?",
-        answer: "Yes. Convert EPUB eBooks to PDF free on File to PDF.",
+        answer: "Yes. Convert EPUB eBooks to PDF free on filetopdf.in.",
       },
     ],
     presetOptions: {},
@@ -543,7 +543,7 @@ const WORD_PRESETS: SeoPreset[] = [
     faqs: [
       {
         question: "Can I convert PDF to editable Word for free?",
-        answer: "Yes. Convert PDF to DOCX free on File to PDF — fully editable output.",
+        answer: "Yes. Convert PDF to DOCX free on filetopdf.in — fully editable output.",
       },
     ],
     presetOptions: {},
@@ -570,7 +570,7 @@ const RESUME_PRESETS: SeoPreset[] = [
     faqs: [
       {
         question: "Can I edit a resume PDF for free?",
-        answer: "Yes. Edit text in resume PDFs free on File to PDF.",
+        answer: "Yes. Edit text in resume PDFs free on filetopdf.in.",
       },
     ],
     presetOptions: {},
@@ -597,7 +597,7 @@ const SIGN_PRESETS: SeoPreset[] = [
     faqs: [
       {
         question: "Can I sign a PDF for free?",
-        answer: "Yes. Sign any PDF free on File to PDF — draw, type or stamp your signature.",
+        answer: "Yes. Sign any PDF free on filetopdf.in — draw, type or stamp your signature.",
       },
     ],
     presetOptions: {},
@@ -624,7 +624,7 @@ const ORGANIZE_PRESETS: SeoPreset[] = [
     faqs: [
       {
         question: "Can I delete pages from a PDF for free?",
-        answer: "Yes. Remove pages from any PDF free on File to PDF.",
+        answer: "Yes. Remove pages from any PDF free on filetopdf.in.",
       },
     ],
     presetOptions: {},
@@ -645,7 +645,7 @@ const ORGANIZE_PRESETS: SeoPreset[] = [
     faqs: [
       {
         question: "Can I rotate a PDF permanently for free?",
-        answer: "Yes. Rotate PDF pages and save permanently free on File to PDF.",
+        answer: "Yes. Rotate PDF pages and save permanently free on filetopdf.in.",
       },
     ],
     presetOptions: {},

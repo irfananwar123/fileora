@@ -37,5 +37,5 @@
     <g transform="translate(700,130) rotate(-6 180 180)"><ellipse cx="190" cy="420" rx="190" ry="28" fill="rgba(0,0,0,0.22)"/><g><rect x="90" y="10" width="260" height="320" rx="18" fill="#ffffff" fill-opacity="0.96" stroke="rgba(0,0,0,0.08)"/><rect x="120" y="60" width="200" height="14" rx="7" fill="#E5E7EB"/><rect x="120" y="90" width="170" height="10" rx="5" fill="#EEF2F7"/><rect x="120" y="112" width="185" height="10" rx="5" fill="#EEF2F7"/><rect x="120" y="134" width="150" height="10" rx="5" fill="#EEF2F7"/><rect x="120" y="170" width="110" height="34" rx="10" fill="#F59E0B" fill-opacity=".22"/><text x="140" y="193" font-size="16" font-weight="700" fill="#92400E">IMAGE</text></g></g>
   </g>
 
-  <text x="64" y="700" font-family="Inter, Arial, Helvetica, sans-serif" font-size="18" font-weight="600" fill="rgba(255,255,255,0.60)">FILEORA</text>
+  <text x="64" y="700" font-family="Inter, Arial, Helvetica, sans-serif" font-size="18" font-weight="600" fill="rgba(255,255,255,0.60)">FILE TO PDF</text>
 </svg>

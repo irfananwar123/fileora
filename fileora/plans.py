@@ -1,6 +1,6 @@
 """Plan tiers, quotas and entitlement helpers.
 
-This is the Python source of truth for Fileora plan limits. The API and the job
+This is the Python source of truth for File to PDF plan limits. The API and the job
 worker enforce these values. Usage is derived from the persistent
 ``user_daily_usage`` table so that deleting conversion history can never reset
 or bypass daily limits.

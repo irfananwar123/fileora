@@ -3,7 +3,7 @@
 The Worker is the only party that knows the HMAC shared secret. Direct
 requests to Render cannot produce a valid signature, so they keep using the
 normal ``ProxyFix``/``REMOTE_ADDR`` path unchanged. Client-supplied
-``X-Forwarded-For`` or ``X-Fileora-*`` headers are never trusted here unless
+``X-Forwarded-For`` or ``X-File to PDF-*`` headers are never trusted here unless
 the HMAC and timestamp verify against the shared secret.
 """
 
@@ -14,9 +14,9 @@ import hmac
 import ipaddress
 import time
 
-CLIENT_IP_HEADER = "X-Fileora-Client-IP"
-CLIENT_IP_TIMESTAMP_HEADER = "X-Fileora-Client-IP-Timestamp"
-CLIENT_IP_SIGNATURE_HEADER = "X-Fileora-Client-IP-Signature"
+CLIENT_IP_HEADER = "X-File to PDF-Client-IP"
+CLIENT_IP_TIMESTAMP_HEADER = "X-File to PDF-Client-IP-Timestamp"
+CLIENT_IP_SIGNATURE_HEADER = "X-File to PDF-Client-IP-Signature"
 SIGNATURE_VERSION = "fileora-client-ip-v1"
 MIN_SECRET_BYTES = 32
 DEFAULT_MAX_AGE_SECONDS = 120

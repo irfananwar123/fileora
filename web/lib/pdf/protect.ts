@@ -137,7 +137,7 @@ export async function protectSignPdf(
         });
       }
       if (sigText || embedded) {
-        const stamp = `Signed on-device · File to PDF`;
+        const stamp = `Signed on-device · File to PDF Studio`;
         const stampSize = Math.max(6.5, Math.min(9, width * 0.014));
         page.drawText(stamp, {
           x: width - margin - regular.widthOfTextAtSize(stamp, stampSize),
@@ -157,8 +157,8 @@ export async function protectSignPdf(
     doc.setAuthor("");
     doc.setSubject("");
     doc.setKeywords([]);
-    doc.setCreator("File to PDF");
-    doc.setProducer("File to PDF");
+    doc.setCreator("File to PDF Studio");
+    doc.setProducer("File to PDF Studio");
   }
 
   report?.(82, "Writing protected copy", "Local pdf-lib output");
