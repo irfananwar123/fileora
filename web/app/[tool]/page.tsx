@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import ToolWorkspace from "@/components/workspace/ToolWorkspace";
+import { LOCAL_CUSTOM_TOOLS } from "@/components/tools/local/registry";
 import OpenToolsLink from "@/components/layout/OpenToolsLink";
 import {
   getToolConfig,
@@ -45,7 +46,7 @@ export async function generateMetadata({ params }: { params: Promise<{ tool: str
       title: config.seo.title,
       description: config.seo.description,
       url,
-      siteName: "FileToPDF.in",
+      siteName: "File to PDF",
       type: "website",
       images: preset
         ? [{ url: `/images/tools/${preset.toolId}.webp`, width: 1200, height: 750, alt: config.seo.title }]
@@ -103,6 +104,12 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
     preset ? (ALL_TOOLS.find((t) => t.id === preset.toolId) ?? config.source) : config.source;
   if (!workspaceTool) notFound();
 
+  const isServerTool = Boolean(workspaceTool.serverOnly);
+  const stepTwoName = isServerTool ? "Process on our server" : "Run on your device";
+  const stepTwoText = isServerTool
+    ? "The file is sent to our server for processing and deleted automatically on a 24-hour schedule. You can also press Delete my file now on the result screen."
+    : "Your file is processed in your browser tab and is not uploaded to File to PDF.";
+
   const jsonLd = {
     "@context": "https://schema.org",
     "@graph": [
@@ -113,13 +120,13 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
         operatingSystem: "Any (Web Browser, Android, iOS, Windows, macOS)",
         url,
         description: config.seo.description,
-        offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-        publisher: { "@type": "Organization", name: "FileToPDF.in", url: SITE_URL },
+        offers: { "@type": "Offer", price: "0", priceCurrency: "INR" },
+        publisher: { "@type": "Organization", name: "File to PDF", url: SITE_URL },
         featureList: config.seo.keywords,
       },
       {
         "@type": "WebSite",
-        name: "FileToPDF.in",
+        name: "File to PDF",
         url: SITE_URL,
         potentialAction: {
           "@type": "SearchAction",
@@ -134,18 +141,18 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
         step: [
           {
             "@type": "HowToStep",
-            name: "Upload your file",
+            name: "Add your file",
             text: `Select your file and choose the ${config.name} options that fit your task.`,
           },
           {
             "@type": "HowToStep",
-            name: "Process securely",
-            text: "FileToPDF.in runs the workflow with clear plan limits and secure account checks.",
+            name: stepTwoName,
+            text: stepTwoText,
           },
           {
             "@type": "HowToStep",
             name: "Download result",
-            text: "Get your output fast and continue with another tool when you need it.",
+            text: "Follow the progress bar, then save the output and continue with another tool when you need it.",
           },
         ],
       },
@@ -169,6 +176,7 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
   };
 
   const related = relatedTools(config.slug);
+  const CustomLocalTool = LOCAL_CUSTOM_TOOLS[workspaceTool.id];
 
   return (
     <>
@@ -176,11 +184,15 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <ToolWorkspace
-        tool={workspaceTool}
-        presetOptions={preset?.presetOptions}
-        forceOptionKey={preset?.forceOptionKey}
-      />
+      {CustomLocalTool ? (
+        <CustomLocalTool tool={workspaceTool} />
+      ) : (
+        <ToolWorkspace
+          tool={workspaceTool}
+          presetOptions={preset?.presetOptions}
+          forceOptionKey={preset?.forceOptionKey}
+        />
+      )}
 
       <section className="tool-related-top" aria-label="More useful tools">
         <div className="shell">
@@ -221,7 +233,7 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
               <div className="tool-seo__step-icon" aria-hidden="true">
                 <img src={`/images/tools/${presetTool}.svg`} alt="" width={44} height={44} loading="lazy" decoding="async" />
               </div>
-              <h3>Upload your file</h3>
+              <h3>Add your file</h3>
               <p>Select your file and choose the {config.name} options that fit your task.</p>
             </article>
             <article className="tool-seo__step">
@@ -231,8 +243,8 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
                   <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
                 </svg>
               </div>
-              <h3>Process securely</h3>
-              <p>FileToPDF.in runs the workflow with clear plan limits and secure account checks.</p>
+              <h3>{stepTwoName}</h3>
+              <p>{stepTwoText}</p>
             </article>
             <article className="tool-seo__step">
               <div className="tool-seo__step-num">03</div>

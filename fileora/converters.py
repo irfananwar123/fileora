@@ -131,7 +131,7 @@ def _check(cancel_cb) -> None:
 
 
 def _stem(path: str | Path) -> str:
-    name = Path(path).stem.strip() or "fileora"
+    name = Path(path).stem.strip() or "file"
     return "".join(char if char.isalnum() or char in "-_" else "-" for char in name)[:80]
 
 
@@ -217,7 +217,7 @@ def _hex_rgb(value: str) -> tuple[float, float, float]:
 
 
 def _text_document_to_pdf(lines: list[str], output: str, title: str) -> None:
-    pdf = canvas.Canvas(output, pagesize=A4, title=title, author="Fileora")
+    pdf = canvas.Canvas(output, pagesize=A4, title=title, author="File to PDF")
     width, height = A4
     x, y = 56, height - 56
     font, size, leading = "Helvetica", 10.5, 15
@@ -471,10 +471,10 @@ def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
             for page in reader.pages:
                 writer.add_page(page)
             progress_cb(50 + int(45 * (index + 1) / len(paths)), f"Merged {index + 1} of {len(paths)} files")
-        target = _output_path(out_dir, "fileora-merged.pdf")
+        target = _output_path(out_dir, "file-to-pdf-merged.pdf")
         with open(target, "wb") as handle:
             writer.write(handle)
-        return target, "fileora-merged.pdf"
+        return target, "file-to-pdf-merged.pdf"
 
     if operation == "split_pdf":
         reader = PdfReader(first)
@@ -771,7 +771,7 @@ def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
             scored.append((score, index, sentence))
         chosen = sorted(sorted(scored, key=lambda item: (-item[0], item[1]))[:limit], key=lambda item: item[1])
         lines = [
-            "FILEORA SUMMARY",
+            "FILE TO PDF SUMMARY",
             "=" * 30,
             f"Document: {original_names[0]}",
             f"Pages: {total}",
@@ -788,7 +788,7 @@ def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
         try:
             metadata = doc.metadata or {}
             lines = [
-                "FILEORA PDF INSPECTION REPORT",
+                "FILE TO PDF INSPECTION REPORT",
                 "=" * 30,
                 f"File: {original_names[0]}",
                 f"Size: {Path(first).stat().st_size:,} bytes",
@@ -867,10 +867,10 @@ def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
                 raise ValueError("These images are too large to combine in one PDF. Reduce their size or convert fewer files at once.")
             images.append(image)
             progress_cb(50 + int(40 * (index + 1) / len(paths)), f"Prepared image {index + 1} of {len(paths)}")
-        target = _output_path(out_dir, "fileora-images.pdf")
+        target = _output_path(out_dir, "file-to-pdf-images.pdf")
         images[0].save(target, "PDF", save_all=True, append_images=images[1:], resolution=150.0)
         progress_cb(95, "PDF written")
-        return target, "fileora-images.pdf"
+        return target, "file-to-pdf-images.pdf"
 
     if operation == "docx_to_text":
         doc = Document(first)
@@ -917,7 +917,7 @@ def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
     if operation == "pptx_to_pdf":
         slides = _pptx_slides(first)
         target = _output_path(out_dir, f"{_stem(first)}.pdf")
-        pdf = canvas.Canvas(target, pagesize=A4, title=original_names[0], author="Fileora")
+        pdf = canvas.Canvas(target, pagesize=A4, title=original_names[0], author="File to PDF")
         width, height = A4
         for position, (index, lines) in enumerate(slides, start=1):
             _check(cancel_cb)
@@ -1193,7 +1193,7 @@ def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
         if str(options.get("paper") or "a4").lower() == "letter":
             page_size = landscape(letter) if orientation == "landscape" else letter
         target = _output_path(out_dir, f"{_stem(first)}.pdf")
-        pdf = canvas.Canvas(target, pagesize=page_size, title=original_names[0], author="Fileora")
+        pdf = canvas.Canvas(target, pagesize=page_size, title=original_names[0], author="File to PDF")
         width, height = page_size
         margin = 36
         usable_w = width - 2 * margin
@@ -1281,7 +1281,7 @@ def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
             else:
                 story.append(Paragraph(safe, body_style))
         document = SimpleDocTemplate(
-            target, pagesize=page_size, title=original_names[0], author="Fileora",
+            target, pagesize=page_size, title=original_names[0], author="File to PDF",
             leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm, bottomMargin=16 * mm,
         )
         document.build(story)
@@ -1403,7 +1403,7 @@ def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
             target = _output_path(out_dir, f"{_stem(first)}-{'audit' if mode == 'audit' else 'redacted'}.pdf")
             if mode == "audit":
                 report = doc.new_page(width=430, height=280)
-                report.insert_text((28, 40), "Fileora Redact Audit", fontsize=16, color=(0.1, 0.1, 0.1))
+                report.insert_text((28, 40), "File to PDF Redact Audit", fontsize=16, color=(0.1, 0.1, 0.1))
                 report.insert_text((28, 72), f"Patterns matched: {hits}", fontsize=11, color=(0.2, 0.2, 0.2))
                 report.insert_text((28, 94), f"Scan mode: {scan}", fontsize=11, color=(0.2, 0.2, 0.2))
                 report.insert_text((28, 116), "Mode: audit only - original page text was kept.", fontsize=10, color=(0.3, 0.3, 0.3))
@@ -1418,12 +1418,12 @@ def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
         image = _flatten_alpha(image)
         target = _output_path(out_dir, "id-card.pdf")
         width, height = 336, 212
-        pdf = canvas.Canvas(target, pagesize=(width, height), title="Fileora ID Card", author="Fileora")
+        pdf = canvas.Canvas(target, pagesize=(width, height), title="File to PDF ID Card", author="File to PDF")
         pdf.setFillColorRGB(0.12, 0.16, 0.36)
         pdf.rect(0, height - 52, width, 52, fill=1, stroke=0)
         pdf.setFillColorRGB(1, 1, 1)
         pdf.setFont("Helvetica-Bold", 16)
-        pdf.drawString(18, height - 32, str(options.get("org") or "FILEORA")[:28])
+        pdf.drawString(18, height - 32, str(options.get("org") or "FILE TO PDF")[:28])
         pdf.setFont("Helvetica-Bold", 10)
         pdf.drawRightString(width - 18, height - 32, "ID CARD")
         pdf.setFillColorRGB(0.96, 0.96, 0.98)
@@ -1443,7 +1443,7 @@ def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
         pdf.drawString(130, 78, f"Role: {str(options.get('role') or 'Member')[:36]}")
         pdf.setFont("Helvetica", 7)
         pdf.setFillColorRGB(0.45, 0.45, 0.45)
-        pdf.drawString(130, 28, "Generated locally by Fileora")
+        pdf.drawString(130, 28, "Generated locally by File to PDF")
         pdf.showPage()
         pdf.save()
         progress_cb(90, "ID card PDF created")
@@ -1830,12 +1830,12 @@ def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
             spine = "\n".join(f'    <itemref idref="ch{i}"/>' for i in range(1, len(chapters) + 1))
             opf = (
                 '<?xml version="1.0" encoding="UTF-8"?>\n'
-                '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="fileora-id">\n'
+                '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="file-to-pdf-id">\n'
                 "  <metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n"
-                f"    <dc:identifier id=\"fileora-id\">fileora-{_stem(first)}</dc:identifier>\n"
+                f"    <dc:identifier id=\"file-to-pdf-id\">file-to-pdf-{_stem(first)}</dc:identifier>\n"
                 f"    <dc:title>{html_lib.escape(title)}</dc:title>\n"
                 "    <dc:language>en</dc:language>\n"
-                "    <dc:creator>Fileora</dc:creator>\n"
+                "    <dc:creator>File to PDF</dc:creator>\n"
                 "  </metadata>\n"
                 "  <manifest>\n"
                 '    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>\n'
@@ -1858,7 +1858,7 @@ def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
                 '<?xml version="1.0" encoding="UTF-8"?>\n'
                 '<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">\n'
                 "  <head><meta name=\"dtb:uid\" content=\"fileora\"/></head>\n"
-                "  <docTitle><text>Fileora</text></docTitle>\n"
+                "  <docTitle><text>File to PDF</text></docTitle>\n"
                 "  <navMap>\n"
                 + "".join(
                     f'    <navPoint id="np{i}" playOrder="{i}"><navLabel><text>Chapter {i}</text></navLabel>'

@@ -3,6 +3,6 @@
     "https://fileora-backend-4sw7.onrender.com"
   ],
   "requestTimeoutMs": 90000,
-  "allServersFailedMessage": "Fileora couldn't reach the server right now. Please try again in a moment.",
-  "allServersTimedOutMessage": "The Fileora server took too long to respond. Please try again in a moment."
+  "allServersFailedMessage": "File to PDF couldn't reach the server right now. Please try again in a moment.",
+  "allServersTimedOutMessage": "The File to PDF server took too long to respond. Please try again in a moment."
 }

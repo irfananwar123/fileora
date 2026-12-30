@@ -219,6 +219,13 @@ export default function ToolWorkspace({
   const totalSize = files.reduce((sum, item) => sum + item.file.size, 0);
   const related = useMemo(() => relatedTools(tool), [tool]);
   const workspaceRef = useRef<HTMLDivElement | null>(null);
+  const hybridServerTool = tool.id === "protect-sign" || tool.id === "esign-studio";
+  const usesServerNow = Boolean(tool.serverOnly || (hybridServerTool && runConfig.protect?.password));
+  const processingLabel = tool.serverOnly
+    ? "Uploads to server"
+    : hybridServerTool
+      ? "Runs on your device; password lock uploads"
+      : "Runs on your device";
 
   const resetWorkspace = useCallback(() => {
     setFiles([]);
@@ -267,10 +274,9 @@ export default function ToolWorkspace({
         toast(`${rejected} file${rejected === 1 ? "" : "s"} skipped - ${tool.name} accepts ${tool.accept.join(", ")}`, "error");
       }
       if (!accepted.length) return;
-      // Guests can browse and open every tool. The sign-in gate appears only
-      // once they actually choose or drop a file, and the selection is kept
-      // for the post-sign-in return to this same tool.
-      if (!account) {
+      // On-device tools work without an account. Only tools that upload the
+      // file to our server ask the visitor to sign in before adding a file.
+      if (tool.serverOnly && !account) {
         stashPendingFiles(accepted);
         openSignInGate({
           toolId: tool.id,
@@ -313,7 +319,7 @@ export default function ToolWorkspace({
       try {
         const file = await fetchSampleFile(tool);
         addFiles([file]);
-        if (autoRun && account) window.setTimeout(() => void runRef.current(), 750);
+        if (autoRun && (account || !tool.serverOnly)) window.setTimeout(() => void runRef.current(), 750);
       } catch {
         toast("The sample file could not be loaded.", "error");
       } finally {
@@ -329,7 +335,7 @@ export default function ToolWorkspace({
       toast("Add a file first.", "error");
       return;
     }
-    if (!account) {
+    if (tool.serverOnly && !account) {
       const rawFiles = files.map((item) => item.file);
       stashPendingFiles(rawFiles);
       openSignInGate({
@@ -461,7 +467,7 @@ export default function ToolWorkspace({
           const font2 = await pdf.embedFont(StandardFonts.Helvetica);
           page.drawRectangle({ x: 0, y: 0, width: 336, height: 212, color: rgb(0.97, 0.96, 0.94) });
           page.drawRectangle({ x: 0, y: 160, width: 336, height: 52, color: rgb(0.12, 0.16, 0.36) });
-          page.drawText(String((runConfig as any).org || (options as any).org || "FILEORA"), { x: 18, y: 182, size: 16, font, color: rgb(1,1,1) });
+          page.drawText(String((runConfig as any).org || (options as any).org || "FILE TO PDF"), { x: 18, y: 182, size: 16, font, color: rgb(1,1,1) });
           page.drawText("ID CARD", { x: 250, y: 182, size: 12, font, color: rgb(0.85,0.9,1) });
           const rc: any = runConfig as any;
           const name = String(rc.full_name || (options as any).full_name || "Your Name");
@@ -470,7 +476,7 @@ export default function ToolWorkspace({
           page.drawText(name, { x: 130, y: 120, size: 14, font, color: rgb(0.1,0.1,0.1) });
           page.drawText(`ID: ${idNo}`, { x: 130, y: 96, size: 10, font: font2, color: rgb(0.25,0.25,0.25) });
           page.drawText(`Role: ${role}`, { x: 130, y: 78, size: 10, font: font2, color: rgb(0.25,0.25,0.25) });
-          page.drawText("Generated locally by Fileora", { x: 130, y: 28, size: 7, font: font2, color: rgb(0.45,0.45,0.45) });
+          page.drawText("Generated locally by File to PDF", { x: 130, y: 28, size: 7, font: font2, color: rgb(0.45,0.45,0.45) });
           report(55, "Placing photo");
           let img;
           const mime = (photo.type || "").toLowerCase();
@@ -593,7 +599,7 @@ export default function ToolWorkspace({
     const wantsSample = new URLSearchParams(window.location.search).get("sample") === "1";
     void consumePending().then((pending) => {
       if (pending.length) addFiles(pending);
-      else if (wantsSample) void loadSample(Boolean(account));
+      else if (wantsSample) void loadSample(Boolean(account) || !tool.serverOnly);
     });
     // Boot once per page session: pending handoff wins over a sample.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -658,7 +664,9 @@ export default function ToolWorkspace({
               ) : null}
               <p className="tool-hero__desc">{tool.description}</p>
               <div className="tool-hero__meta">
-                <span className="badge badge--accent">Private workspace</span>
+                <span className={`badge ${usesServerNow ? "badge--accent" : "badge--green"}`}>
+                  {processingLabel}
+                </span>
                 {TOOL_PREVIEW_META[tool.id]?.badge ? <span className="badge badge--accent">{TOOL_PREVIEW_META[tool.id].badge}</span> : null}
                 <span className="badge">{tool.accept.join(" · ")}</span>
                 <span className="badge">→ {tool.output.replace(".", "").toUpperCase()}</span>
@@ -710,11 +718,11 @@ export default function ToolWorkspace({
                         ? "Download, share or chain another tool below."
                         : files.length
                           ? tool.serverOnly
-                            ? "Encrypted cloud processing - processed files can be purged from History."
-                            : "Private processing - your file stays on your device."
+                            ? "Uploads to server — deleted automatically after 24 hours, or press Delete my file now on the result screen."
+                            : "Runs on your device — your file is not uploaded."
                           : tool.serverOnly
-                            ? "Add a file to unlock the secure cloud pipeline."
-                            : `Drop a file below, pick your options, then run ${runLabel(tool)}.`}
+                            ? "Add a file to upload it to our server for processing."
+                            : `Add a file below, pick your options, then run ${runLabel(tool)}.`}
                   </span>
                 </div>
               </div>
@@ -833,6 +841,7 @@ export default function ToolWorkspace({
                         onFiles={addFiles}
                         onSample={() => void loadSample(false)}
                         sampleLoading={sampleLoading}
+                        server={usesServerNow}
                       />
 
                       {files.length && tool.special !== "merge" ? (
@@ -877,18 +886,24 @@ export default function ToolWorkspace({
                     <div className="notice notice--info">
                       <Lock size={16} aria-hidden="true" />
                       <div>
-                        {account ? (
-                          <>
-                            <strong>Secure cloud processing.</strong>{" Your file is processed securely in Fileora cloud. Your file data stays private."}
-                          </>
-                        ) : (
-                          <>
-                            <strong>Encrypted processing.</strong>{" Sign in is requested only when you add a file; after that, your file is processed securely in Fileora cloud."}
-                          </>
-                        )}
+                        <strong>Uploads to server.</strong> Your file is sent to our server for processing and deleted automatically on a 24-hour schedule. Press “Delete my file now” on the result screen to remove it immediately.
                       </div>
                     </div>
-                  ) : null}
+                  ) : hybridServerTool ? (
+                    <div className="notice notice--info">
+                      <ShieldCheck size={16} aria-hidden="true" />
+                      <div>
+                        <strong>Runs on your device.</strong> Signing, watermarking and cleanup happen in your browser. If you add a password, the PDF is uploaded to File to PDF for encryption and you can delete it from the result screen.
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="notice notice--info">
+                      <ShieldCheck size={16} aria-hidden="true" />
+                      <div>
+                        <strong>Runs on your device.</strong> This tool processes your file in this browser tab and does not upload it to File to PDF.
+                      </div>
+                    </div>
+                  )}
                 </div>
               </section>
 

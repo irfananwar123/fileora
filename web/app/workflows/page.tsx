@@ -3,7 +3,7 @@ import { ArrowRight, Workflow } from "lucide-react";
 
 export const metadata: Metadata = {
   title: "Workflows",
-  description: "Ready-made Fileora pipelines: OCR, summarize, sign, merge, compress and convert in one flow.",
+  description: "Ready-made File to PDF pipelines: OCR, summarize, sign, merge, compress and convert in one flow.",
 };
 
 const WORKFLOWS = [

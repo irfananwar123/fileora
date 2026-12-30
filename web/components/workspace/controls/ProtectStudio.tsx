@@ -253,8 +253,8 @@ export default function ProtectStudio({ runConfig, setRunConfig }: ControlProps)
         </div>
         <p className="field-hint">
           <Lock size={11} style={{ display: "inline", marginRight: 4 }} aria-hidden="true" />
-          A password encrypts the finished PDF with Fileora's secure cloud processing, so it needs a signed-in
-          account. Without one you still get the local signed copy.
+          Leave this blank to sign, watermark and clean the file on your device. Adding a password uses File to PDF&apos;s
+          server to encrypt the PDF, so that file is uploaded for processing and can be deleted from the result screen.
         </p>
       </section>
 
@@ -285,7 +285,7 @@ export default function ProtectStudio({ runConfig, setRunConfig }: ControlProps)
             onChange={(event) => sync({ title: event.target.value })}
           />
         </div>
-        <p className="field-hint">Producer and creator are reset to Fileora Studio, and author fields are cleared.</p>
+        <p className="field-hint">Producer and creator are reset to File to PDF Studio, and author fields are cleared.</p>
       </section>
     </div>
   );

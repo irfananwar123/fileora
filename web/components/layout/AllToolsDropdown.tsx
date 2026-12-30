@@ -179,7 +179,7 @@ export default function AllToolsDropdown() {
       <div className="tools-dd__panel tools-dd__panel--full">
         <div className="tools-dd__full-head">
           <div className="tools-dd__full-title">
-            <span className="tools-dd__eyebrow">Fileora Tool Library</span>
+            <span className="tools-dd__eyebrow">File to PDF Tool Library</span>
             <div className="tools-dd__title-row">
               <strong>All tools</strong>
               <span className="tools-dd__count">{ALL_TOOLS.length} tools</span>

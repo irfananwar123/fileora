@@ -96,10 +96,10 @@ export default function GuestSignInGate() {
 
           <div className="gate-modal__visual-copy">
             <span className="gate-modal__eyebrow">One quick step</span>
-            <h2 id="guest-gate-title">Your file is ready.</h2>
+            <h2 id="guest-gate-title">Sign in to continue.</h2>
             <p>
-              Sign in to run <strong>{toolName}</strong> on the Free plan. We saved your selection and will bring you
-              right back to this tool.
+              <strong>{toolName}</strong> uploads your file to our server for processing, so it needs a free account.
+              We saved your selection and will bring you right back to this tool.
             </p>
           </div>
 
@@ -124,7 +124,7 @@ export default function GuestSignInGate() {
               <Zap size={14} aria-hidden="true" /> Free plan — no card required
             </li>
             <li>
-              <ShieldCheck size={14} aria-hidden="true" /> Private processing, your files stay yours
+              <ShieldCheck size={14} aria-hidden="true" /> Uploads to server · deleted automatically after 24 hours
             </li>
             <li>
               <Check size={14} aria-hidden="true" /> Your selected file is preserved for this run

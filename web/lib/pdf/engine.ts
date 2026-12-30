@@ -35,7 +35,7 @@ export function bytesToBlob(bytes: Uint8Array, mime: string): Blob {
 }
 
 function baseName(name: string): string {
-  return name.replace(/\.[^.]+$/, "") || "fileora";
+  return name.replace(/\.[^.]+$/, "") || "file";
 }
 
 function escapeXml(value: string): string {
@@ -96,9 +96,9 @@ export async function mergePdfs(
     const copied = await merged.copyPages(source, indices);
     copied.forEach((page) => merged.addPage(page));
   }
-  merged.setTitle("Merged with Fileora Studio");
-  merged.setCreator("Fileora Studio");
-  merged.setProducer("Fileora Studio (pdf-lib)");
+  merged.setTitle("Merged with File to PDF");
+  merged.setCreator("File to PDF");
+  merged.setProducer("File to PDF (pdf-lib)");
   report?.(88, "Writing bookmarks & page tree");
   const bytes = await merged.save({ useObjectStreams: true });
   const pageCount = merged.getPageCount();
@@ -569,12 +569,12 @@ export function plainTextToBlocks(text: string): TextDocBlock[] {
   return blocks.length ? blocks : [{ kind: "p", text: "" }];
 }
 
-export async function buildPdfFromBlocks(blocks: TextDocBlock[], title = "Fileora document"): Promise<{ bytes: Uint8Array; pages: number }> {
+export async function buildPdfFromBlocks(blocks: TextDocBlock[], title = "File to PDF document"): Promise<{ bytes: Uint8Array; pages: number }> {
   const { PDFDocument, StandardFonts, rgb } = await getPdfLib();
   const doc = await PDFDocument.create();
   doc.setTitle(title);
-  doc.setCreator("Fileora Studio");
-  doc.setProducer("Fileora Studio (pdf-lib)");
+  doc.setCreator("File to PDF");
+  doc.setProducer("File to PDF (pdf-lib)");
   const regular = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const pageWidth = 595.28;
@@ -865,7 +865,7 @@ export async function pptxToPdf(file: File): Promise<ResultFile> {
   };
 }
 
-export async function buildDocxFromText(text: string, title = "Fileora document"): Promise<Blob> {
+export async function buildDocxFromText(text: string, title = "File to PDF document"): Promise<Blob> {
   const paragraphs = text.replace(/\r\n/g, "\n").split("\n");
   const body: string[] = [];
   paragraphs.forEach((raw) => {
@@ -904,7 +904,7 @@ export async function buildDocxFromText(text: string, title = "Fileora document"
   );
   zip.file(
     "docProps/core.xml",
-    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${escapeXml(title)}</dc:title><dc:creator>Fileora Studio</dc:creator></cp:coreProperties>`,
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${escapeXml(title)}</dc:title><dc:creator>File to PDF</dc:creator></cp:coreProperties>`,
   );
   return zip.generateAsync({ type: "blob", mimeType: mimeForExtension(".docx") });
 }
@@ -1086,8 +1086,8 @@ export async function imageToPdf(files: File[], report?: ProgressFn): Promise<Re
       source.release();
     }
   }
-  doc.setTitle("Images from Fileora Studio");
-  doc.setCreator("Fileora Studio");
+  doc.setTitle("Images from File to PDF");
+  doc.setCreator("File to PDF");
   report?.(88, "Writing PDF pages");
   const bytes = await doc.save({ useObjectStreams: true });
   return {
@@ -1131,7 +1131,7 @@ export async function inspectPdf(file: File, report?: ProgressFn): Promise<{ res
   const characters = pages.reduce((sum, page) => sum + page.text.length, 0);
   const words = pages.reduce((sum, page) => sum + (page.text.match(/\S+/g)?.length ?? 0), 0);
   const reportLines = [
-    "FILEORA PDF INSPECTOR",
+    "FILE TO PDF PDF INSPECTOR",
     "=====================",
     `File: ${file.name}`,
     `Size: ${(file.size / 1024).toFixed(1)} KB`,
@@ -2006,14 +2006,14 @@ export async function translatePdf(file: File, options: Record<string, string>, 
   const factory = (window as unknown as { Translator?: TranslatorFactory }).Translator;
   if (!factory || typeof factory.create !== "function") {
     throw new Error(
-      "This browser has no built-in translation engine. The Fileora worker can translate when a translation engine is installed, or use Chrome with the Translator API.",
+      "This browser has no built-in translation engine. The File to PDF worker can translate when a translation engine is installed, or use Chrome with the Translator API.",
     );
   }
   report?.(34, "Preparing translator", target.toUpperCase());
   const translator = await withTimeout(
     factory.create({ targetLanguage: target, sourceLanguage: "en" }),
     20_000,
-    "The browser translation model is not ready yet (it may still be downloading). Try again later, or use the Fileora worker with a translation engine.",
+    "The browser translation model is not ready yet (it may still be downloading). Try again later, or use the File to PDF worker with a translation engine.",
   );
   const blocks: TextDocBlock[] = [];
   for (const page of pages) {
@@ -2023,7 +2023,7 @@ export async function translatePdf(file: File, options: Record<string, string>, 
     const translated = await withTimeout(
       translator.translate(text.slice(0, 4000)),
       30_000,
-      "Translation timed out on this page. Try a shorter document or the Fileora worker.",
+      "Translation timed out on this page. Try a shorter document or the File to PDF worker.",
     );
     blocks.push({ kind: "h2", text: `Page ${page.page}` });
     blocks.push({ kind: "p", text: translated });

@@ -242,7 +242,7 @@ def _customer_details(config, user: dict) -> dict:
         customer_id = customer_id[:50]
     name = str(user.get("name") or "").strip()[:100]
     if len(name) < 3:
-        name = "Fileora Customer"
+        name = "File to PDF Customer"
     email = str(user.get("email") or "").strip()[:100]
     phone = re.sub(r"\D", "", str(_setting(config, "CASHFREE_DEFAULT_CUSTOMER_PHONE", CASHFREE_DEFAULT_PHONE) or ""))
     if len(phone) != 10:
@@ -432,7 +432,7 @@ def create_cashfree_order(
         "order_meta": {
             "return_url": f"{public_base_url.rstrip('/')}/pricing?order_id={quote(order_id, safe='')}",
         },
-        "order_note": "Fileora subscription purchase",
+        "order_note": "File to PDF subscription purchase",
     }
     response = _request_json(
         "POST",

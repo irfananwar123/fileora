@@ -1699,7 +1699,7 @@ def billing_order_receipt(order_id: str):
     w, h = A4
     y = h - 72
     p.setFont("Helvetica-Bold", 20)
-    p.drawString(48, y, "Fileora - Payment Receipt")
+    p.drawString(48, y, "File to PDF - Payment Receipt")
     y -= 28
     p.setFont("Helvetica", 10)
     p.drawString(48, y, "GST/Payment receipt (generated)")
@@ -1723,11 +1723,11 @@ def billing_order_receipt(order_id: str):
         y -= 20
     y -= 10
     p.setFont("Helvetica", 9)
-    p.drawString(48, y, "This receipt confirms a verified payment recorded by Fileora. For support, contact Fileora support.")
+    p.drawString(48, y, "This receipt confirms a verified payment recorded by File to PDF. For support, contact imirfan7738t@gmail.com.")
     p.showPage()
     p.save()
     buf.seek(0)
-    return send_file(buf, mimetype="application/pdf", as_attachment=True, download_name=f"fileora-receipt-{order_id}.pdf")
+    return send_file(buf, mimetype="application/pdf", as_attachment=True, download_name=f"file-to-pdf-receipt-{order_id}.pdf")
 
 @api_bp.get("/billing/orders")
 @login_required

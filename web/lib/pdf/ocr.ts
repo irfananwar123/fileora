@@ -28,7 +28,7 @@ export type OcrOutput = {
 };
 
 function baseName(name: string): string {
-  return name.replace(/\.[^.]+$/, "") || "fileora";
+  return name.replace(/\.[^.]+$/, "") || "file";
 }
 
 function dataUrlToBytes(dataUrl: string): { bytes: Uint8Array; mime: string } {
@@ -98,11 +98,12 @@ function loadImageCanvas(file: File): Promise<HTMLCanvasElement> {
 
 export async function runOcr(
   file: File,
-  options: { language?: string } = {},
+  options: { language?: string; output?: "pdf" | "text" } = {},
   report?: ProgressFn,
 ): Promise<OcrOutput> {
   if (typeof window === "undefined") throw new Error("OCR runs in your browser.");
   const language = (options.language || "eng").toLowerCase();
+  const outputMode = options.output ?? "pdf";
   report?.(2, "Loading OCR engine", "Self-hosted Tesseract.js · WASM");
 
   const prepared: { preview: string; width: number; height: number; pageWidth: number; pageHeight: number }[] = [];
@@ -201,13 +202,34 @@ export async function runOcr(
       });
     }
 
+    const confidence = pages.length ? pages.reduce((sum, page) => sum + page.confidence, 0) / pages.length : 0;
+    const fullText = pages.map((page) => `--- Page ${page.page} ---\n${page.text}`).join("\n\n");
+    if (outputMode === "text") {
+      const textBlob = new Blob([fullText], { type: "text/plain;charset=utf-8" });
+      const textResult: ResultFile = {
+        name: `${baseName(file.name)}-ocr.txt`,
+        blob: textBlob,
+        size: textBlob.size,
+        mime: "text/plain",
+        textPreview: fullText.slice(0, 5000),
+        meta: {
+          pages: pages.length,
+          confidence: Math.round(confidence),
+          words: pages.reduce((sum, page) => sum + page.words.length, 0),
+          language,
+        },
+      };
+      report?.(100, "OCR complete", `${pages.length} page${pages.length === 1 ? "" : "s"} transcribed · ${Math.round(confidence)}% confidence`);
+      return { result: textResult, pages, confidence, language };
+    }
+
     report?.(86, "Building searchable PDF", "Embedding selectable text layer");
     const { PDFDocument, StandardFonts, rgb } = await getPdfLib();
     const output = await PDFDocument.create();
     const font = await output.embedFont(StandardFonts.Helvetica);
-    output.setTitle(`${baseName(file.name)} — OCR`);
-    output.setCreator("Fileora Studio OCR");
-    output.setProducer("Fileora Studio (Tesseract.js + pdf-lib)");
+    output.setTitle(`${baseName(file.name)} - OCR`);
+    output.setCreator("File to PDF OCR");
+    output.setProducer("File to PDF (Tesseract.js + pdf-lib)");
     for (const page of pages) {
       const { bytes } = dataUrlToBytes(page.preview);
       let image;
@@ -234,8 +256,6 @@ export async function runOcr(
       }
     }
     const bytes = await output.save({ useObjectStreams: true });
-    const fullText = pages.map((page) => `--- Page ${page.page} ---\n${page.text}`).join("\n\n");
-    const confidence = pages.length ? pages.reduce((sum, page) => sum + page.confidence, 0) / pages.length : 0;
     const result: ResultFile = {
       name: `${baseName(file.name)}-searchable.pdf`,
       blob: bytesToBlob(bytes, "application/pdf"),

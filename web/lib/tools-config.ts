@@ -48,7 +48,7 @@ function categoryFor(tool: Tool): ToolCategory {
 }
 
 function titleFor(tool: Tool): string {
-  return `${tool.name} Online Free – Fast & Secure | Fileora`;
+  return `${tool.name} Online Free | File to PDF`;
 }
 
 function h1For(tool: Tool): string {
@@ -102,45 +102,58 @@ function h1For(tool: Tool): string {
     case "html-to-pdf": return "Convert HTML files to PDF documents.";
     case "watermark-pdf": return "Stamp text watermarks across PDF pages.";
     case "protect-unlock-pdf": return "Encrypt or remove passwords from PDFs.";
+    case "delete-pages": return "Delete PDF pages you do not want to share.";
+    case "compare-pdf": return "Compare two PDFs and see exactly what changed.";
+    case "exam-photo-signature": return "Resize exam photos and signatures to the form’s limits.";
+    case "passport-photo-maker": return "Make a passport photo with background removal.";
+    case "aadhaar-masking": return "Hide Aadhaar digits before sharing a copy.";
+    case "hindi-urdu-ocr": return "Extract Hindi and Urdu text from scans.";
+    case "read-pdf-aloud": return "Listen to any text PDF in your browser.";
+    case "resume-builder": return "Build a clean resume PDF in minutes.";
+    case "gst-invoice-maker": return "Create a GST invoice with tax totals.";
     case "pdf-to-word": return "Convert PDF text into editable Word docs.";
-    default: return `${tool.name} — fast, simple, and secure.`;
+    default: return `${tool.name} — simple PDF tools with clear privacy labels.`;
   }
 }
 
 function subtitleFor(tool: Tool): string {
-  return `${tool.description} Built for quick results on any device.`;
+  return `${tool.description} Works on mobile and desktop.`;
 }
 
 function descriptionFor(tool: Tool): string {
-  const base = `${tool.name} online with Fileora. ${tool.description}`;
-  const suffix = " Fast, secure, and easy to use on filetopdf.in.";
-  const text = (base + suffix).replace(/\s+/g, " ").trim();
-  return text.length > 155 ? (base + " Fast and secure on filetopdf.in.").slice(0, 155) : text;
+  const processing = tool.serverOnly
+    ? "Uploads to our server. Files are deleted automatically on a 24-hour schedule."
+    : "Runs on your device — your file is not uploaded.";
+  const base = `${tool.name} online free on File to PDF. ${processing}`;
+  return base.length > 160 ? `${base.slice(0, 157)}...` : base;
 }
 
 function keywordsFor(tool: Tool): string[] {
   const name = tool.name.toLowerCase();
-  return [name, `${name} online`, `${name} free`, "filetopdf", "fileora", "pdf tools", tool.category.replace(/-/g, " ")];
+  return [name, `${name} online`, `${name} free`, "file to pdf", "filetopdf.in", "pdf tools", tool.category.replace(/-/g, " ")];
 }
 
 function faqsFor(tool: Tool): ToolFaq[] {
   const name = tool.name;
+  const privacyAnswer = tool.serverOnly
+    ? `${name} is labelled “Uploads to server”. The file is sent to our server to produce the result, then deleted automatically on a 24-hour schedule. You can press “Delete my file now” on the result screen to remove it immediately.`
+    : `${name} is labelled “Runs on your device”. The file is processed in your browser tab and is not uploaded to File to PDF. You can confirm this in your browser’s Network tab.`;
   return [
     {
-      question: `Is ${name} free on Fileora?`,
-      answer: `${name} is available on Fileora with clear plan limits. Free users can use core tools with generous limits, while paid plans unlock higher limits and premium features.`,
+      question: `Is ${name} free on File to PDF?`,
+      answer: `${name} is free to use on File to PDF. On-device tools work without an account; server tools need a free account and follow the plan limits shown on the Pricing page.`,
     },
     {
-      question: `Are my files secure when using ${name}?`,
-      answer: `Fileora is designed with security in mind. File processing follows each tool's workflow, and account or subscription access is verified securely for protected features.`,
+      question: `Where is my file processed when I use ${name}?`,
+      answer: privacyAnswer,
     },
     {
       question: `Can I use ${name} on mobile?`,
-      answer: `Yes. Fileora works on modern desktop and mobile devices, so you can use ${name} on the device you prefer.`,
+      answer: `Yes. ${name} works in modern browsers on Android, iPhone, Windows, macOS and Linux.`,
     },
     {
-      question: `What makes Fileora's ${name} different?`,
-      answer: `${name} on Fileora focuses on a clean workflow, fast results, and practical output. ${tool.description}`,
+      question: `What does ${name} do?`,
+      answer: `${tool.description} Every tool page shows whether it runs on your device or uploads to the server before you add a file.`,
     },
   ];
 }

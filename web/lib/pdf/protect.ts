@@ -14,7 +14,7 @@ export type ProtectSignOptions = {
 };
 
 function baseName(name: string): string {
-  return name.replace(/\.[^.]+$/, "") || "fileora";
+  return name.replace(/\.[^.]+$/, "") || "file";
 }
 
 const WATERMARK_RGB: Record<string, [number, number, number]> = {
@@ -137,7 +137,7 @@ export async function protectSignPdf(
         });
       }
       if (sigText || embedded) {
-        const stamp = `Signed on-device · Fileora Studio`;
+        const stamp = `Signed on-device · File to PDF`;
         const stampSize = Math.max(6.5, Math.min(9, width * 0.014));
         page.drawText(stamp, {
           x: width - margin - regular.widthOfTextAtSize(stamp, stampSize),
@@ -157,8 +157,8 @@ export async function protectSignPdf(
     doc.setAuthor("");
     doc.setSubject("");
     doc.setKeywords([]);
-    doc.setCreator("Fileora Studio");
-    doc.setProducer("Fileora Studio");
+    doc.setCreator("File to PDF");
+    doc.setProducer("File to PDF");
   }
 
   report?.(82, "Writing protected copy", "Local pdf-lib output");

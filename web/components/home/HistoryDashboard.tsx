@@ -598,7 +598,7 @@ export default function HistoryDashboard() {
               <div className="history-empty">
                 <History size={26} aria-hidden="true" />
                 <strong>No history yet</strong>
-                <span>Run any tool and the file appears here instantly. Files stay on your device unless you choose a cloud-powered tool.</span>
+                <span>Run any tool and the file appears here instantly. This history is saved in this browser on your device.</span>
                 <OpenToolsLink className="btn btn--small btn--primary">
                   Browse tools
                 </OpenToolsLink>

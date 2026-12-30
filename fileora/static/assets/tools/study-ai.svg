@@ -39,5 +39,5 @@
   <path d="M110 260 Q150 230 190 260 T270 260 T350 260" fill="none" stroke="#DB2777" stroke-width="4"/></g></g>
   </g>
 
-  <text x="64" y="700" font-family="Inter, Arial, Helvetica, sans-serif" font-size="18" font-weight="600" fill="rgba(255,255,255,0.60)">FILEORA</text>
+  <text x="64" y="700" font-family="Inter, Arial, Helvetica, sans-serif" font-size="18" font-weight="600" fill="rgba(255,255,255,0.60)">FILE TO PDF</text>
 </svg>

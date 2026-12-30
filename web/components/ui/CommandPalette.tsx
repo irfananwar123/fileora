@@ -180,7 +180,7 @@ export default function CommandPalette() {
             <span><span className="kbd">↵</span> open</span>
             <span><span className="kbd">esc</span> close</span>
           </div>
-          <span>{ALL_TOOLS.length} tools · private by default</span>
+          <span>{ALL_TOOLS.length} tools · each labelled on-device or server</span>
         </div>
         <input
           ref={fileRef}

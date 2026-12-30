@@ -404,7 +404,7 @@ export async function runServerJob(
       report?.(100, "Finished", job.output_name || "Result ready");
       return {
         blob,
-        name: job.output_name || "fileora-output",
+        name: job.output_name || "file-to-pdf-output",
         size: blob.size,
         mime: blob.type || "application/octet-stream",
         jobId,

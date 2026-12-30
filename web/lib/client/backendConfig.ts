@@ -1,7 +1,7 @@
 import config from "./backendConfig.json";
 
 /**
- * Fileora backend failover configuration (single source of truth).
+ * File to PDF backend failover configuration (single source of truth).
  *
  * The NEW Render backend is tried first. The OLD backend is the backup.
  * Keep every backend base URL in backendConfig.json; the Cloudflare Worker

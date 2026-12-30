@@ -128,7 +128,7 @@ export default function MobileAuthDialog() {
             <ShieldCheck size={12} aria-hidden="true" /> Secure mobile account
           </span>
           <h2 id={titleId} className="upgrade-modal__title">
-            {mode === "signup" ? "Create your Fileora account." : "Welcome back."}
+            {mode === "signup" ? "Create your File to PDF account." : "Welcome back."}
           </h2>
           <p className="upgrade-modal__text">
             {mode === "signup"
@@ -273,7 +273,7 @@ export default function MobileAuthDialog() {
             Not now
           </button>
           <p>
-            {mode === "signup" ? "Already have an account?" : "New to Fileora?"}{" "}
+            {mode === "signup" ? "Already have an account?" : "New to File to PDF?"}{" "}
             <button
               type="button"
               className="text-link"
@@ -287,7 +287,7 @@ export default function MobileAuthDialog() {
 
         <p className="mobile-auth__trust">
           <ShieldCheck size={13} aria-hidden="true" />
-          Protected by Android Keystore and Argon2id password hashing. Files stay private.
+          Protected by Android Keystore and Argon2id password hashing. On-device tools never upload your file.
         </p>
       </form>
     </div>

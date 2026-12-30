@@ -1,13 +1,13 @@
 "use client";
 
 import { Cpu, Lock, ShieldCheck, WifiOff } from "lucide-react";
-import { MASCOTS, formatBytes, type Tool } from "@/lib/tools";
+import { formatBytes, type Tool } from "@/lib/tools";
 import type { StagedFile } from "./types";
 
 export default function PrivacyInspector({ tool, files }: { tool: Tool; files: StagedFile[] }) {
   const size = files.reduce((sum, item) => sum + item.file.size, 0);
   const pages = files.reduce((sum, item) => sum + (item.pages ?? 0), 0);
-  const mascot = MASCOTS[tool.mascot];
+  const server = Boolean(tool.serverOnly);
 
   return (
     <section className="inspector" aria-label="Privacy and file inspector">
@@ -15,21 +15,21 @@ export default function PrivacyInspector({ tool, files }: { tool: Tool; files: S
         <span className="inspector__title">
           <ShieldCheck size={16} aria-hidden="true" /> Privacy inspector
         </span>
-        <span className={`badge ${tool.serverOnly ? "" : "badge--green"}`}>
-          {tool.serverOnly ? "Encrypted cloud" : "On-device"}
+        <span className={`badge ${server ? "badge--accent" : "badge--green"}`}>
+          {server ? "Uploads to server" : "Runs on your device"}
         </span>
       </div>
       <div className="inspector__rows">
         <div className="inspector__row">
           <span>Processing</span>
           <span>
-            {tool.serverOnly ? (
+            {server ? (
               <>
-                <Lock size={12} aria-hidden="true" /> Encrypted cloud
+                <Lock size={12} aria-hidden="true" /> Our server
               </>
             ) : (
               <>
-                <Cpu size={12} aria-hidden="true" /> On this device
+                <Cpu size={12} aria-hidden="true" /> This device
               </>
             )}
           </span>
@@ -37,11 +37,11 @@ export default function PrivacyInspector({ tool, files }: { tool: Tool; files: S
         <div className="inspector__row">
           <span>Upload</span>
           <span>
-            {tool.serverOnly ? (
-              "Only after sign-in"
+            {server ? (
+              "Yes — after sign-in"
             ) : (
               <>
-                <WifiOff size={12} aria-hidden="true" /> 0 bytes
+                <WifiOff size={12} aria-hidden="true" /> No — 0 bytes
               </>
             )}
           </span>
@@ -59,18 +59,14 @@ export default function PrivacyInspector({ tool, files }: { tool: Tool; files: S
           <span className="num">{pages || "—"}</span>
         </div>
         <div className="inspector__row">
-          <span>Helper</span>
-          <span>
-            {mascot.name} · {mascot.role}
-          </span>
-        </div>
-        <div className="inspector__row">
           <span>Output</span>
-          <span>{tool.output.replace(".", "").toUpperCase()}</span>
+          <span>{tool.output ? tool.output.replace(".", "").toUpperCase() : "—"}</span>
         </div>
       </div>
       <p className="field-hint">
-        Files are handled securely. Nothing is uploaded unless a tool needs encrypted cloud processing.
+        {server
+          ? "Uploads to server: the file is sent to our server for processing and deleted automatically on a 24-hour schedule. Press “Delete my file now” on the result screen to remove it immediately."
+          : "Runs on your device: the file is processed in this browser tab and is not uploaded to File to PDF."}
       </p>
     </section>
   );

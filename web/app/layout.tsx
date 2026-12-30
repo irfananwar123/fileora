@@ -1,23 +1,22 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import "@fontsource-variable/space-grotesk";
 import "@fontsource-variable/plus-jakarta-sans";
 import "./globals.css";
+import "./brand.css";
 import { StudioProvider } from "@/components/providers/StudioProvider";
 import StudioShell from "@/components/ui/StudioShell";
-import AutoAds from "@/components/ads/AutoAds";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.filetopdf.in";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "Fileora - Free Online PDF Tools",
-    template: "%s | Fileora",
+    default: "File to PDF — Every PDF tool in one place",
+    template: "%s | File to PDF",
   },
   description:
-    "Free online PDF tools on Fileora. Merge, split, compress, convert, OCR, edit, protect, and summarize PDFs with fast, secure workflows.",
-  applicationName: "Fileora",
+    "Convert, edit, compress and sign PDFs, plus tools for exam photos, passport photos, Aadhaar masking, resumes and GST invoices. Every tool says whether it runs on your device or uploads to server.",
+  applicationName: "File to PDF",
   alternates: {
     canonical: "/",
     languages: {
@@ -26,20 +25,24 @@ export const metadata: Metadata = {
       "x-default": "en",
     },
   },
-  icons: { icon: "/static/assets/logo-mark.svg", apple: "/static/assets/logo-mark.svg" },
+  icons: {
+    icon: [{ url: "/brand/favicon.svg", type: "image/svg+xml" }],
+    apple: [{ url: "/brand/app-icon.svg" }],
+  },
   manifest: "/manifest.json",
   openGraph: {
-    title: "Fileora - Free Online PDF Tools",
-    description: "Merge, split, compress, convert, OCR, edit, and secure PDFs online with Fileora.",
+    title: "File to PDF — Every PDF tool in one place",
+    description:
+      "PDF tools with clear privacy labels: every tool tells you whether it runs on your device or uploads to server.",
     url: siteUrl,
-    siteName: "FileToPDF.in",
+    siteName: "File to PDF",
     type: "website",
     locale: "en_IN",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Fileora - Free Online PDF Tools",
-    description: "Fast, secure PDF tools for merge, compress, convert, OCR, and more.",
+    title: "File to PDF — Every PDF tool in one place",
+    description: "PDF tools with clear privacy labels and no blanket “everything stays on your device” promises.",
   },
   robots: {
     index: true,
@@ -55,25 +58,22 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#E9E4E6",
+  themeColor: "#1E3A8A",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
 };
 
-const themeScript = `(function(){try{var t=localStorage.getItem("fileora-studio-theme");if(t==="dark"||t==="light"){document.documentElement.dataset.theme=t;}}catch(e){}})();`;
+const themeScript = `(function(){try{var t=localStorage.getItem("fileora-studio-theme");if(t==="dark"){document.documentElement.dataset.theme="light";}}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <meta name="google-adsense-account" content="ca-pub-9399625968173273" />
-        <link rel="icon" href="/static/assets/logo-mark.svg" type="image/svg+xml" />
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body>
         <StudioProvider>
-          <AutoAds />
           <StudioShell>{children}</StudioShell>
         </StudioProvider>
       </body>

@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>File to PDF — Logo Options</title>
+<style>
+  @font-face {
+    font-family: "Plus Jakarta Sans";
+    src: url("assets/plus-jakarta-sans-latin.woff2") format("woff2");
+    font-weight: 200 800;
+    font-display: swap;
+  }
+  :root {
+    --ink: #111827;
+    --muted: #5b6474;
+    --line: #e3e7ee;
+    --paper: #f6f7f9;
+    --blue: #1e3a8a;
+    --red: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #eef0f4;
+    color: var(--ink);
+    font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .sheet { width: 1360px; margin: 0 auto; padding: 40px 44px 48px; background: #fff; }
+  .top { display: flex; justify-content: space-between; align-items: flex-end; gap: 32px; padding-bottom: 24px; border-bottom: 1px solid var(--line); }
+  .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  h1 { margin: 8px 0 0; font-size: 36px; line-height: 1.1; letter-spacing: -.035em; }
+  .top p { margin: 8px 0 0; color: var(--muted); font-size: 14px; max-width: 620px; line-height: 1.55; }
+  .spec { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+  .chip { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; background: #fff; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .option { margin-top: 28px; border: 1px solid var(--line); border-radius: 20px; overflow: hidden; }
+  .option__head { display: flex; align-items: center; gap: 14px; padding: 18px 24px; border-bottom: 1px solid var(--line); }
+  .letter { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; font-weight: 800; font-size: 14px; color: #fff; }
+  .option__head h2 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
+  .option__head p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+  .tag { margin-left: auto; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 6px 10px; border-radius: 999px; background: #eaf0ff; color: #1e3a8a; }
+  .tag--red { background: #fbeae8; color: #9b1c16; }
+  .grid { display: grid; grid-template-columns: 1.55fr 1fr; }
+  .panel { padding: 22px 24px; }
+  .panel + .panel { border-left: 1px solid var(--line); }
+  .panel__label { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 14px; }
+  .stage { border-radius: 12px; padding: 22px 26px; display: flex; align-items: center; min-height: 88px; }
+  .stage--light { background: #ffffff; border: 1px solid var(--line); }
+  .stage--dark { background: #0d1424; }
+  .stage--paper { background: var(--paper); }
+  .stage img.logo { height: 46px; width: auto; }
+  .stage img.logo--sm { height: 34px; }
+  .stack { display: grid; gap: 12px; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .tile { border: 1px solid var(--line); border-radius: 12px; padding: 14px 10px 10px; text-align: center; background: #fff; }
+  .tile--dark { background: #0d1424; border-color: #0d1424; color: #aab3c4; }
+  .tile__art { height: 56px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .tile__art img { max-height: 52px; width: auto; }
+  .tile__art img.small { max-height: 32px; }
+  .tile__art img.fav { max-height: 20px; }
+  .tile span { display: block; margin-top: 7px; font-size: 10.5px; font-weight: 600; color: var(--muted); }
+  .tile--dark span { color: #8e99ac; }
+  .foot { display: flex; justify-content: space-between; gap: 24px; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; line-height: 1.6; }
+  .foot strong { color: var(--ink); }
+  .bullet { display: flex; gap: 8px; align-items: flex-start; }
+  .bullet::before { content: ""; flex: none; width: 5px; height: 5px; border-radius: 50%; margin-top: 7px; background: var(--muted); }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <header class="top">
+    <div>
+      <div class="eyebrow">File to PDF · Brand exploration</div>
+      <h1>Logo options</h1>
+      <p>Flat SVG marks: a folded document, an arrow and “PDF”. One accent colour per option, no gradients, no glow. Wordmark and “PDF” lettering are outlined from Plus Jakarta Sans (OFL).</p>
+    </div>
+    <div class="spec">
+      <span class="chip"><span class="dot" style="background:#1e3a8a"></span>Deep blue #1E3A8A</span>
+      <span class="chip"><span class="dot" style="background:#b3261e"></span>Deep red #B3261E</span>
+      <span class="chip"><span class="dot" style="background:#111827"></span>Ink #111827</span>
+    </div>
+  </header>
+
+  <section class="option">
+    <div class="option__head">
+      <span class="letter" style="background:#1e3a8a">A</span>
+      <div><h2>Arrow Feed</h2><p>Document → curved arrow → solid PDF block</p></div>
+      <span class="tag">Recommended</span>
+    </div>
+    <div class="grid">
+      <div class="panel">
+        <div class="panel__label">Lockups</div>
+        <div class="stack">
+          <div class="stage stage--light"><img class="logo" src="logos/option-a-arrow-feed/logo-light.svg" alt="Option A on light"></div>
+          <div class="stage stage--dark"><img class="logo" src="logos/option-a-arrow-feed/logo-dark.svg" alt="Option A on dark"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel__label">Icon, favicon, app icon</div>
+        <div class="tiles">
+          <div class="tile"><div class="tile__art"><img src="logos/option-a-arrow-feed/icon.svg" alt="Option A icon"></div><span>Icon only</span></div>
+          <div class="tile"><div class="tile__art"><img class="fav" src="logos/option-a-arrow-feed/favicon.svg" alt="Option A favicon"><img class="small" src="logos/option-a-arrow-feed/favicon.svg" alt=""></div><span>Favicon 20 / 32</span></div>
+          <div class="tile"><div class="tile__art"><img class="small" src="logos/option-a-arrow-feed/app-icon.svg" alt="Option A app icon"></div><span>App icon</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="option">
+    <div class="option__head">
+      <span class="letter" style="background:#b3261e">B</span>
+      <div><h2>Arrow P</h2><p>Document → curved arrow → outlined PDF letters</p></div>
+      <span class="tag tag--red">Deep red</span>
+    </div>
+    <div class="grid">
+      <div class="panel">
+        <div class="panel__label">Lockups</div>
+        <div class="stack">
+          <div class="stage stage--light"><img class="logo" src="logos/option-b-arrow-p/logo-light.svg" alt="Option B on light"></div>
+          <div class="stage stage--dark"><img class="logo" src="logos/option-b-arrow-p/logo-dark.svg" alt="Option B on dark"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel__label">Icon, favicon, app icon</div>
+        <div class="tiles">
+          <div class="tile"><div class="tile__art"><img src="logos/option-b-arrow-p/icon.svg" alt="Option B icon"></div><span>Icon only</span></div>
+          <div class="tile"><div class="tile__art"><img class="fav" src="logos/option-b-arrow-p/favicon.svg" alt="Option B favicon"><img class="small" src="logos/option-b-arrow-p/favicon.svg" alt=""></div><span>Favicon 20 / 32</span></div>
+          <div class="tile"><div class="tile__art"><img class="small" src="logos/option-b-arrow-p/app-icon.svg" alt="Option B app icon"></div><span>App icon</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="option">
+    <div class="option__head">
+      <span class="letter" style="background:#1e3a8a">C</span>
+      <div><h2>Tile</h2><p>Solid accent tile with white document, arrow and PDF</p></div>
+      <span class="tag">Deep blue</span>
+    </div>
+    <div class="grid">
+      <div class="panel">
+        <div class="panel__label">Lockups</div>
+        <div class="stack">
+          <div class="stage stage--light"><img class="logo" src="logos/option-c-tile/logo-light.svg" alt="Option C on light"></div>
+          <div class="stage stage--dark"><img class="logo" src="logos/option-c-tile/logo-dark.svg" alt="Option C on dark"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel__label">Icon, favicon, app icon</div>
+        <div class="tiles">
+          <div class="tile"><div class="tile__art"><img src="logos/option-c-tile/icon.svg" alt="Option C icon"></div><span>Icon only</span></div>
+          <div class="tile"><div class="tile__art"><img class="fav" src="logos/option-c-tile/favicon.svg" alt="Option C favicon"><img class="small" src="logos/option-c-tile/favicon.svg" alt=""></div><span>Favicon 20 / 32</span></div>
+          <div class="tile"><div class="tile__art"><img class="small" src="logos/option-c-tile/app-icon.svg" alt="Option C app icon"></div><span>App icon</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <div class="bullet"><span><strong>A — Arrow Feed.</strong> The clearest read at a glance: the arrow literally turns out of the page and into a PDF block. Works as an icon, favicon and app icon.</span></div>
+    <div class="bullet"><span><strong>B — Arrow P.</strong> Lighter and more typographic. Deep red stands out on both white and dark surfaces but carries a stronger “warning/error” association.</span></div>
+    <div class="bullet"><span><strong>C — Tile.</strong> Strongest app icon and favicon presence. The filled tile is heavier in the site header and loses detail at 16 px.</span></div>
+  </footer>
+</div>
+</body>
+</html>

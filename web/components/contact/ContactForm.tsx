@@ -43,7 +43,7 @@ export default function ContactForm() {
       return;
     }
 
-    const subject = encodeURIComponent(`[Fileora Contact] ${form.subject.trim()}`);
+    const subject = encodeURIComponent(`[File to PDF Contact] ${form.subject.trim()}`);
     const body = encodeURIComponent(
       `Name: ${form.name.trim()}\nEmail: ${form.email.trim()}\nWebsite: https://filetopdf.in\n\nMessage:\n${form.message.trim()}\n`,
     );

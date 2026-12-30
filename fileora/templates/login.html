@@ -1,27 +1,27 @@
 {% extends "base.html" %}
 {% from "partials/macros.html" import icon %}
 
-{% block title %}Sign in — Fileora{% endblock %}
+{% block title %}Sign in — File to PDF{% endblock %}
 {% block header %}{% endblock %}
 {% block footer %}{% endblock %}
 
 {% block content %}
 <div class="auth-page">
   <aside class="auth-aside">
-    <a class="auth-aside__brand" href="{{ url_for('routes.home') }}" aria-label="Fileora home">
-      <img src="{{ url_for('static', filename='assets/logo-dark.svg', v=4) }}" alt="Fileora" width="136" height="29">
+    <a class="auth-aside__brand" href="{{ url_for('routes.home') }}" aria-label="File to PDF home">
+      <img src="{{ url_for('static', filename='assets/logo-dark.svg', v=4) }}" alt="File to PDF" width="136" height="29">
     </a>
     <div class="auth-aside__copy">
       <span class="eyebrow"><span class="eyebrow__line"></span> Welcome back</span>
       <h2>Pick up where you left off.</h2>
       <p>Your conversions, downloads and account settings are all in one quiet, focused place.</p>
     </div>
-    <div class="auth-aside__foot">© 2026 Fileora. Secure document tools.</div>
+    <div class="auth-aside__foot">© 2026 File to PDF. Secure document tools.</div>
   </aside>
 
   <main class="auth-main">
     <div class="auth-card">
-      <h1 class="auth-card__title">Sign in to Fileora</h1>
+      <h1 class="auth-card__title">Sign in to File to PDF</h1>
       <p class="auth-card__sub">Use your account to convert files and manage your history.</p>
 
       {% if locked %}
@@ -45,7 +45,7 @@
         <button class="btn btn--primary btn--lg btn--block" type="submit">Sign in {{ icon('arrow-right') }}</button>
       </form>
 
-      <div class="auth-card__foot">New to Fileora? <a href="{{ url_for('routes.register', next=next) }}">Create an account</a></div>
+      <div class="auth-card__foot">New to File to PDF? <a href="{{ url_for('routes.register', next=next) }}">Create an account</a></div>
     </div>
   </main>
 </div>

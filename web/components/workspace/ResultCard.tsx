@@ -127,6 +127,7 @@ export default function ResultCard({
   const downloadTimer = useRef<number | null>(null);
   const [qr, setQr] = useState<string | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
+  const [deleteState, setDeleteState] = useState<"idle" | "deleting" | "deleted">("idle");
 
   useEffect(() => {
     const timer = window.setTimeout(() => setCelebrate(false), 1600);
@@ -184,14 +185,17 @@ export default function ResultCard({
   };
 
   const deleteServerFiles = async () => {
-    if (!serverJobId) return;
+    if (!serverJobId || deleteState !== "idle") return;
+    setDeleteState("deleting");
     try {
       const res = await mobileFetch(`/api/jobs/${serverJobId}/purge`, { method: "POST" });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(data.error || "Could not delete processed files.");
-      toast("Processed files deleted for this job.", "success");
+      if (!res.ok) throw new Error(data.error || "Could not delete your file.");
+      setDeleteState("deleted");
+      toast("Your file was deleted from our server.", "success");
     } catch (error) {
-      toast(error instanceof Error ? error.message : "Could not delete processed files.", "error");
+      setDeleteState("idle");
+      toast(error instanceof Error ? error.message : "Could not delete your file.", "error");
     }
   };
 
@@ -209,11 +213,11 @@ export default function ResultCard({
       const file = new File([result.blob], result.name, { type: result.mime || "application/octet-stream" });
       const nav = navigator as Navigator & { canShare?: (data: ShareData) => boolean; share?: (data: ShareData) => Promise<void> };
       if (nav.share && (!nav.canShare || nav.canShare({ files: [file] }))) {
-        await nav.share({ files: [file], title: result.name, text: `Processed with Fileora: ${result.name}` });
+        await nav.share({ files: [file], title: result.name, text: `Processed with File to PDF: ${result.name}` });
         return;
       }
       if (nav.share) {
-        await nav.share({ title: result.name, text: "Processed with Fileora", url: toolUrl() });
+        await nav.share({ title: result.name, text: "Processed with File to PDF", url: toolUrl() });
         return;
       }
       await copyWithFallback(toolUrl());
@@ -234,7 +238,7 @@ export default function ResultCard({
         </span>
         <div className="result-hero__copy">
           <span className="result-hero__eyebrow">
-            <Sparkles size={12} aria-hidden="true" /> Conversion complete
+            <Sparkles size={12} aria-hidden="true" /> Result ready
           </span>
           <h3 className="result-hero__title">Your file is ready</h3>
           <p className="result-hero__name" title={result.name}>{result.name}</p>
@@ -314,7 +318,7 @@ export default function ResultCard({
               <div className="stat-tile">
                 <span className="stat-tile__label">Processing</span>
                 <span className="stat-tile__value" style={{ fontSize: 14 }}>
-                  {tool.serverOnly ? "Encrypted cloud" : "On-device"}
+                  {tool.serverOnly ? "Uploads to server" : "Runs on your device"}
                 </span>
               </div>
             </div>
@@ -345,19 +349,27 @@ export default function ResultCard({
             ) : null}
 
             <div className="share-row">
-              <span className="badge badge--green">
-                <ShieldCheck size={11} aria-hidden="true" /> {tool.serverOnly ? "Processed securely in the cloud" : "No upload needed"}
-              </span>
-              <span className="badge">
-                <ShieldCheck size={11} aria-hidden="true" /> Helper approved
+              <span className={`badge ${tool.serverOnly ? "badge--accent" : "badge--green"}`}>
+                <ShieldCheck size={11} aria-hidden="true" />{" "}
+                {tool.serverOnly ? "Uploads to server · deleted after 24 hours" : "Runs on your device · not uploaded"}
               </span>
             </div>
 
             <ToolChainBar tool={tool} result={result} />
 
             {serverJobId ? (
-              <button type="button" className="result-purge" onClick={() => void deleteServerFiles()}>
-                <Trash2 size={14} aria-hidden="true" /> Delete processed files from cloud
+              <button
+                type="button"
+                className="result-purge"
+                onClick={() => void deleteServerFiles()}
+                disabled={deleteState !== "idle"}
+              >
+                <Trash2 size={14} aria-hidden="true" />{" "}
+                {deleteState === "deleting"
+                  ? "Deleting your file…"
+                  : deleteState === "deleted"
+                    ? "Your file is deleted from our server"
+                    : "Delete my file now"}
               </button>
             ) : null}
           </div>

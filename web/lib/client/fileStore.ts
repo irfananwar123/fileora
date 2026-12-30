@@ -152,7 +152,7 @@ export async function downloadBlob(blob: Blob, name: string): Promise<void> {
       import("@capacitor/filesystem"),
       import("@capacitor/share"),
     ]);
-    const safeName = (name.replace(/[^\w.\- ]+/g, "_") || "fileora-output").slice(-120);
+    const safeName = (name.replace(/[^\w.\- ]+/g, "_") || "file-to-pdf-output").slice(-120);
     const written = await Filesystem.writeFile({
       path: `downloads/${Date.now()}-${safeName}`,
       data: await blobToBase64(blob),
@@ -178,7 +178,7 @@ export async function downloadBlob(blob: Blob, name: string): Promise<void> {
 }
 
 export function withExtension(name: string, extension: string): string {
-  const base = name.replace(/\.[^.]+$/, "") || "fileora-output";
+  const base = name.replace(/\.[^.]+$/, "") || "file-to-pdf-output";
   return `${base}${extension.startsWith(".") ? extension : `.${extension}`}`;
 }
 

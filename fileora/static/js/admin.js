@@ -1,4 +1,4 @@
-/* Fileora admin console — driven entirely by database-backed APIs. */
+/* File to PDF admin console — driven entirely by database-backed APIs. */
 (() => {
   "use strict";
 

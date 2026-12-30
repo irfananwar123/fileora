@@ -1,4 +1,4 @@
-/* Fileora shared interactions: navigation, command palette, drawers, toasts. */
+/* File to PDF shared interactions: navigation, command palette, drawers, toasts. */
 (() => {
   "use strict";
 
@@ -88,7 +88,7 @@
   let visibleItems = [];
 
   const pages = [
-    { id: "home", title: "Home", desc: "Fileora overview", href: "/", icon: "home", group: "Pages" },
+    { id: "home", title: "Home", desc: "File to PDF overview", href: "/", icon: "home", group: "Pages" },
     { id: "tools", title: "All tools", desc: "Browse the full catalogue", href: "/tools", icon: "grid", group: "Pages" },
     { id: "pricing", title: "Pricing & usage", desc: "Plans and limits", href: "/pricing", icon: "sliders", group: "Pages" },
     { id: "dashboard", title: "Dashboard", desc: "Your conversions and settings", href: "/dashboard", icon: "grid", group: "Pages" },

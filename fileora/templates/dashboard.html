@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "partials/macros.html" import icon, status_badge %}
 
-{% block title %}Dashboard — Fileora{% endblock %}
+{% block title %}Dashboard — File to PDF{% endblock %}
 {% block header %}{% endblock %}
 {% block footer %}{% endblock %}
 
@@ -10,7 +10,7 @@
   <div class="sidebar-backdrop" data-sidebar-close></div>
 
   <aside class="app-sidebar dash-sidebar" aria-label="Dashboard navigation">
-    <div class="app-sidebar__brand"><img src="{{ url_for('static', filename='assets/logo-dark.svg', v=4) }}" alt="Fileora" width="126" height="27"></div>
+    <div class="app-sidebar__brand"><img src="{{ url_for('static', filename='assets/logo-dark.svg', v=4) }}" alt="File to PDF" width="126" height="27"></div>
 
     <a class="app-sidebar__link dash-sidebar__tools-link" href="{{ url_for('routes.tools_index') }}">{{ icon('arrow-left') }} <span>Back to tools</span></a>
 
@@ -205,7 +205,7 @@
           <div class="dash-yearly__copy">
             <span class="dash-yearly__pill">{{ icon('tag') }} Yearly offer · Save ₹1001</span>
             <h3>All tools &amp; advanced features for a full year.</h3>
-            <p>Pro Yearly gives you complete Pro access on Fileora — all 57 tools, advanced PDF &amp; office conversions, redaction, e-sign, mail merge and priority processing — for 365 days.</p>
+            <p>Pro Yearly gives you complete Pro access on File to PDF — all 57 tools, advanced PDF &amp; office conversions, redaction, e-sign, mail merge and priority processing — for 365 days.</p>
             <ul class="dash-check-list">
               <li>{{ icon('check') }} Everything in Pro for 365 days</li>
               <li>{{ icon('check') }} All 57 tools &amp; advanced features unlocked</li>

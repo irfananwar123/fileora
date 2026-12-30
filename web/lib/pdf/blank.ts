@@ -11,7 +11,7 @@ import {
 import type { ResultFile } from "@/lib/types";
 
 function baseName(name: string): string {
-  return name.replace(/\.[^.]+$/, "") || "fileora";
+  return name.replace(/\.[^.]+$/, "") || "file";
 }
 
 /**
@@ -88,9 +88,9 @@ export async function removeBlankPages(file: File, report?: ProgressFn): Promise
   }
   const copied = await output.copyPages(source, keep);
   copied.forEach((page) => output.addPage(page));
-  output.setTitle("Cleaned with Fileora");
-  output.setCreator("Fileora Studio");
-  output.setProducer("Fileora Studio (pdf-lib)");
+  output.setTitle("Cleaned with File to PDF");
+  output.setCreator("File to PDF");
+  output.setProducer("File to PDF (pdf-lib)");
   const bytes = await output.save({ useObjectStreams: true });
   report?.(96, "Writing PDF");
   return {

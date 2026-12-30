@@ -145,7 +145,7 @@ export default function NativeBridge() {
       }
       if (["/dashboard", "/admin"].some((route) => path === route || path.startsWith(`${route}/`))) {
         event.preventDefault();
-        toast("Open the Fileora website for account and admin pages.");
+        toast("Open the File to PDF website for account and admin pages.");
         return;
       }
       const last = path.split("/").filter(Boolean).pop() ?? "";

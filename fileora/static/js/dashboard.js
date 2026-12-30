@@ -1,4 +1,4 @@
-/* Fileora user dashboard — all data comes from real backend APIs. */
+/* File to PDF user dashboard — all data comes from real backend APIs. */
 (() => {
   "use strict";
 

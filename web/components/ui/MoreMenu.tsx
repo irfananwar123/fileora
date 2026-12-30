@@ -166,7 +166,7 @@ export default function MoreMenu() {
                 <span className="moremenu__item-icon"><Code2 size={16} aria-hidden="true" /></span>
                 <span className="moremenu__item-copy">
                   <strong>API docs</strong>
-                  <small>Integrate Fileora tools</small>
+                  <small>Integrate File to PDF tools</small>
                 </span>
               </a>
             </div>

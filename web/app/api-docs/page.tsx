@@ -3,7 +3,7 @@ import { ArrowRight, Code2, Lock, ShieldCheck, Zap } from "lucide-react";
 
 export const metadata: Metadata = {
   title: "API",
-  description: "Fileora Studio API: session, tools, jobs, downloads and verified billing webhooks.",
+  description: "File to PDF Studio API: session, tools, jobs, downloads and verified billing webhooks.",
 };
 
 const ENDPOINTS = [

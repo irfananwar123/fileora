@@ -89,7 +89,7 @@ async function applyTokens(payload: TokenPayload): Promise<void> {
 }
 
 function platformName(): string {
-  return "Fileora Android app";
+  return "File to PDF Android app";
 }
 
 async function performRefresh(): Promise<string | null> {

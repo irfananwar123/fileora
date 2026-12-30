@@ -548,7 +548,7 @@ def _bootstrap_admin(app: Flask, conn, now: str) -> None:
         conn.execute(
             "INSERT INTO users (id,name,email,password_hash,role,plan,created_at) "
             "VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
-            (uuid.uuid4().hex, "Fileora Admin", email, hash_password(password), "admin", "Team", now),
+            (uuid.uuid4().hex, "File to PDF Admin", email, hash_password(password), "admin", "Team", now),
         )
         logger.info("Production administrator account created from environment variables.")
         return

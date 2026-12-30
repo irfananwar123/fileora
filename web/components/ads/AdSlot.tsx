@@ -82,7 +82,7 @@ export default function AdSlot({ placement, format = "leaderboard" }: AdSlotProp
   // Zero-DOM rule: never render for Pro/Admin, and never before we know.
   if (!accountReady || adFree || !config) return null;
 
-  const sponsorText = config.sponsor.text || "Fileora Pro · bigger files, priority lane, no ads";
+  const sponsorText = config.sponsor.text || "File to PDF Pro · bigger files, priority lane, no ads";
   const sponsorHref = config.sponsor.link || "/pricing";
 
   return (

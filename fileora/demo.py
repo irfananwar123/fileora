@@ -11,7 +11,7 @@ from .security import check_stored_password
 
 DEMO_ACCOUNTS = (
     ("Demo User", "demo@fileora.app", "demo12345", "user", "Free"),
-    ("Fileora Admin", "admin@fileora.app", "admin12345", "admin", "Team"),
+    ("File to PDF Admin", "admin@fileora.app", "admin12345", "admin", "Team"),
 )
 
 LEGACY_DEMO_CREDENTIALS = {email: password for _, email, password, _, _ in DEMO_ACCOUNTS}

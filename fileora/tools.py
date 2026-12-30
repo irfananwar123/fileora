@@ -483,7 +483,7 @@ EXTRA_SERVER_TOOLS = [
         "accept": [".pdf"], "multiple": False, "output": ".pdf", "operation": "header_footer",
         "icon": "moving", "popular": False,
         "options": [
-            {"key": "text", "label": "Header / footer text", "type": "text", "default": "Fileora", "placeholder": "e.g. Confidential — Acme Ltd"},
+            {"key": "text", "label": "Header / footer text", "type": "text", "default": "File to PDF", "placeholder": "e.g. Confidential — Acme Ltd"},
             {"key": "position", "label": "Position", "type": "select", "default": "footer",
              "choices": [["header", "Header"], ["footer", "Footer"]]},
             {"key": "placement", "label": "Placement", "type": "select", "default": "center",

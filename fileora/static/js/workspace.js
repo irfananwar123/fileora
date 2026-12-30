@@ -1,4 +1,4 @@
-/* Fileora conversion workspace — real files, real job states, no simulated progress. */
+/* File to PDF conversion workspace — real files, real job states, no simulated progress. */
 (() => {
   "use strict";
 

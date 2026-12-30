@@ -1,4 +1,4 @@
-/* Fileora Live Processor: real upload, inspection, jobs and downloads from the homepage panel. */
+/* File to PDF Live Processor: real upload, inspection, jobs and downloads from the homepage panel. */
 (() => {
   "use strict";
 

@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
 /**
- * Android packaging for the bundled Fileora Studio export.
+ * Android packaging for the bundled File to PDF Studio export.
  *
  * The web app is fully bundled from `out/` - this is not a remote-URL WebView.
  * The production Render deployment keeps its own `/static/studio_app` asset
@@ -9,7 +9,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
  */
 const config: CapacitorConfig = {
   appId: "com.fileora.studio",
-  appName: "Fileora",
+  appName: "File to PDF",
   webDir: "out",
   android: {
     allowMixedContent: false,

@@ -388,7 +388,7 @@ export default function BillingHub() {
         <div className="billing-yearly__copy">
           <span className="billing-yearly__pill"><Tag size={13} /> Limited yearly offer · Save {currency === "USD" ? "$16" : "₹1001"}</span>
           <h3>All tools &amp; advanced features for a full year.</h3>
-          <p>Pro Yearly gives you complete Pro access on Fileora — all 57 tools, advanced PDF &amp; office conversions, redaction, e-sign, mail merge and priority processing — for 365 days.</p>
+          <p>Pro Yearly gives you complete Pro access on File to PDF — all 57 tools, advanced PDF &amp; office conversions, redaction, e-sign, mail merge and priority processing — for 365 days.</p>
           <ul className="billing-yearly__points">
             <li><Check size={14} /> Everything in Pro for 365 days</li>
             <li><Check size={14} /> Full-year access to all tools &amp; advanced features</li>

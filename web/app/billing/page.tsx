@@ -3,7 +3,7 @@ import BillingHub from "@/components/pricing/BillingHub";
 
 export const metadata: Metadata = {
   title: "My Subscription",
-  description: "View your Fileora plan, usage limits, payment history, receipts and Pro Yearly billing options.",
+  description: "View your File to PDF plan, usage limits, payment history, receipts and Pro Yearly billing options.",
   alternates: { canonical: "/billing" },
 };
 

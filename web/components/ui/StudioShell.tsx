@@ -1,273 +1,160 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import {
-  Check,
-  CircleAlert,
-  Search,
-  Sparkles,
-} from "lucide-react";
 import { useStudio } from "@/components/providers/StudioProvider";
 import MobileAuthDialog from "@/components/auth/MobileAuthDialog";
 import GuestSignInGate from "@/components/auth/GuestSignInGate";
 import NativeBridge from "@/components/native/NativeBridge";
 import CommandPalette from "./CommandPalette";
 import RecentDrawer from "./RecentDrawer";
-import MascotCrew from "@/components/mascots/MascotCrew";
-import AllToolsDropdown from "@/components/layout/AllToolsDropdown";
-import AppSidebar from "@/components/layout/AppSidebar";
-import MobileToolsLauncher from "@/components/layout/MobileToolsLauncher";
 import PiPJobMonitor from "@/components/workspace/PiPJobMonitor";
 import BatchQueueDock from "@/components/ui/BatchQueueDock";
-import MoreMenu from "./MoreMenu";
-import HeaderProfile from "./HeaderProfile";
-import { ALL_TOOLS } from "@/lib/tools";
-import { SEO_PRESET_SLUGS } from "@/lib/tools-config";
+import BrandIcon from "@/components/brand/BrandIcon";
 
 const NAV = [
   { href: "/tools", label: "Tools" },
-  { href: "/#history", label: "History" },
-  { href: "/workflows", label: "Workflows" },
-  { href: "/pricing", label: "Pricing" },
-  { href: "/api-docs", label: "API" },
+  { href: "/#privacy", label: "How files are handled" },
+  { href: "/#how", label: "How it works" },
+  { href: "/contact", label: "Contact" },
 ];
-
-const FOOTER_POPULAR = [
-  ["/merge-pdf", "Merge PDF"],
-  ["/compress-pdf", "Compress PDF"],
-  ["/compress-pdf-under-200kb", "Compress PDF < 200KB"],
-  ["/split-pdf", "Split PDF"],
-  ["/ai-pdf", "AI PDF Chat"],
-  ["/ocr-pdf", "OCR PDF"],
-  ["/protect-sign", "Protect & Sign"],
-];
-
-const FOOTER_CONVERT = [
-  ["/convert-pdf", "Convert PDF"],
-  ["/pdf-to-docx", "PDF to DOCX"],
-  ["/pdf-to-png", "PDF to PNG"],
-  ["/image-to-pdf", "Image to PDF"],
-  ["/docx-to-pdf", "DOCX to PDF"],
-  ["/csv-to-xlsx", "CSV to XLSX"],
-];
-
-const FOOTER_PRESETS = SEO_PRESET_SLUGS.slice(0, 6).map((slug) => {
-  const label = slug
-    .split("-")
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(" ");
-  return [`/${slug}`, label];
-});
 
 export default function StudioShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() || "/";
-  const isPricing = pathname === "/pricing" || pathname.startsWith("/pricing/");
+  const { setPaletteOpen, toasts, isDragging, account, accountReady } = useStudio();
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
-  /* Theme the portaled overlays (All Tools, command palette, toasts) dark while on /pricing. */
   useEffect(() => {
-    const body = document.body;
-    if (isPricing) {
-      body.dataset.theme = "dark";
-      body.classList.add("pricing-route");
-    } else {
-      delete body.dataset.theme;
-      body.classList.remove("pricing-route");
-    }
-    return () => {
-      if (isPricing) {
-        delete body.dataset.theme;
-        body.classList.remove("pricing-route");
+    setDrawerOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPaletteOpen(true);
       }
     };
-  }, [isPricing]);
-  const { setPaletteOpen, toasts, isDragging, nativeApp, openAuth } = useStudio();
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [setPaletteOpen]);
 
   useEffect(() => {
-    let lenis: { destroy: () => void } | null = null;
-    let cancelled = false;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const coarse = window.matchMedia("(pointer: coarse)").matches;
-    if (!reduced && !coarse) {
-      const win = window as Window & {
-        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-      };
-      const start = () => {
-        if (cancelled) return;
-        void import("lenis")
-          .then((module) => {
-            if (cancelled) return;
-            const Lenis = module.default;
-            const instance = new Lenis({ duration: 1, smoothWheel: true, autoRaf: true });
-            lenis = instance;
-          })
-          .catch(() => {
-            /* native scroll remains available */
-          });
-      };
-      if (typeof win.requestIdleCallback === "function") win.requestIdleCallback(start, { timeout: 1800 });
-      else window.setTimeout(start, 600);
-    }
-    return () => {
-      cancelled = true;
-      lenis?.destroy();
+    document.body.classList.toggle("ft-drawer-open", drawerOpen);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDrawerOpen(false);
     };
-  }, []);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.body.classList.remove("ft-drawer-open");
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [drawerOpen]);
 
-  const isActive = (href: string) => {
-    if (href === "/") return pathname === "/";
-    if (href === "/#history") return pathname === "/";
-    if (href === "/tools") return pathname === "/tools" || pathname.startsWith("/tools/");
-    return pathname === href || pathname.startsWith(`${href}/`);
-  };
+  const signInHref = `/login?next=${encodeURIComponent(pathname)}`;
+  const signInLabel = !accountReady ? "Sign in" : account ? "Dashboard" : "Sign in";
+  const signInTarget = account ? "/dashboard" : signInHref;
 
   return (
     <>
       <NativeBridge />
-      <div className={`studio-frame${isPricing ? " studio-frame--pricing" : ""}`}>
-        <AppSidebar />
-        <div className="studio-content">
-      <header className="site-header">
-        <div className="shell site-header__inner">
-          <div className="header-left-edge">
-            <AllToolsDropdown />
-          </div>
-          <a className="brand" href="/" aria-label="Fileora Studio home">
-            <span className="brand__mark">
-              <img src="/static/assets/logo-mark.svg" alt="" width={30} height={30} decoding="async" />
-            </span>
-            <span className="brand__word">
-              Fileora
-              <small>PDF Studio</small>
-            </span>
-          </a>
-          <nav className="nav" aria-label="Primary">
-            {NAV.map((item) => (
-              item.href === "/tools" ? (
-                <a
-                  key={item.href}
-                  href={item.href}
-                  className="nav__link"
-                  data-active={isActive(item.href) ? "true" : "false"}
-                >
-                  {isActive(item.href) ? <span className="nav__pill" aria-hidden="true" /> : null}
-                  <span className="nav__label">{item.label}</span>
-                </a>
-              ) : (
-              <a
-                key={item.href}
-                href={item.href}
-                className="nav__link"
-                data-active={isActive(item.href) ? "true" : "false"}
+      <div className="fts-shell">
+        <a className="ft-sr" href="#main-content">Skip to content</a>
+        <header className="fts-header">
+          <div className="fts-container fts-header-inner">
+            <a className="fts-brand" href="/" aria-label="File to PDF home">
+              <img src="/brand/logo-light.svg" alt="File to PDF" width={211} height={56} />
+            </a>
+            <nav className="fts-nav" aria-label="Primary">
+              {NAV.map((item) => (
+                <a key={item.href} href={item.href}>{item.label}</a>
+              ))}
+            </nav>
+            <div className="fts-header-actions">
+              <button
+                type="button"
+                className="fts-icon-btn"
+                onClick={() => setPaletteOpen(true)}
+                aria-label="Search tools (Ctrl+K)"
+                title="Search tools (Ctrl+K)"
               >
-                {isActive(item.href) ? <span className="nav__pill" aria-hidden="true" /> : null}
-                <span className="nav__label">{item.label}</span>
-              </a>
-              )
-            ))}
-          </nav>
-          <div className="header-actions">
-            <HeaderProfile />
-            <button type="button" className="search-pill" onClick={() => setPaletteOpen(true)} aria-label="Search tools (Ctrl+K)">
-              <Search size={15} aria-hidden="true" />
-              <span className="search-pill__text">Search</span>
-              <span className="kbd">Ctrl K</span>
-            </button>
-            <MoreMenu />
+                <BrandIcon name="search" size={19} />
+              </button>
+              <a className="ft-btn ft-btn--ghost fts-signin" href={signInTarget}>{signInLabel}</a>
+              <button
+                className="fts-menu-btn"
+                type="button"
+                aria-label="Open menu"
+                aria-controls="fts-drawer"
+                aria-expanded={drawerOpen}
+                onClick={() => setDrawerOpen(true)}
+              >
+                <BrandIcon name="menu" size={21} />
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <div className={`fts-drawer${drawerOpen ? " is-open" : ""}`} id="fts-drawer" aria-hidden={!drawerOpen}>
+          <div className="fts-drawer__backdrop" onClick={() => setDrawerOpen(false)} />
+          <div className="fts-drawer__panel" role="dialog" aria-modal="true" aria-label="Menu">
+            <div className="fts-drawer__head">
+              <img src="/brand/logo-light.svg" alt="File to PDF" width={180} height={48} />
+              <button className="fts-drawer__close" type="button" aria-label="Close menu" onClick={() => setDrawerOpen(false)}>
+                <BrandIcon name="x" size={20} />
+              </button>
+            </div>
+            <nav className="fts-drawer__links" aria-label="Mobile">
+              <a href="/tools">Tools</a>
+              <a href="/#privacy">How files are handled</a>
+              <a href="/#how">How it works</a>
+              <a href="/contact">Contact</a>
+              <a href="/about">About</a>
+            </nav>
+            <div className="fts-drawer__foot">
+              <a className="ft-btn ft-btn--primary" href={signInTarget}>{signInLabel}</a>
+              <p>Every tool is labelled “Runs on your device” or “Uploads to server”.</p>
+            </div>
           </div>
         </div>
-      </header>
 
-      <MobileToolsLauncher />
+        <main className="fts-shell__main" id="main-content">{children}</main>
 
-      <main className="studio-main">{children}</main>
-
-      <footer className="site-footer">
-        <div className="shell">
-          <div className="footer-grid">
-            <div className="footer-col">
-              <a className="brand" href="/">
-                <span className="brand__mark">
-                  <img src="/static/assets/logo-mark.svg" alt="" width={30} height={30} decoding="async" />
-                </span>
-                <span className="brand__word">
-                  FileToPDF.in
-                  <small>PDF Studio</small>
-                </span>
+        <footer className="fts-footer" id="contact">
+          <div className="fts-container fts-footer-grid">
+            <div className="fts-footer-brand">
+              <a href="/" aria-label="File to PDF home">
+                <img src="/brand/logo-light.svg" alt="File to PDF" width={199} height={53} />
               </a>
-              <p className="footer-note">
-                Fast, friendly document tools with a helper crew. Files are processed on your device by default —
-                no uploads, no queues, no paid APIs.
-              </p>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 14 }}>
-                <span className="badge badge--green">Private by default</span>
-                <span className="badge">{ALL_TOOLS.length} tools</span>
-              </div>
+              <p>Simple PDF tools with clear privacy labels.</p>
             </div>
-            <div className="footer-col">
-              <h4>Popular</h4>
-              <ul>
-                {FOOTER_POPULAR.map(([href, label]) => (
-                  <li key={href}><a href={href}>{label}</a></li>
-                ))}
-              </ul>
+            <div className="fts-footer-col">
+              <h4>Popular tools</h4>
+              <a href="/merge-pdf">Merge PDF</a>
+              <a href="/compress-pdf">Compress PDF</a>
+              <a href="/exam-photo-signature">Exam Photo Resizer</a>
+              <a href="/aadhaar-masking">Aadhaar Masking</a>
+              <a href="/hindi-urdu-ocr">Hindi &amp; Urdu OCR</a>
             </div>
-            <div className="footer-col">
-              <h4>Convert & create</h4>
-              <ul>
-                {FOOTER_CONVERT.map(([href, label]) => (
-                  <li key={href}><a href={href}>{label}</a></li>
-                ))}
-              </ul>
-            </div>
-            <div className="footer-col">
-              <h4>Studio</h4>
-              <ul>
-                <li><a href="/tools">All {ALL_TOOLS.length} tools</a></li>
-                <li><a href="/workflows">Workflows</a></li>
-                <li><a href="/api-docs">API docs</a></li>
-                <li><a href="/pricing">Pricing</a></li>
-                <li><a href="/contact">Contact Us</a></li>
-                {nativeApp ? (
-                  <li><button type="button" className="footer-link-button" onClick={openAuth}>Sign in</button></li>
-                ) : (
-                  <>
-                    <li><a href="/login">Sign in</a></li>
-                    <li><a href="/dashboard">Dashboard</a></li>
-                  </>
-                )}
-              </ul>
-            </div>
-            <div className="footer-col">
-              <h4>Company &amp; Legal</h4>
-              <ul>
-                <li><a href="/pricing">Pricing</a></li>
-                <li><a href="/contact">Contact Us</a></li>
-                <li><a href="/terms">Terms &amp; Conditions</a></li>
-                <li><a href="/refunds-cancellations">Refunds &amp; Cancellations</a></li>
-              </ul>
-            </div>
-            <div className="footer-col">
-              <h4>Quick Presets</h4>
-              <ul>
-                {FOOTER_PRESETS.map(([href, label]) => (
-                  <li key={href}><a href={href}>{label}</a></li>
-                ))}
-              </ul>
-            </div>
-          </div>
-          <div className="footer-bottom">
-            <span>© 2026 FileToPDF.in. All rights reserved.</span>
-            <span className="footer-bottom__links">
+            <div className="fts-footer-col">
+              <h4>Company</h4>
+              <a href="/about">About</a>
               <a href="/contact">Contact</a>
+              <a href="/pricing">Pricing</a>
+              <a href="/tools">All tools</a>
+            </div>
+            <div className="fts-footer-col fts-footer-col--legal">
+              <h4>Legal</h4>
+              <a href="/privacy">Privacy Policy</a>
               <a href="/terms">Terms</a>
               <a href="/refunds-cancellations">Refunds &amp; Cancellations</a>
-              <a href="/pricing">Pricing</a>
-            </span>
+            </div>
           </div>
-        </div>
-      </footer>
-        </div>
+          <div className="fts-container fts-footer-bottom">
+            <span>© 2026 File to PDF. All rights reserved.</span>
+            <span>Made for everyday paperwork in India.</span>
+          </div>
+        </footer>
       </div>
 
       <CommandPalette />
@@ -280,11 +167,8 @@ export default function StudioShell({ children }: { children: ReactNode }) {
       {isDragging ? (
         <div className="drag-overlay" aria-hidden="true">
           <div className="drag-overlay__panel">
-            <div className="drag-overlay__mascots">
-              <MascotCrew mascots={["squish", "stitch", "spark"]} size={72} showNames={false} dragging />
-            </div>
-            <h3>Drop it anywhere!</h3>
-            <p>We&apos;ll open the right workspace instantly — 0 ms to add, nothing uploaded.</p>
+            <h3>Drop your file anywhere</h3>
+            <p>We will open the right tool for it.</p>
           </div>
         </div>
       ) : null}
@@ -292,7 +176,6 @@ export default function StudioShell({ children }: { children: ReactNode }) {
       <div className="toasts" aria-live="polite">
         {toasts.map((toast) => (
           <div key={toast.id} className="toast" data-tone={toast.tone}>
-            {toast.tone === "error" ? <CircleAlert size={16} /> : toast.tone === "success" ? <Check size={16} /> : <Sparkles size={16} />}
             <span className="toast__msg">{toast.message}</span>
           </div>
         ))}

@@ -138,7 +138,7 @@ export async function startPlanCheckout(opts: {
 }
 
 /**
- * Verifies a Fileora order with the backend (which in turn checks Cashfree).
+ * Verifies a File to PDF order with the backend (which in turn checks Cashfree).
  * Never trusts a client-side "success" callback to activate a plan.
  */
 export async function fetchBillingOrderStatus(orderId: string): Promise<BillingOrderStatus> {

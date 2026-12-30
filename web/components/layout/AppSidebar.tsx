@@ -389,7 +389,7 @@ export default function AppSidebar() {
   return (
     <aside
       className={`nx-sidebar hidden h-screen w-[272px] shrink-0 flex-col justify-between gap-2 overflow-hidden border-r p-3.5 lg:flex ${shell}`}
-      aria-label="Fileora workspace sidebar"
+      aria-label="File to PDF workspace sidebar"
       data-lenis-prevent
       style={{ "--nx-sidebar-bg": dark ? "#0B0B0F" : "#FAF9FA" } as CSSProperties}
     >

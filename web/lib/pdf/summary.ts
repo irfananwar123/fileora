@@ -77,7 +77,7 @@ export function summarizePages(pages: PageText[], count = 5, fileName = "documen
     .map(([word]) => word);
   const bullets = chosen.map((sentence) => `• ${sentence.text}`).join("\n");
   const text = [
-    `FILEORA LOCAL SUMMARY — ${fileName}`,
+    `FILE TO PDF LOCAL SUMMARY — ${fileName}`,
     `Generated on-device • ${pages.length} page${pages.length === 1 ? "" : "s"} • ~${readingMinutes} min read • ${totalWords} words`,
     "",
     bullets,

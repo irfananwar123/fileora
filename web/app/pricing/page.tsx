@@ -5,7 +5,7 @@ import { TOOLS, CATEGORIES } from "@/lib/tools";
 export const metadata: Metadata = {
   title: "Pricing",
   description:
-    "Fileora pricing: Free ₹0, Starter ₹249, Plus ₹449, Pro ₹999 (30-day one-time plans) and Pro Yearly ₹1999/year (regular ₹3000/year). Prices shown in INR for India and local currency estimates worldwide.",
+    "File to PDF pricing: Free ₹0, Starter ₹249, Plus ₹449, Pro ₹999 (30-day one-time plans) and Pro Yearly ₹1999/year (regular ₹3000/year). Prices shown in INR for India and local currency estimates worldwide.",
   alternates: { canonical: "/pricing" },
 };
 

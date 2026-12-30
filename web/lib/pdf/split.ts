@@ -15,7 +15,7 @@ import {
 import type { ResultFile } from "@/lib/types";
 
 function baseName(name: string): string {
-  return name.replace(/\.[^.]+$/, "") || "fileora";
+  return name.replace(/\.[^.]+$/, "") || "file";
 }
 
 function pad(value: number): string {

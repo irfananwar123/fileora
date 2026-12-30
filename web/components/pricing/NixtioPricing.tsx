@@ -914,7 +914,7 @@ export default function NixtioPricing({ services = [] }: { services?: PricingSer
                 Free tools you can use anytime ? and cloud tools you can try.
               </h2>
               <p className="mt-2 max-w-[760px] text-[12.5px] leading-[1.7] text-[#9A9AAB] md:text-[13.5px]">
-                Fileora keeps everyday browser tools free, and gives every free account a limited daily trial of advanced cloud tools so you can test premium quality before upgrading.
+                File to PDF keeps everyday browser tools free, and gives every free account a limited daily trial of advanced cloud tools so you can test premium quality before upgrading.
               </p>
             </div>
           </div>
@@ -967,7 +967,7 @@ export default function NixtioPricing({ services = [] }: { services?: PricingSer
             <div>
               <span className="nx-kicker">Included with every plan</span>
               <h2 className="mt-2 text-[21px] font-semibold tracking-[-0.03em] text-white md:text-[26px]">
-                Every Fileora service, in one place.
+                Every File to PDF service, in one place.
               </h2>
             </div>
             <a

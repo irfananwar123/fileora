@@ -1,4 +1,4 @@
-/* Fileora bento interactions: nav pill, reveals, counters, strength meter, chart, live queue. */
+/* File to PDF bento interactions: nav pill, reveals, counters, strength meter, chart, live queue. */
 (() => {
   "use strict";
 
