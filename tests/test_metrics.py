@@ -184,7 +184,7 @@ class MetricsUnitTests(unittest.TestCase):
             RequestMetrics._deliver_webhook("https://hooks.example.test/alert", alert)
         self.assertEqual(captured["url"], "https://hooks.example.test/alert")
         self.assertEqual(captured["timeout"], 5)
-        self.assertIn("Fileora", captured["body"]["text"])
+        self.assertIn("File to PDF", captured["body"]["text"])
         self.assertEqual(captured["body"]["alert"]["type"], "latency_p95")
 
     def test_webhook_rejects_non_http_schemes(self):

@@ -547,7 +547,7 @@ class FileoraRegressionTests(unittest.TestCase):
                                    '{"sentences":"3"}').json["id"])
         self.assertEqual(job["status"], "COMPLETED", job)
         summary = self.download(job).decode("utf-8")
-        self.assertTrue(summary.startswith("FILEORA SUMMARY"))
+        self.assertTrue(summary.startswith("FILE TO PDF SUMMARY"))
         self.assertIn("Document: doc.pdf", summary)
         self.assertIn("Pages: 3", summary)
         self.assertIn("Detail marker page 1", summary)

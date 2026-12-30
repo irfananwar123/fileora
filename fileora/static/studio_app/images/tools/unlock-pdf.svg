@@ -38,5 +38,5 @@
   <rect x="205" y="175" width="50" height="40" rx="8" fill="#FDE68A"/><path d="M215 175 V162 C215 145 245 145 245 162 V175" fill="none" stroke="#FDE68A" stroke-width="4"/><text x="190" y="320" font-size="20" font-weight="700" fill="#111827">AES-256 / PAdES</text></g></g>
   </g>
 
-  <text x="64" y="700" font-family="Inter, Arial, Helvetica, sans-serif" font-size="18" font-weight="600" fill="rgba(255,255,255,0.60)">FILE TO PDF</text>
+  <text x="64" y="700" font-family="Inter, Arial, Helvetica, sans-serif" font-size="18" font-weight="600" fill="rgba(255,255,255,0.60)">FILEORA</text>
 </svg>

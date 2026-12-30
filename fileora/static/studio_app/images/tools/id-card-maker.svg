@@ -8,7 +8,7 @@
   <g filter="url(#shadow)">
     <rect x="280" y="170" rx="28" width="640" height="390" fill="#F8FAFC"/>
     <rect x="280" y="170" rx="28" width="640" height="110" fill="#1E40AF"/>
-    <text x="330" y="238" font-family="Arial" font-size="40" font-weight="700" fill="#FFFFFF">FILE TO PDF</text>
+    <text x="330" y="238" font-family="Arial" font-size="40" font-weight="700" fill="#FFFFFF">FILEORA</text>
     <text x="760" y="238" font-family="Arial" font-size="26" font-weight="700" fill="#BFDBFE">ID CARD</text>
     <rect x="340" y="320" rx="18" width="170" height="190" fill="#E2E8F0"/>
     <circle cx="425" cy="390" r="44" fill="#94A3B8"/><rect x="382" y="442" rx="20" width="86" height="50" fill="#94A3B8"/>

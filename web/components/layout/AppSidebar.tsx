@@ -409,8 +409,8 @@ export default function AppSidebar() {
             <span
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white"
               style={{
-                backgroundImage: dark ? "linear-gradient(135deg,#2A2A3A,#14141C)" : "linear-gradient(135deg,#1B1B22,#3A3748)",
-                boxShadow: dark ? "inset 0 0 0 1px rgba(255,255,255,0.08)" : "0 6px 14px -8px rgba(5,5,5,0.55)",
+                background: dark ? "#2A2A3A" : "#1B1B22",
+                boxShadow: dark ? "inset 0 0 0 1px rgba(255,255,255,0.08)" : "0 6px 14px -8px rgba(5,5,5,0.25)",
               }}
               aria-hidden="true"
             >
@@ -740,8 +740,8 @@ export default function AppSidebar() {
               <span
                 className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] text-white"
                 style={{
-                  backgroundImage: `linear-gradient(135deg, ${category.from}, ${category.to})`,
-                  boxShadow: `0 6px 14px -6px ${category.glow}, inset 0 1px 0 rgba(255,255,255,0.28)`,
+                  background: dark ? "#2A2A3A" : "#1B1B22",
+                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.10)",
                 }}
                 aria-hidden="true"
               >

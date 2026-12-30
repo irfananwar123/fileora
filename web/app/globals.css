@@ -4569,7 +4569,7 @@ body.focus-mode .section { padding-top: 16px; }
 @media (prefers-reduced-motion: reduce) {
   .tools-dd__overlay { animation: none !important; }
 }
-.sculpt-tool__img { background: #F3EEE6; }
+.sculpt-tool__img { background: #F3EEE6; filter: grayscale(1) contrast(1.02); }
 
 
 /* ------------------------- mobile all-tools launcher ----------------------- */
@@ -6172,7 +6172,7 @@ body:has(.studio-frame--pricing) { background: #09090e; }
   font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 1;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  text-shadow: none;
 }
 .user-avatar > svg { position: relative; z-index: 1; }
 .user-avatar__status {

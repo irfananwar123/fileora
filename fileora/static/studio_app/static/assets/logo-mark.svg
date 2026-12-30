@@ -1,16 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-label="File to PDF PDF tools">
-  <defs>
-    <linearGradient id="bg" x1="5" y1="3" x2="36" y2="38" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#334155"/><stop offset=".55" stop-color="#0f172a"/><stop offset="1" stop-color="#020617"/>
-    </linearGradient>
-    <linearGradient id="metal" x1="9" y1="6" x2="31" y2="34" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#ffffff"/><stop offset=".48" stop-color="#dbe3ee"/><stop offset="1" stop-color="#93a1b3"/>
-    </linearGradient>
-  </defs>
-  <rect width="40" height="40" rx="11" fill="url(#bg)"/>
-  <rect x=".75" y=".75" width="38.5" height="38.5" rx="10.25" fill="none" stroke="#cbd5e1" stroke-opacity=".34" stroke-width="1.5"/>
-  <path d="M10.5 7.5h12l7 7v18h-19z" fill="none" stroke="url(#metal)" stroke-width="2.2" stroke-linejoin="round"/>
-    <path d="M22.5 7.5v7h7" fill="none" stroke="url(#metal)" stroke-width="2.2" stroke-linejoin="round"/>
-    <rect x="13" y="21" width="14" height="8" rx="2.2" fill="url(#metal)"/>
-    <text x="20" y="27" text-anchor="middle" font-family="Inter, Arial, Helvetica, sans-serif" font-size="5.6" font-weight="800" letter-spacing=".15" fill="#0f172a">PDF</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="File to PDF icon - Option A - Arrow Feed">
+  <title>File to PDF icon - Option A - Arrow Feed</title>
+  <path d="M13 5 H29 L40 16 V51 A7 7 0 0 1 33 58 H13 A7 7 0 0 1 6 51 V12 A7 7 0 0 1 13 5 Z" fill="none" stroke="#111827" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M29 5 V16 H40" fill="none" stroke="#111827" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M14 23 H25 M14 30.2 H21" fill="none" stroke="#111827" stroke-opacity="0.32" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M13 41 H21.5 C26.5 41 25.5 34 31.5 34" fill="none" stroke="#1E3A8A" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M31.5 28.9 L37 34 L31.5 39.1" fill="none" stroke="#1E3A8A" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="38.6" y="24.4" width="22.4" height="19.2" rx="5" fill="#1E3A8A"/>
+  <path d="M41.886874999999996 37.15V30.631249999999998H44.389374999999994Q45.063125 30.631249999999998 45.583749999999995 30.8675Q46.104375 31.103749999999998 46.401875 31.5675Q46.699374999999996 32.03125 46.699374999999996 32.71375Q46.699374999999996 33.37875 46.397499999999994 33.8425Q46.095625 34.30625 45.574999999999996 34.546875Q45.05437499999999 34.7875 44.389374999999994 34.7875H43.243125V37.15ZM43.243125 33.606249999999996H44.39812499999999Q44.68687499999999 33.606249999999996 44.896874999999994 33.49249999999999Q45.106874999999995 33.37875 45.224999999999994 33.177499999999995Q45.34312499999999 32.97625 45.34312499999999 32.71375Q45.34312499999999 32.442499999999995 45.224999999999994 32.241249999999994Q45.106874999999995 32.04 44.896874999999994 31.92625Q44.68687499999999 31.8125 44.39812499999999 31.8125H43.243125Z M47.415625 37.15V30.631249999999998H49.541875Q50.597888636363635 30.631249999999998 51.37800681818182 31.051249999999996Q52.158125 31.471249999999998 52.586875 32.20625Q53.015625 32.94125 53.015625 33.89041299559471Q53.015625 34.83125 52.586875 35.57062499999999Q52.158125 36.309999999999995 51.37800681818182 36.73Q50.597888636363635 37.15 49.541875 37.15ZM48.771875 35.96875H49.576875Q50.212240566037735 35.96875 50.67768278301887 35.710625Q51.143125 35.4525 51.40125 34.98498417721519Q51.659375 34.51746835443038 51.659375 33.88248417721519Q51.659375 33.247499999999995 51.4015625 32.78425970873786Q51.14375 32.321019417475725 50.6796875 32.06675970873786Q50.215624999999996 31.8125 49.576875 31.8125H48.771875Z M53.731875 37.15V30.631249999999998H58.194375V31.8125H55.088125000000005V33.466249999999995H57.756875V34.6475H55.088125000000005V37.15Z" fill="#FFFFFF"/>
 </svg>

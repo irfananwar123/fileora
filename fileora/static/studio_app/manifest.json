@@ -9,10 +9,16 @@
   "theme_color": "#E9E4E6",
   "icons": [
     {
-      "src": "/static/assets/logo-mark.svg",
+      "src": "/brand/app-icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
+    },
+    {
+      "src": "/static/assets/logo-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
     }
   ]
 }

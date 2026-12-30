@@ -38,7 +38,7 @@ CASHFREE_PRODUCTION_BASE = "https://api.cashfree.com/pg"
 CASHFREE_SANDBOX_BASE = "https://sandbox.cashfree.com/pg"
 CASHFREE_PRODUCTION_ENVS = {"production", "prod", "live"}
 CASHFREE_SANDBOX_ENVS = {"sandbox", "test"}
-PRODUCTION_FILE TO PDF_ENVS = {"production", "staging", "prod"}
+PRODUCTION_FILE_TO_PDF_ENVS = {"production", "staging", "prod"}
 CASHFREE_DEFAULT_API_VERSION = "2026-01-01"
 CASHFREE_ORDER_PREFIX = "fileora_"
 CASHFREE_DEFAULT_PHONE = "9999999999"
@@ -83,7 +83,7 @@ def fileora_environment(config) -> str:
 
 
 def is_production_environment(config) -> bool:
-    return fileora_environment(config) in PRODUCTION_FILE TO PDF_ENVS
+    return fileora_environment(config) in PRODUCTION_FILE_TO_PDF_ENVS
 
 
 def cashfree_mode(config) -> str:

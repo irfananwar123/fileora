@@ -2,7 +2,7 @@
 
 import type { CSSProperties } from "react";
 import { UserRound } from "lucide-react";
-import { avatarInitials, avatarPalette } from "@/lib/profileAvatar";
+import { avatarInitials } from "@/lib/profileAvatar";
 
 type UserAvatarProps = {
   name?: string | null;
@@ -27,13 +27,13 @@ export default function UserAvatar({
   className = "",
 }: UserAvatarProps) {
   const seed = `${id || ""}|${email || ""}|${name || "guest"}`;
-  const [from, mid, to] = avatarPalette(seed);
   const initials = avatarInitials(name, email);
   const style = {
     width: size,
     height: size,
     fontSize: Math.max(10, Math.round(size * 0.36)),
-    background: `radial-gradient(120% 120% at 20% 15%, rgba(255,255,255,0.55) 0%, transparent 42%), linear-gradient(135deg, ${from} 0%, ${mid} 52%, ${to} 100%)`,
+    background: "#E9E7EA",
+    color: "#17171A",
   } as CSSProperties;
 
   return (
@@ -42,7 +42,6 @@ export default function UserAvatar({
       style={style}
       aria-hidden="true"
     >
-      <span className="user-avatar__shine" />
       {initials ? (
         <span className="user-avatar__initials">{initials}</span>
       ) : (
