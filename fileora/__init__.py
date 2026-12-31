@@ -195,6 +195,10 @@ def create_app(config_object=None) -> Flask:
 
     @app.before_request
     def enforce_csrf() -> None:
+        if request.path.startswith("/api/v1/"):
+            # Developer API calls authenticate with a non-ambient API key Bearer
+            # token, never a cookie session, so there is no CSRF surface.
+            return None
         if request.path.startswith("/api/mobile/"):
             # Mobile requests authenticate with Bearer/refresh tokens, never a
             # cookie, so there is no CSRF surface. The website's CSRF check is
@@ -438,12 +442,14 @@ def create_app(config_object=None) -> Flask:
         return response
 
     from .api import api_bp
+    from .developer import developer_bp
     from .jobs import jobs_bp
     from .mobile_auth import mobile_bp
     from .routes import routes_bp
 
     app.register_blueprint(routes_bp)
     app.register_blueprint(api_bp, url_prefix="/api")
+    app.register_blueprint(developer_bp, url_prefix="/api")
     app.register_blueprint(jobs_bp)
     app.register_blueprint(mobile_bp, url_prefix="/api/mobile")
 

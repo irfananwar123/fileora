@@ -342,6 +342,26 @@ CREATE INDEX IF NOT EXISTS idx_banned_users_user_id ON banned_users(user_id);
 CREATE INDEX IF NOT EXISTS idx_banned_users_banned_at ON banned_users(banned_at);
 """
 
+# Developer API keys. Only a SHA-256 digest of the secret is stored; the full
+# key is shown once when it is created. Additive-only schema.
+API_KEYS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS api_keys (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    prefix TEXT NOT NULL,
+    key_hash TEXT NOT NULL UNIQUE,
+    scopes TEXT NOT NULL DEFAULT 'jobs:read,jobs:write,files:purge',
+    created_at TEXT NOT NULL,
+    last_used_at TEXT,
+    expires_at TEXT,
+    revoked_at TEXT,
+    revoked_reason TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_api_keys_user ON api_keys(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_api_keys_hash ON api_keys(key_hash);
+"""
+
 # Stable application-wide key for PostgreSQL advisory locks around schema DDL.
 # Never reuse this value for another purpose.
 SCHEMA_MIGRATION_LOCK_KEY = 0x46494C4F5241
@@ -812,6 +832,7 @@ def ensure_schema_upgrades() -> None:
             + _statements(BILLING_EVENTS_SCHEMA)
             + _statements(SUBSCRIPTION_AUDIT_SCHEMA)
             + _statements(USER_DAILY_USAGE_SCHEMA)
+            + _statements(API_KEYS_SCHEMA)
             + _statements(BANNED_USERS_SCHEMA)
         )
         if is_postgres():

@@ -94,6 +94,10 @@ class Config:
     INSPECT_RATE_WINDOW = max(1, int(os.environ.get("FILEORA_INSPECT_RATE_WINDOW", "60")))
     DOWNLOAD_RATE_LIMIT = max(1, int(os.environ.get("FILEORA_DOWNLOAD_RATE_LIMIT", "120")))
     DOWNLOAD_RATE_WINDOW = max(1, int(os.environ.get("FILEORA_DOWNLOAD_RATE_WINDOW", "60")))
+    # Per-API-key limits for the bearer-authenticated /api/v1 surface. Redis is
+    # used when configured; otherwise the bounded in-process limiter applies.
+    API_KEY_RATE_LIMIT = max(1, int(os.environ.get("FILEORA_API_KEY_RATE_LIMIT", os.environ.get("API_KEY_RATE_LIMIT", "120"))))
+    API_KEY_RATE_WINDOW = max(1, int(os.environ.get("FILEORA_API_KEY_RATE_WINDOW", os.environ.get("API_KEY_RATE_WINDOW", "60"))))
     BILLING_CHECKOUT_RATE_LIMIT = max(1, int(os.environ.get("FILEORA_BILLING_CHECKOUT_RATE_LIMIT", "10")))
     BILLING_CHECKOUT_RATE_WINDOW = max(1, int(os.environ.get("FILEORA_BILLING_CHECKOUT_RATE_WINDOW", "300")))
     BILLING_STATUS_RATE_LIMIT = max(1, int(os.environ.get("FILEORA_BILLING_STATUS_RATE_LIMIT", "60")))

@@ -141,9 +141,14 @@ TOOL_TIER_REQUIREMENTS = {
     "bank-to-excel": "PRO_10", "redact-audit": "PRO_10", "esign-studio": "PRO_10",
     "protect-sign": "PRO_10", "protect-pdf": "PRO_10", "unlock-pdf": "PRO_10",
     "mail-merge": "PRO_10", "study-ai": "PRO_10", "translate-pdf": "PRO_10",
+    # MASTER UPGRADE advanced studio tools
+    "cmyk-preflight": "PRO_10", "cad-blueprint-pdf": "PRO_10", "pdf-accessibility-audit": "PRO_10",
+    "batch-auto-rename": "PLUS_5", "einvoice-pdf-xml": "PRO_10", "resume-ats-check": "STARTER_3",
+    "contract-diff-ledger": "PRO_10", "developer-api": "PRO_10",
 }
 
-SERVER_ONLY_TOOLS = frozenset({"protect-pdf", "unlock-pdf", "redact-audit", "organize-pdf", "repair-pdfa", "pdf-to-excel", "pdf-to-ppt", "excel-to-pdf", "html-to-pdf", "watermark-pdf", "protect-unlock-pdf", "pdf-to-word"})
+SERVER_ONLY_TOOLS = frozenset({"protect-pdf", "unlock-pdf", "redact-audit", "organize-pdf", "repair-pdfa", "pdf-to-excel", "pdf-to-ppt", "excel-to-pdf", "html-to-pdf", "watermark-pdf", "protect-unlock-pdf", "pdf-to-word",
+    "cmyk-preflight", "cad-blueprint-pdf", "pdf-accessibility-audit", "batch-auto-rename", "einvoice-pdf-xml", "resume-ats-check", "contract-diff-ledger"})
 
 
 def normalize_plan_tier(value: Any) -> str:

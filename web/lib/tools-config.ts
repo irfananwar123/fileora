@@ -1,7 +1,8 @@
 import { ALL_TOOLS, type Tool } from "./tools";
 import { SEO_PRESETS, type SeoPreset, getPresetTool } from "./seo-presets";
+import { requiredTierForTool } from "./plans/ui";
 
-export type ToolCategory = "Optimize" | "Organize" | "Convert" | "AI & Study" | "Security & Sign" | "Edit" | "Image" | "Office";
+export type ToolCategory = "Optimize" | "Organize" | "Convert" | "AI & Study" | "Security & Sign" | "Edit" | "Image" | "Office" | "Developer";
 
 export type ToolFaq = { question: string; answer: string };
 
@@ -38,6 +39,7 @@ const CATEGORY_LABEL: Record<string, ToolCategory> = {
   edit: "Edit",
   image: "Image",
   office: "Office",
+  developer: "Developer",
 };
 
 function categoryFor(tool: Tool): ToolCategory {
@@ -48,7 +50,13 @@ function categoryFor(tool: Tool): ToolCategory {
 }
 
 function titleFor(tool: Tool): string {
-  return `${tool.name} Online Free – Fast & Secure | File to PDF`;
+  // The root layout appends "| File to PDF" via its title template, so page
+  // titles must not repeat the brand suffix themselves.
+  const tier = requiredTierForTool(tool.id);
+  if (tier === "PRO_10") return `${tool.name} Online — Secure Pro Studio`;
+  if (tier === "PLUS_5") return `${tool.name} Online — Secure Plus Studio`;
+  if (tier === "STARTER_3") return `${tool.name} Online — Secure Starter Studio`;
+  return `${tool.name} Online Free — Fast & Secure`;
 }
 
 function h1For(tool: Tool): string {
@@ -103,6 +111,14 @@ function h1For(tool: Tool): string {
     case "watermark-pdf": return "Stamp text watermarks across PDF pages.";
     case "protect-unlock-pdf": return "Encrypt or remove passwords from PDFs.";
     case "pdf-to-word": return "Convert PDF text into editable Word docs.";
+    case "cmyk-preflight": return "Print-ready CMYK preflight for PDFs.";
+    case "cad-blueprint-pdf": return "Turn CAD drawings and plans into plot-ready blueprint PDFs.";
+    case "pdf-accessibility-audit": return "Audit PDF accessibility structure and metadata.";
+    case "batch-auto-rename": return "Rename batches of documents from their real content.";
+    case "einvoice-pdf-xml": return "Create Factur-X e-invoices with embedded XML.";
+    case "resume-ats-check": return "Check resumes with explainable ATS rules.";
+    case "contract-diff-ledger": return "Build a clause-by-clause contract diff ledger.";
+    case "developer-api": return "Manage API keys for the File to PDF job API.";
     default: return `${tool.name} — fast, simple, and secure.`;
   }
 }

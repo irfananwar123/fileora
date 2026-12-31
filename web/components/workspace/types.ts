@@ -14,6 +14,14 @@ export type StagedFile = {
 
 export type Phase = "idle" | "processing" | "done" | "error";
 
+export type ServerJobState = {
+  id: string;
+  expiresAt?: string | null;
+  retentionHours?: number | null;
+  serverTime?: string | null;
+  purged: boolean;
+};
+
 export type TelemetryEntry = {
   id: string;
   label: string;

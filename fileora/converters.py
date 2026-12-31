@@ -2172,4 +2172,39 @@ def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
                 out.close()
             doc.close()
 
+    # MASTER UPGRADE: advanced paid studio engines (shared with the worker).
+    if operation in {
+        "cmyk_preflight",
+        "cad_blueprint_pdf",
+        "pdf_accessibility_audit",
+        "batch_auto_rename",
+        "einvoice_pdf_xml",
+        "resume_ats_check",
+        "contract_diff_ledger",
+    }:
+        from .studio_engines import run_studio_engine
+
+        def studio_progress(percent, message):
+            progress_cb(percent, message)
+
+        def studio_cancelled():
+            try:
+                cancel_cb()
+                return False
+            except ConversionCancelled:
+                return True
+            except Exception:
+                return False
+
+        target_path, download_name = run_studio_engine(
+            operation,
+            list(paths),
+            dict(options or {}),
+            str(out_dir),
+            progress=studio_progress,
+            cancel=studio_cancelled,
+        )
+        progress_cb(94, f"Prepared {download_name}")
+        return target_path, download_name
+
     raise ValueError(f"No converter is implemented for {operation}.")

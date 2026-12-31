@@ -48,6 +48,9 @@ ALLOWED_SIGNATURES = {
     ".pptx": [b"PK"],
     ".txt": [],
     ".md": [],
+    ".dxf": [],
+    ".tif": [b"II*\x00", b"MM\x00*"],
+    ".tiff": [b"II*\x00", b"MM\x00*"],
     ".csv": [],
 }
 
@@ -129,8 +132,29 @@ def _validate_file(path: str, filename: str, tool: dict) -> str | None:
     return None
 
 
+def _retention_hours_for_jobs() -> int:
+    try:
+        return max(1, int(setting(get_db(), "retention_hours", "24")))
+    except Exception:
+        return 24
+
+
+def _iso_plus_hours(value: str | None, hours: int) -> str | None:
+    if not value:
+        return None
+    try:
+        moment = datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return (moment + timedelta(hours=hours)).isoformat()
+
+
 def job_to_dict(row, user) -> dict:
     tool = TOOL_MAP.get(row["tool_id"], {})
+    retention_hours = _retention_hours_for_jobs()
+    expiry_base = row["completed_at"] or row["created_at"]
     data = {
         "id": row["id"],
         "tool": row["tool_id"],
@@ -147,6 +171,10 @@ def job_to_dict(row, user) -> dict:
         "progress": row["progress"],
         "created_at": row["created_at"],
         "completed_at": row["completed_at"],
+        "retention_hours": retention_hours,
+        "expires_at": _iso_plus_hours(expiry_base, retention_hours),
+        "server_time": utcnow(),
+        "purged": not bool(row["output_path"]),
         "can_download": bool(row["output_path"] and Path(row["output_path"]).is_file()),
         "download_url": f"/api/jobs/{row['id']}/download" if row["output_path"] else None,
     }

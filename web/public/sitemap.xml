@@ -584,4 +584,52 @@
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
+  <url>
+    <loc>https://www.filetopdf.in/cmyk-preflight</loc>
+    <lastmod>2026-12-31T00:00:00.000Z</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.filetopdf.in/cad-blueprint-pdf</loc>
+    <lastmod>2026-12-31T00:00:00.000Z</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.filetopdf.in/pdf-accessibility-audit</loc>
+    <lastmod>2026-12-31T00:00:00.000Z</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.filetopdf.in/batch-auto-rename</loc>
+    <lastmod>2026-12-31T00:00:00.000Z</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.filetopdf.in/einvoice-pdf-xml</loc>
+    <lastmod>2026-12-31T00:00:00.000Z</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.filetopdf.in/resume-ats-check</loc>
+    <lastmod>2026-12-31T00:00:00.000Z</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.filetopdf.in/contract-diff-ledger</loc>
+    <lastmod>2026-12-31T00:00:00.000Z</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.filetopdf.in/developer-api</loc>
+    <lastmod>2026-12-31T00:00:00.000Z</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
 </urlset>

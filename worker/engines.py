@@ -75,6 +75,15 @@ MODULES = {
     "weasyprint": "weasyprint",
     "redis": "redis",
     "argostranslate": "argostranslate",
+    "pikepdf": "pikepdf",
+    "ezdxf": "ezdxf",
+    "matplotlib": "matplotlib",
+    "facturx": "facturx",
+    "rapidocr": "rapidocr_onnxruntime",
+    "skimage": "skimage",
+    "pypdfium2": "pypdfium2",
+    "docx": "docx",
+    "pptx": "pptx",
 }
 
 
@@ -85,6 +94,9 @@ def capabilities() -> dict[str, bool]:
     caps["qpdf"] = _binary("qpdf") is not None
     caps["libreoffice"] = _binary("soffice", "libreoffice") is not None
     caps["tesseract"] = _binary("tesseract") is not None
+    caps["verapdf"] = _binary("verapdf") is not None
+    caps["calibre"] = _binary("ebook-convert", "calibredb") is not None
+    caps["poppler"] = _binary("pdftoppm", "pdftotext") is not None
     return caps
 
 
@@ -667,6 +679,34 @@ def handle_translate(ctx: JobContext) -> dict:
     raise EngineUnavailable("translation", "Translation language packages are not installed in this worker image.")
 
 
+def _studio_handler(operation: str):
+    """Adapt the shared real engine module to the worker JobContext."""
+    try:
+        from . import studio_engines
+    except ImportError:  # local repo checkout (worker runs from repo root)
+        from fileora import studio_engines  # type: ignore
+
+    def handler(ctx: JobContext) -> dict:
+        try:
+            target, name = studio_engines.run_studio_engine(
+                operation,
+                [str(path) for path in ctx.inputs],
+                dict(ctx.options or {}),
+                str(ctx.sandbox.path),
+                progress=lambda percent, message: ctx.report(int(percent), str(message)),
+            )
+        except RuntimeError as error:
+            if "Cancelled" in str(error):
+                raise
+            raise
+        return {
+            "output": Path(target).name,
+            "meta": {"engine": operation, "output_name": name, "inputs": len(ctx.inputs)},
+        }
+
+    return handler
+
+
 HANDLERS: dict[str, Callable[[JobContext], dict]] = {
     "print-studio": handle_print_studio,
     "redact-audit": handle_redact,
@@ -678,6 +718,14 @@ HANDLERS: dict[str, Callable[[JobContext], dict]] = {
     "office-convert": handle_office,
     "esign-studio": handle_esign,
     "translate-pdf": handle_translate,
+    # MASTER UPGRADE paid studio engines
+    "cmyk-preflight": _studio_handler("cmyk_preflight"),
+    "cad-blueprint-pdf": _studio_handler("cad_blueprint_pdf"),
+    "pdf-accessibility-audit": _studio_handler("pdf_accessibility_audit"),
+    "batch-auto-rename": _studio_handler("batch_auto_rename"),
+    "einvoice-pdf-xml": _studio_handler("einvoice_pdf_xml"),
+    "resume-ats-check": _studio_handler("resume_ats_check"),
+    "contract-diff-ledger": _studio_handler("contract_diff_ledger"),
 }
 
 
@@ -694,9 +742,28 @@ def tool_catalog() -> list[dict]:
         "office-convert": ["libreoffice"],
         "esign-studio": ["pyhanko"],
         "translate-pdf": ["argostranslate"],
+        "cmyk-preflight": ["pymupdf"],
+        "cad-blueprint-pdf": ["pymupdf"],
+        "pdf-accessibility-audit": ["pymupdf"],
+        "batch-auto-rename": ["pymupdf"],
+        "einvoice-pdf-xml": ["pymupdf"],
+        "resume-ats-check": ["pymupdf", "docx"],
+        "contract-diff-ledger": ["pymupdf", "openpyxl", "skimage"],
+    }
+    optional_engines = {
+        "cmyk-preflight": ["ghostscript", "pikepdf"],
+        "cad-blueprint-pdf": ["ezdxf", "matplotlib"],
+        "pdf-accessibility-audit": ["verapdf", "pikepdf"],
+        "batch-auto-rename": ["rapidocr", "tesseract"],
+        "einvoice-pdf-xml": ["pikepdf", "facturx", "ghostscript"],
+        "resume-ats-check": ["docling"],
+        "contract-diff-ledger": ["docling", "skimage"],
     }
     catalog = []
     for tool, requires in requirements.items():
         ready = all(caps.get(engine, False) for engine in requires)
-        catalog.append({"tool": tool, "requires": requires, "ready": ready})
+        entry = {"tool": tool, "requires": requires, "ready": ready}
+        if tool in optional_engines:
+            entry["optional"] = {engine: bool(caps.get(engine, False)) for engine in optional_engines[tool]}
+        catalog.append(entry)
     return catalog

@@ -21,6 +21,8 @@ import ProcessingStage from "./ProcessingStage";
 import FocusModeToggle from "./FocusModeToggle";
 import ResultCard from "./ResultCard";
 import PrivacyInspector from "./PrivacyInspector";
+import StudioWorkspace from "@/components/studio/StudioWorkspace";
+import DeveloperApiStudio from "@/components/studio/DeveloperApiStudio";
 import "./RunDock.css";
 import MergeDeck from "./controls/MergeDeck";
 import CompressLab from "./controls/CompressLab";
@@ -66,12 +68,13 @@ import { buildSummaryResult } from "@/lib/pdf/ai";
 import { removeBlankPages } from "@/lib/pdf/blank";
 import { runOcr } from "@/lib/pdf/ocr";
 import { protectSignPdf } from "@/lib/pdf/protect";
-import { AuthRequiredError, runServerJob } from "@/lib/client/serverJobs";
+import { AuthRequiredError, purgeServerJob, runServerJob, type ServerJobTracking } from "@/lib/client/serverJobs";
 import type { ResultFile } from "@/lib/types";
 import type {
   ControlProps,
   Phase,
   RunConfig,
+  ServerJobState,
   StagedFile,
   TelemetryEntry,
   WorkspaceDetail,
@@ -204,7 +207,8 @@ export default function ToolWorkspace({
   const [progress, setProgress] = useState({ percent: 0, label: "", detail: "" });
   const [telemetry, setTelemetry] = useState<TelemetryEntry[]>([]);
   const [result, setResult] = useState<ResultFile | null>(null);
-  const [serverJobId, setServerJobId] = useState<string | null>(null);
+  const [serverJob, setServerJob] = useState<ServerJobState | null>(null);
+  const [purging, setPurging] = useState(false);
   const [detail, setDetail] = useState<WorkspaceDetail>({});
   const [error, setError] = useState<string | null>(null);
   const [sampleLoading, setSampleLoading] = useState(false);
@@ -223,7 +227,8 @@ export default function ToolWorkspace({
   const resetWorkspace = useCallback(() => {
     setFiles([]);
     setResult(null);
-    setServerJobId(null);
+    setServerJob(null);
+    setPurging(false);
     setDetail({});
     setTelemetry([]);
     setProgress({ percent: 0, label: "", detail: "" });
@@ -283,7 +288,8 @@ export default function ToolWorkspace({
       const entries: StagedFile[] = accepted.map((file) => ({ id: uid(), file }));
       setFiles((prev) => (tool.multiple ? [...prev, ...entries] : entries.slice(-1)));
       setResult(null);
-      setServerJobId(null);
+      setServerJob(null);
+      setPurging(false);
       setDetail({});
       setError(null);
       setTelemetry([]);
@@ -380,8 +386,23 @@ export default function ToolWorkspace({
     phaseRef.current = "processing";
     setError(null);
     setResult(null);
+    setServerJob(null);
+    setPurging(false);
     setDetail({});
     setTelemetry([]);
+
+    const trackServerJob = (info: ServerJobTracking) => {
+      setServerJob((current) => {
+        const same = current?.id === info.jobId;
+        return {
+          id: info.jobId,
+          expiresAt: info.expiresAt ?? (same ? current?.expiresAt ?? null : null),
+          retentionHours: info.retentionHours ?? (same ? current?.retentionHours ?? null : null),
+          serverTime: info.serverTime ?? (same ? current?.serverTime ?? null : null),
+          purged: false,
+        };
+      });
+    };
     setProgress({ percent: 0, label: "Warming up the engine", detail: `${rawFiles.length} file${rawFiles.length === 1 ? "" : "s"} · ${formatBytes(totalSize)}` });
 
     const queueId = queueStart({
@@ -517,8 +538,14 @@ export default function ToolWorkspace({
           output = await protectSignPdf(rawFiles[0], protect, report);
           if (protect.password) {
             const signed = new File([output.blob], output.name, { type: "application/pdf" });
-            const server = await runServerJob("protect-pdf", [signed], { password: protect.password }, report);
-            setServerJobId(server.jobId);
+            const server = await runServerJob("protect-pdf", [signed], { password: protect.password }, report, trackServerJob);
+            setServerJob({
+              id: server.jobId,
+              expiresAt: server.expiresAt ?? null,
+              retentionHours: server.retentionHours ?? null,
+              serverTime: server.serverTime ?? null,
+              purged: false,
+            });
             output = {
               name: server.name,
               blob: server.blob,
@@ -534,8 +561,14 @@ export default function ToolWorkspace({
           break;
         default: {
           if (tool.serverOnly) {
-            const job = await runServerJob(tool.id, rawFiles, options, report);
-            setServerJobId(job.jobId);
+            const job = await runServerJob(tool.id, rawFiles, options, report, trackServerJob);
+            setServerJob({
+              id: job.jobId,
+              expiresAt: job.expiresAt ?? null,
+              retentionHours: job.retentionHours ?? null,
+              serverTime: job.serverTime ?? null,
+              purged: false,
+            });
             output = {
               name: job.name,
               blob: job.blob,
@@ -617,6 +650,20 @@ export default function ToolWorkspace({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account, signInGate, tool.id]);
 
+  const purgeServerFiles = useCallback(async () => {
+    if (!serverJob || serverJob.purged) return;
+    setPurging(true);
+    try {
+      await purgeServerJob(serverJob.id);
+      setServerJob((current) => (current && current.id === serverJob.id ? { ...current, purged: true } : current));
+      toast("Processed files deleted from the server.", "success");
+    } catch (purgeError) {
+      toast(purgeError instanceof Error ? purgeError.message : "Could not delete processed files.", "error");
+    } finally {
+      setPurging(false);
+    }
+  }, [serverJob, toast]);
+
   const controlProps: ControlProps = {
     tool,
     files,
@@ -679,6 +726,56 @@ export default function ToolWorkspace({
           </div>
         </section>
 
+        {tool.studio ? (
+          <>
+            {tool.id === "developer-api" ? (
+              <DeveloperApiStudio
+                tierLocked={studio.plan.enforced && rankRequired > rankMine}
+                requiredTier={requiredTier}
+              />
+            ) : (
+              <StudioWorkspace
+                tool={tool}
+                files={files}
+                options={options}
+                setOption={setOption}
+                phase={phase}
+                progress={progress}
+                telemetry={telemetry}
+                error={error}
+                result={result}
+                serverJob={serverJob}
+                purging={purging}
+                tierLocked={tierLocked}
+                requiredTier={requiredTier}
+                sampleLoading={sampleLoading}
+                runLabelText={runLabel(tool)}
+                onAddFiles={addFiles}
+                onRemoveFile={removeFile}
+                onSample={() => void loadSample(false)}
+                onRun={() => void run()}
+                onReset={resetWorkspace}
+                onPurge={purgeServerFiles}
+              />
+            )}
+            <section className="inspector studio-related" aria-label="Related tools">
+              <div className="inspector__head">
+                <span className="inspector__title">
+                  <Sparkles size={15} aria-hidden="true" /> Pairs nicely with
+                </span>
+              </div>
+              <div className="related-list">
+                {related.map((next) => (
+                  <a key={next.id} className="related-item" href={`/${next.id}`}>
+                    <img src={coverSrc(next.id)} alt="" loading="lazy" decoding="async" width={44} height={44} />
+                    <span>{next.name}</span>
+                    <ArrowRight size={13} aria-hidden="true" />
+                  </a>
+                ))}
+              </div>
+            </section>
+          </>
+        ) : (
         <div className="workspace">
           <div className="workspace__main">
             <div className="workspace__content" ref={workspaceRef}>
@@ -780,7 +877,9 @@ export default function ToolWorkspace({
                 result={result}
                 inputFiles={files.map((item) => item.file)}
                 detail={detail}
-                serverJobId={serverJobId}
+                serverJob={serverJob}
+                purging={purging}
+                onPurge={purgeServerFiles}
                 onReset={resetWorkspace}
               />
             ) : null}
@@ -910,7 +1009,13 @@ export default function ToolWorkspace({
           </div>
 
           <aside className="tool-side">
-            <PrivacyInspector tool={tool} files={files} />
+            <PrivacyInspector
+              tool={tool}
+              files={files}
+              serverJob={serverJob}
+              purging={purging}
+              onPurge={purgeServerFiles}
+            />
             <AdSlot placement="tool-rail" format="rectangle" />
             <section className="inspector" aria-label="Related tools">
               <div className="inspector__head">
@@ -930,6 +1035,7 @@ export default function ToolWorkspace({
             </section>
           </aside>
         </div>
+        )}
       </div>
       <UpgradeModal
         open={upgradeOpen}

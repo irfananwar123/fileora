@@ -12,3 +12,11 @@ python-docx
 python-pptx
 jinja2
 argostranslate
+# MASTER UPGRADE paid studio engines
+pikepdf
+ezdxf
+matplotlib
+factur-x
+rapidocr-onnxruntime
+scikit-image
+pypdfium2

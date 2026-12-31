@@ -25,6 +25,10 @@ ALLOWED_MAGIC: dict[str, tuple[bytes, ...]] = {
     ".txt": (),
     ".md": (),
     ".html": (),
+    ".dxf": (),
+    ".tif": (b"II*\x00", b"MM\x00*"),
+    ".tiff": (b"II*\x00", b"MM\x00*"),
+    ".bmp": (b"BM",),
 }
 
 

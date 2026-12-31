@@ -157,6 +157,7 @@ _NATIVE_BEARER_API_PREFIXES = (
     "/api/jobs/",
     "/api/billing/orders/",
     "/api/admin/",
+    "/api/developer/",
 )
 
 

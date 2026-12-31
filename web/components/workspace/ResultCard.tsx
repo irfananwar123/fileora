@@ -15,19 +15,18 @@ import {
   Share2,
   ShieldCheck,
   Sparkles,
-  Trash2,
 } from "lucide-react";
 import Confetti from "@/components/mascots/Confetti";
 import "./ResultCard.css";
 import ToolChainBar from "./ToolChainBar";
+import { PurgePanel } from "./StudioParts";
 import { useStudio } from "@/components/providers/StudioProvider";
 import { downloadBlob } from "@/lib/client/fileStore";
 import { webUrl } from "@/lib/client/runtime";
-import { mobileFetch } from "@/lib/client/mobileAuth";
 import { renderPdfBlobPageToDataUrl } from "@/lib/pdf/pdfjs";
 import { formatBytes, type Tool } from "@/lib/tools";
 import type { ResultFile } from "@/lib/types";
-import type { WorkspaceDetail } from "./types";
+import type { ServerJobState, WorkspaceDetail } from "./types";
 
 function ResultPreview({ result }: { result: ResultFile }) {
   const [images, setImages] = useState<string[]>(result.previewImages ?? []);
@@ -112,14 +111,18 @@ export default function ResultCard({
   result,
   inputFiles,
   onReset,
-  serverJobId,
+  serverJob,
+  purging = false,
+  onPurge,
 }: {
   tool: Tool;
   result: ResultFile;
   inputFiles: File[];
   detail: WorkspaceDetail;
   onReset: () => void;
-  serverJobId?: string | null;
+  serverJob?: ServerJobState | null;
+  purging?: boolean;
+  onPurge?: () => void | Promise<void>;
 }) {
   const { toast } = useStudio();
   const [celebrate, setCelebrate] = useState(true);
@@ -180,18 +183,6 @@ export default function ResultCard({
       setQrOpen(true);
     } catch {
       toast("The QR code could not be generated.", "error");
-    }
-  };
-
-  const deleteServerFiles = async () => {
-    if (!serverJobId) return;
-    try {
-      const res = await mobileFetch(`/api/jobs/${serverJobId}/purge`, { method: "POST" });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(data.error || "Could not delete processed files.");
-      toast("Processed files deleted for this job.", "success");
-    } catch (error) {
-      toast(error instanceof Error ? error.message : "Could not delete processed files.", "error");
     }
   };
 
@@ -355,10 +346,16 @@ export default function ResultCard({
 
             <ToolChainBar tool={tool} result={result} />
 
-            {serverJobId ? (
-              <button type="button" className="result-purge" onClick={() => void deleteServerFiles()}>
-                <Trash2 size={14} aria-hidden="true" /> Delete processed files from cloud
-              </button>
+            {serverJob ? (
+              <PurgePanel
+                expiresAt={serverJob.expiresAt}
+                serverTime={serverJob.serverTime}
+                retentionHours={serverJob.retentionHours}
+                purged={serverJob.purged}
+                hasJob
+                busy={purging}
+                onPurge={onPurge ?? (() => {})}
+              />
             ) : null}
           </div>
         </div>

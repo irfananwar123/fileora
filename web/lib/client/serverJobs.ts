@@ -340,12 +340,49 @@ async function readError(response: Response, fallback: string): Promise<string> 
   return fallback;
 }
 
+export async function purgeServerJob(jobId: string): Promise<{ purged?: boolean; deletedFiles?: number; message?: string }> {
+  const headers: Record<string, string> = {};
+  if (!isNativeApp()) {
+    const session = await getServerSession(true);
+    if (session.csrfToken) headers["X-CSRF-Token"] = session.csrfToken;
+  }
+  const response = await mobileFetch(`/api/jobs/${jobId}/purge`, { method: "POST", headers });
+  const data = (await response.json().catch(() => ({}))) as { error?: string; purged?: boolean; deletedFiles?: number; message?: string };
+  if (!response.ok) throw new Error(data.error || "Could not delete processed files.");
+  return data;
+}
+
+export async function purgeAllServerFiles(): Promise<{ purged?: boolean; jobs?: number; deletedFiles?: number; message?: string }> {
+  const headers: Record<string, string> = {};
+  if (!isNativeApp()) {
+    const session = await getServerSession(true);
+    if (session.csrfToken) headers["X-CSRF-Token"] = session.csrfToken;
+  }
+  const response = await mobileFetch("/api/jobs/purge-all", { method: "POST", headers });
+  const data = (await response.json().catch(() => ({}))) as { error?: string; purged?: boolean; jobs?: number; deletedFiles?: number; message?: string };
+  if (!response.ok) throw new Error(data.error || "Could not delete processed files.");
+  return data;
+}
+
 export type ServerJobResult = {
   blob: Blob;
   name: string;
   mime: string;
   size: number;
   jobId: string;
+  expiresAt?: string | null;
+  retentionHours?: number | null;
+  serverTime?: string | null;
+};
+
+export type ServerJobTracking = {
+  jobId: string;
+  expiresAt?: string | null;
+  retentionHours?: number | null;
+  serverTime?: string | null;
+  status?: string;
+  progress?: number;
+  message?: string;
 };
 
 export async function runServerJob(
@@ -353,6 +390,7 @@ export async function runServerJob(
   files: File[],
   options: Record<string, string>,
   report?: ProgressFn,
+  onJob?: (info: ServerJobTracking) => void,
 ): Promise<ServerJobResult> {
   const session = await getServerSession(true);
   if (!session.user) {
@@ -381,6 +419,10 @@ export async function runServerJob(
   const accepted = (await response.json()) as { id: string };
   const jobId = accepted.id;
   report?.(10, "Queued on secure worker", `Job ${jobId.slice(0, 8)}`);
+  let expiresAt: string | null = null;
+  let retentionHours: number | null = null;
+  let serverTime: string | null = null;
+  onJob?.({ jobId, status: "QUEUED", progress: 15 });
   const started = Date.now();
   let lastProgress = 10;
   while (Date.now() - started < 5 * 60_000) {
@@ -396,7 +438,22 @@ export async function runServerJob(
       error?: string;
       download_url?: string | null;
       output_name?: string | null;
+      expires_at?: string | null;
+      retention_hours?: number | null;
+      server_time?: string | null;
     };
+    if (job.expires_at !== undefined) expiresAt = job.expires_at;
+    if (job.retention_hours !== undefined) retentionHours = job.retention_hours;
+    if (job.server_time !== undefined) serverTime = job.server_time;
+    onJob?.({
+      jobId,
+      status: job.status,
+      progress: typeof job.progress === "number" ? job.progress : undefined,
+      message: job.message,
+      expiresAt,
+      retentionHours,
+      serverTime,
+    });
     if (typeof job.progress === "number") lastProgress = Math.max(lastProgress, Math.min(96, job.progress));
     if (job.status === "COMPLETED") {
       report?.(95, "Fetching encrypted result", job.message || "Done");
@@ -408,6 +465,9 @@ export async function runServerJob(
         size: blob.size,
         mime: blob.type || "application/octet-stream",
         jobId,
+        expiresAt,
+        retentionHours,
+        serverTime,
       };
     }
     if (job.status === "FAILED" || job.status === "CANCELLED") {

@@ -2,9 +2,22 @@
 
 import { Cpu, Lock, ShieldCheck, WifiOff } from "lucide-react";
 import { MASCOTS, formatBytes, type Tool } from "@/lib/tools";
-import type { StagedFile } from "./types";
+import type { ServerJobState, StagedFile } from "./types";
+import { PurgePanel } from "./StudioParts";
 
-export default function PrivacyInspector({ tool, files }: { tool: Tool; files: StagedFile[] }) {
+export default function PrivacyInspector({
+  tool,
+  files,
+  serverJob,
+  purging = false,
+  onPurge,
+}: {
+  tool: Tool;
+  files: StagedFile[];
+  serverJob?: ServerJobState | null;
+  purging?: boolean;
+  onPurge?: () => void | Promise<void>;
+}) {
   const size = files.reduce((sum, item) => sum + item.file.size, 0);
   const pages = files.reduce((sum, item) => sum + (item.pages ?? 0), 0);
   const mascot = MASCOTS[tool.mascot];
@@ -56,12 +69,12 @@ export default function PrivacyInspector({ tool, files }: { tool: Tool; files: S
         </div>
         <div className="inspector__row">
           <span>Known pages</span>
-          <span className="num">{pages || "—"}</span>
+          <span className="num">{pages || "-"}</span>
         </div>
         <div className="inspector__row">
           <span>Helper</span>
           <span>
-            {mascot.name} · {mascot.role}
+            {mascot.name} - {mascot.role}
           </span>
         </div>
         <div className="inspector__row">
@@ -72,6 +85,20 @@ export default function PrivacyInspector({ tool, files }: { tool: Tool; files: S
       <p className="field-hint">
         Files are handled securely. Nothing is uploaded unless a tool needs encrypted cloud processing.
       </p>
+      <PurgePanel
+        expiresAt={serverJob?.expiresAt}
+        serverTime={serverJob?.serverTime}
+        retentionHours={serverJob?.retentionHours}
+        purged={Boolean(serverJob?.purged)}
+        hasJob={Boolean(serverJob)}
+        busy={purging}
+        onPurge={onPurge ?? (() => {})}
+        emptyNote={
+          tool.serverOnly
+            ? "No server files are retained for this run yet."
+            : "On-device tools do not send files to the server."
+        }
+      />
     </section>
   );
 }
