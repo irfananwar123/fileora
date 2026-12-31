@@ -52,6 +52,7 @@ _SECRET_CONFIG_KEYS = (
     "FILEORA_ADMIN_PASSWORD",
     "METRICS_TOKEN",
     "ALERT_WEBHOOK_URL",
+    "RESEND_API_KEY",
 )
 _known_secrets: set[str] = set()
 _secret_lock = threading.Lock()

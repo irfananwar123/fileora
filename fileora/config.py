@@ -104,6 +104,22 @@ class Config:
     BILLING_STATUS_RATE_WINDOW = max(1, int(os.environ.get("FILEORA_BILLING_STATUS_RATE_WINDOW", "60")))
     PASSWORD_CHANGE_RATE_LIMIT = max(1, int(os.environ.get("FILEORA_PASSWORD_CHANGE_RATE_LIMIT", "10")))
     PASSWORD_CHANGE_RATE_WINDOW = max(1, int(os.environ.get("FILEORA_PASSWORD_CHANGE_RATE_WINDOW", "300")))
+    # Forgot-password OTP delivery through Resend. Secrets come from the
+    # environment and are never logged; expires/cooldown/attempts are enforced
+    # server-side and can be tuned without a code change.
+    RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "").strip()
+    FILEORA_EMAIL_FROM = os.environ.get("FILEORA_EMAIL_FROM", "").strip()
+    PASSWORD_RESET_OTP_TTL = max(60, int(os.environ.get("FILEORA_PASSWORD_RESET_OTP_TTL", "600")))
+    PASSWORD_RESET_MAX_ATTEMPTS = max(1, min(10, int(os.environ.get("FILEORA_PASSWORD_RESET_MAX_ATTEMPTS", "5"))))
+    PASSWORD_RESET_RESEND_COOLDOWN = max(0, int(os.environ.get("FILEORA_PASSWORD_RESET_RESEND_COOLDOWN", "60")))
+    PASSWORD_RESET_REQUEST_IP_LIMIT = max(1, int(os.environ.get("FILEORA_PASSWORD_RESET_REQUEST_IP_LIMIT", "10")))
+    PASSWORD_RESET_REQUEST_IP_WINDOW = max(1, int(os.environ.get("FILEORA_PASSWORD_RESET_REQUEST_IP_WINDOW", "900")))
+    PASSWORD_RESET_REQUEST_EMAIL_LIMIT = max(1, int(os.environ.get("FILEORA_PASSWORD_RESET_REQUEST_EMAIL_LIMIT", "5")))
+    PASSWORD_RESET_REQUEST_EMAIL_WINDOW = max(1, int(os.environ.get("FILEORA_PASSWORD_RESET_REQUEST_EMAIL_WINDOW", "3600")))
+    PASSWORD_RESET_VERIFY_IP_LIMIT = max(1, int(os.environ.get("FILEORA_PASSWORD_RESET_VERIFY_IP_LIMIT", "20")))
+    PASSWORD_RESET_VERIFY_IP_WINDOW = max(1, int(os.environ.get("FILEORA_PASSWORD_RESET_VERIFY_IP_WINDOW", "900")))
+    PASSWORD_RESET_VERIFY_EMAIL_LIMIT = max(1, int(os.environ.get("FILEORA_PASSWORD_RESET_VERIFY_EMAIL_LIMIT", "10")))
+    PASSWORD_RESET_VERIFY_EMAIL_WINDOW = max(1, int(os.environ.get("FILEORA_PASSWORD_RESET_VERIFY_EMAIL_WINDOW", "900")))
     # Free-plan server jobs wait this long before processing when plan
     # enforcement is active; paid tiers have zero processing delay.
     FREE_SERVER_DELAY_MS = max(0, min(30000, int(os.environ.get("FILEORA_FREE_SERVER_DELAY_MS", "2500"))))

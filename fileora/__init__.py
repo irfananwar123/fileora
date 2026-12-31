@@ -306,7 +306,10 @@ def create_app(config_object=None) -> Flask:
         if (
             request.path == "/api"
             or request.path.startswith("/api/")
-            or request.path in {"/login", "/register", "/auth/google", "/dashboard", "/admin", "/health"}
+            or request.path in {
+                "/login", "/register", "/auth/google", "/dashboard", "/admin", "/health",
+                "/forgot-password", "/forgot-password/verify",
+            }
         ):
             response.headers.setdefault("Cache-Control", "no-store")
         if production:
@@ -445,9 +448,11 @@ def create_app(config_object=None) -> Flask:
     from .developer import developer_bp
     from .jobs import jobs_bp
     from .mobile_auth import mobile_bp
+    from .password_reset import password_reset_bp
     from .routes import routes_bp
 
     app.register_blueprint(routes_bp)
+    app.register_blueprint(password_reset_bp)
     app.register_blueprint(api_bp, url_prefix="/api")
     app.register_blueprint(developer_bp, url_prefix="/api")
     app.register_blueprint(jobs_bp)

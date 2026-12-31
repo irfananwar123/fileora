@@ -722,6 +722,8 @@ test("L2: handles /api exact and trailing-slash auth routes as backend paths", a
     "/api",
     "/login/",
     "/register/",
+    "/forgot-password/",
+    "/forgot-password/verify/",
     "/logout/",
     "/dashboard/",
     "/admin",

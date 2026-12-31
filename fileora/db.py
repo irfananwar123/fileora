@@ -116,6 +116,7 @@ CREATE TABLE IF NOT EXISTS users (
     next_billing_at TEXT,
     created_at TEXT NOT NULL,
     last_login_at TEXT,
+    session_version INTEGER NOT NULL DEFAULT 0,
     is_banned INTEGER NOT NULL DEFAULT 0,
     banned_at TEXT,
     ban_reason TEXT,
@@ -188,6 +189,7 @@ CREATE TABLE IF NOT EXISTS users (
     next_billing_at TEXT,
     created_at TEXT NOT NULL,
     last_login_at TEXT,
+    session_version INTEGER NOT NULL DEFAULT 0,
     is_banned INTEGER NOT NULL DEFAULT 0,
     banned_at TEXT,
     ban_reason TEXT,
@@ -376,6 +378,26 @@ CREATE TABLE IF NOT EXISTS oauth_identities (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_oauth_identities_provider_user ON oauth_identities(provider, user_id);
 CREATE INDEX IF NOT EXISTS idx_oauth_identities_user ON oauth_identities(user_id);
+"""
+
+# Forgot-password one-time codes. Only a keyed, salted digest of the 6-digit
+# code is stored; the plaintext code exists only in the outgoing email.
+# Additive-only schema: existing accounts, jobs, events and sessions are kept.
+PASSWORD_RESET_OTPS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS password_reset_otps (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    otp_hash TEXT NOT NULL,
+    otp_salt TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    expires_at TEXT NOT NULL,
+    consumed_at TEXT,
+    invalidated_at TEXT,
+    created_at TEXT NOT NULL,
+    request_ip TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_password_reset_otps_user_created ON password_reset_otps(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_password_reset_otps_user_active ON password_reset_otps(user_id, consumed_at, invalidated_at);
 """
 
 # Stable application-wide key for PostgreSQL advisory locks around schema DDL.
@@ -851,6 +873,7 @@ def ensure_schema_upgrades() -> None:
             + _statements(API_KEYS_SCHEMA)
             + _statements(BANNED_USERS_SCHEMA)
             + _statements(OAUTH_IDENTITIES_SCHEMA)
+            + _statements(PASSWORD_RESET_OTPS_SCHEMA)
         )
         if is_postgres():
             upgrade_statements = upgrade_statements + [
@@ -867,6 +890,7 @@ def ensure_schema_upgrades() -> None:
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS cancel_at_period_end INTEGER NOT NULL DEFAULT 0",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS provider_subscription_id TEXT",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS next_billing_at TEXT",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 0",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_banned INTEGER NOT NULL DEFAULT 0",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS banned_at TEXT",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS ban_reason TEXT",
@@ -930,6 +954,8 @@ def ensure_schema_upgrades() -> None:
             conn.execute("ALTER TABLE users ADD COLUMN provider_subscription_id TEXT")
         if "next_billing_at" not in user_columns:
             conn.execute("ALTER TABLE users ADD COLUMN next_billing_at TEXT")
+        if "session_version" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0")
         if "is_banned" not in user_columns:
             conn.execute("ALTER TABLE users ADD COLUMN is_banned INTEGER NOT NULL DEFAULT 0")
         if "banned_at" not in user_columns:

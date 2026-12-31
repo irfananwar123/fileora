@@ -5,8 +5,9 @@
  * - The Next.js static export (built with CLOUDFLARE_BUILD=1 so asset URLs are
  *   root-relative) is served from Cloudflare Workers Static Assets via ASSETS.
  * - Flask remains the only backend on Render. This Worker reverse-proxies
- *   same-origin Flask routes (/api, /login, /register, /logout, /dashboard,
- *   /admin, /health, and legacy /static/css|js) to BACKEND_ORIGIN.
+ *   same-origin Flask routes (/api, /login, /register, /forgot-password,
+ *   /forgot-password/verify, /logout, /dashboard, /admin, /health, and legacy
+ *   /static/css|js) to BACKEND_ORIGIN.
  * - Cookies stay first-party to the Cloudflare origin because the browser never
  *   talks to Render directly. The Worker forwards Cookie, Set-Cookie,
  *   X-CSRF-Token and streaming request/response bodies unchanged.
@@ -94,7 +95,16 @@ const SKIP_RESPONSE_HEADERS = new Set([
   "via",
 ]);
 
-const AUTH_PAGE_BASES = ["/login", "/register", "/logout", "/dashboard", "/admin", "/health"];
+const AUTH_PAGE_BASES = [
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/forgot-password/verify",
+  "/logout",
+  "/dashboard",
+  "/admin",
+  "/health",
+];
 const encoder = new TextEncoder();
 const hmacKeyCache = new Map();
 

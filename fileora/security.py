@@ -208,15 +208,22 @@ def current_user() -> dict | None:
             try:
                 row = query_one(
                     conn,
-                    f"SELECT {ACCOUNT_SELECT}, is_banned, banned_at, ban_reason FROM users WHERE id=?",
+                    f"SELECT {ACCOUNT_SELECT}, session_version, is_banned, banned_at, ban_reason "
+                    "FROM users WHERE id=?",
                     (uid,),
                 )
             finally:
                 conn.close()
             if row:
                 user = dict(row)
+                stored_version = int(user.pop("session_version", 0) or 0)
+                cookie_version = int(session.get("sv", 0) or 0)
+                if stored_version != cookie_version:
+                    # A password reset invalidates cookies issued before it.
+                    user = None
+                    session.clear()
                 # Banned users are never authenticated — treat as anonymous.
-                if user.get("is_banned"):
+                elif user and user.get("is_banned"):
                     user = None
                     # Clear the session so the banned cookie is dropped.
                     session.clear()
@@ -338,11 +345,32 @@ def mobile_login_required(view):
     return wrapped
 
 
-def login_user(user_id: str, role: str = "user", remember: bool = True) -> None:
+def _account_session_version(user_id: str) -> int:
+    """Read the account's current session version, defaulting to 0 on error."""
+    try:
+        conn = connect_db()
+        try:
+            row = query_one(conn, "SELECT session_version FROM users WHERE id=?", (user_id,))
+        finally:
+            conn.close()
+        return int(row["session_version"] or 0) if row else 0
+    except Exception:
+        return 0
+
+
+def login_user(
+    user_id: str,
+    role: str = "user",
+    remember: bool = True,
+    session_version: int | None = None,
+) -> None:
     # Never keep role/plan in the cookie: current_user() always reads them from
     # the database. Clearing the session rotates the CSRF token on login.
+    if session_version is None:
+        session_version = _account_session_version(user_id)
     session.clear()
     session["uid"] = user_id
+    session["sv"] = int(session_version or 0)
     session.permanent = bool(remember)
     csrf_token()
 

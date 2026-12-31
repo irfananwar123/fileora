@@ -294,6 +294,7 @@ def login():
     if current_user():
         return redirect(_safe_next(next_value, url_for("routes.dashboard")))
     error = None
+    reset_done = request.args.get("reset") == "1"
     locked = request.args.get("locked") == "1" or request.form.get("locked") == "1"
 
     def render_login(status: int = 200, headers: dict | None = None):
@@ -303,6 +304,7 @@ def login():
                 error=error,
                 next=next_value,
                 locked=locked,
+                reset_done=reset_done,
                 **_google_page_context(),
             )
         )
@@ -330,7 +332,7 @@ def login():
             current_app.logger.exception("Sign-in database lookup failed")
             return render_template(
                 "login.html", error="Sign-in is temporarily unavailable. Please try again in a moment.",
-                next=next_value, locked=locked, **_google_page_context(),
+                next=next_value, locked=locked, reset_done=reset_done, **_google_page_context(),
             ), 503
         # Always run one password hash check: unknown emails take the same path.
         valid = verify_password(row, password)
