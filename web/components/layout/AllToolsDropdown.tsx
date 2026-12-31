@@ -6,6 +6,7 @@ import { ArrowUpRight, Search, Star, X } from "lucide-react";
 import { ALL_TOOLS, CATEGORIES, categoryName, type Tool } from "@/lib/tools";
 import { requiredTierForTool, tierLabel } from "@/lib/plans/ui";
 import { useDebouncedValue } from "@/lib/hooks/useDebouncedValue";
+import ToolLogo from "@/components/ui/ToolLogo";
 
 function groupByCategory() {
   return CATEGORIES.filter((c) => c.id !== "all").map((c) => ({
@@ -46,9 +47,7 @@ function ToolRow({
       onFocus={() => onHover(tool.id)}
       onClick={onSelect}
     >
-      <span className="tools-dd__icon">
-        <img src={`/images/tools/${tool.id}.svg`} alt="" loading="lazy" decoding="async" width={40} height={40} />
-      </span>
+      <ToolLogo toolId={tool.id} category={tool.category} accent={tool.accent} size={38} />
       <span className="tools-dd__text">
         <span className="tools-dd__name">{tool.name}</span>
         <span className="tools-dd__hint">{tool.description}</span>
@@ -284,6 +283,9 @@ export default function AllToolsDropdown() {
             {active ? (
               <>
                 <div className="tools-dd__preview-media">
+                  <span className="tools-dd__preview-logo">
+                    <ToolLogo toolId={active.id} category={active.category} accent={active.accent} size={46} />
+                  </span>
                   <img
                   src={`/images/tools/${active.id}.svg`}
                   alt={active.name}

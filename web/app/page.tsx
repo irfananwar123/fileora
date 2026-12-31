@@ -1,12 +1,8 @@
 import {
-  Accessibility,
   ArrowRight,
   ArrowUpRight,
-  GitCompareArrows,
-  KeyRound,
   Layers,
   MousePointerClick,
-  Printer,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
@@ -18,6 +14,7 @@ import StudioExtras from "@/components/home/StudioExtras";
 import ToolDirectory from "@/components/home/ToolDirectory";
 import AllToolsMenu from "@/components/home/AllToolsMenu";
 import AdSlot from "@/components/ads/AdSlot";
+import ToolLogo from "@/components/ui/ToolLogo";
 import HeroFloatingDocsClient from "@/components/3d/HeroFloatingDocsClient";
 import {
   ALL_TOOLS,
@@ -36,25 +33,21 @@ const FEATURED_ADVANCED = [
     id: "cmyk-preflight",
     tag: "Print",
     note: "Audit colour spaces, fonts and images, then export a print-ready CMYK PDF.",
-    Icon: Printer,
   },
   {
     id: "contract-diff-ledger",
     tag: "Legal",
     note: "Compare two contract versions clause by clause and export an Excel ledger.",
-    Icon: GitCompareArrows,
   },
   {
     id: "pdf-accessibility-audit",
     tag: "Accessibility",
     note: "Run PDF/UA and WCAG structure checks with optional metadata fixes.",
-    Icon: Accessibility,
   },
   {
     id: "developer-api",
     tag: "Developer",
     note: "Create scoped API keys and test authenticated job endpoints.",
-    Icon: KeyRound,
   },
 ];
 
@@ -126,7 +119,7 @@ export default function HomePage() {
                 </a>
               </div>
               <div className="hero-feature-grid">
-                {FEATURED_ADVANCED.map(({ id, tag, note, Icon }) => {
+                {FEATURED_ADVANCED.map(({ id, tag, note }) => {
                   const tool = getTool(id);
                   if (!tool) return null;
                   return (
@@ -137,7 +130,7 @@ export default function HomePage() {
                       style={accentStyle(tool)}
                     >
                       <span className="hero-feature-card__icon">
-                        <Icon size={18} strokeWidth={2.2} aria-hidden="true" />
+                        <ToolLogo toolId={tool.id} category={tool.category} accent={tool.accent} size={38} />
                       </span>
                       <span className="hero-feature-card__content">
                         <span className="hero-feature-card__meta">

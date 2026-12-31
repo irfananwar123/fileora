@@ -23,6 +23,7 @@ import { PurgePanel } from "./StudioParts";
 import { useStudio } from "@/components/providers/StudioProvider";
 import { downloadBlob } from "@/lib/client/fileStore";
 import { webUrl } from "@/lib/client/runtime";
+import { cleanOutputName } from "@/lib/client/outputName";
 import { renderPdfBlobPageToDataUrl } from "@/lib/pdf/pdfjs";
 import { formatBytes, type Tool } from "@/lib/tools";
 import type { ResultFile } from "@/lib/types";
@@ -130,6 +131,7 @@ export default function ResultCard({
   const downloadTimer = useRef<number | null>(null);
   const [qr, setQr] = useState<string | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
+  const [outputName, setOutputName] = useState(result.name);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setCelebrate(false), 1600);
@@ -138,6 +140,14 @@ export default function ResultCard({
       if (downloadTimer.current) window.clearTimeout(downloadTimer.current);
     };
   }, []);
+
+  useEffect(() => {
+    setOutputName(result.name);
+    setDownloaded(false);
+  }, [result]);
+
+  const resolvedName = cleanOutputName(outputName, result.name);
+  const renamed = resolvedName !== result.name;
 
   const inputSize = inputFiles.reduce((sum, file) => sum + file.size, 0);
   const saved = inputSize - result.size;
@@ -149,18 +159,21 @@ export default function ResultCard({
 
   const download = async () => {
     try {
-      await downloadBlob(result.blob, result.name);
+      const safeName = cleanOutputName(outputName, result.name);
+      setOutputName(safeName);
+      await downloadBlob(result.blob, safeName);
       setDownloaded(true);
       if (downloadTimer.current) window.clearTimeout(downloadTimer.current);
       downloadTimer.current = window.setTimeout(() => setDownloaded(false), 2800);
-      toast(`Saved ${result.name}`, "success");
+      toast(`Saved ${safeName}`, "success");
     } catch (error) {
       toast(error instanceof Error ? error.message : "The file could not be saved.", "error");
     }
   };
 
   const openFile = () => {
-    const url = URL.createObjectURL(result.blob);
+    const file = new File([result.blob], resolvedName, { type: result.mime || result.blob.type || "application/octet-stream" });
+    const url = URL.createObjectURL(file);
     window.open(url, "_blank", "noopener,noreferrer");
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   };
@@ -197,14 +210,14 @@ export default function ResultCard({
 
   const shareFile = async () => {
     try {
-      const file = new File([result.blob], result.name, { type: result.mime || "application/octet-stream" });
+      const file = new File([result.blob], resolvedName, { type: result.mime || "application/octet-stream" });
       const nav = navigator as Navigator & { canShare?: (data: ShareData) => boolean; share?: (data: ShareData) => Promise<void> };
       if (nav.share && (!nav.canShare || nav.canShare({ files: [file] }))) {
-        await nav.share({ files: [file], title: result.name, text: `Processed with File to PDF: ${result.name}` });
+        await nav.share({ files: [file], title: resolvedName, text: `Processed with File to PDF: ${resolvedName}` });
         return;
       }
       if (nav.share) {
-        await nav.share({ title: result.name, text: "Processed with File to PDF", url: toolUrl() });
+        await nav.share({ title: resolvedName, text: "Processed with File to PDF", url: toolUrl() });
         return;
       }
       await copyWithFallback(toolUrl());
@@ -228,7 +241,32 @@ export default function ResultCard({
             <Sparkles size={12} aria-hidden="true" /> Conversion complete
           </span>
           <h3 className="result-hero__title">Your file is ready</h3>
-          <p className="result-hero__name" title={result.name}>{result.name}</p>
+          <label className="result-rename" title="Rename the file before downloading">
+            <FileText size={13} aria-hidden="true" />
+            <input
+              type="text"
+              value={outputName}
+              onChange={(event) => setOutputName(event.target.value)}
+              onBlur={() => setOutputName(cleanOutputName(outputName, result.name))}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+              }}
+              aria-label="Output file name"
+              spellCheck={false}
+              autoComplete="off"
+            />
+            {renamed ? (
+              <button
+                type="button"
+                className="result-rename__reset"
+                aria-label="Reset file name"
+                title="Reset to the original name"
+                onClick={() => setOutputName(result.name)}
+              >
+                <RotateCcw size={12} aria-hidden="true" />
+              </button>
+            ) : null}
+          </label>
         </div>
         <div className="result-hero__chips">
           <span className="result-chip num">{formatBytes(result.size)}</span>
@@ -249,7 +287,7 @@ export default function ResultCard({
             </span>
             <span className="result-download__text">
               <strong>{downloaded ? "Saved to your device" : "Download result"}</strong>
-              <small>{result.name} · {formatBytes(result.size)}</small>
+              <small>{resolvedName} · {formatBytes(result.size)}</small>
             </span>
             <span className="result-download__arrow" aria-hidden="true">
               <ArrowRight size={18} />

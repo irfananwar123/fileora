@@ -3,6 +3,7 @@
 import { ArrowRight, Lock } from "lucide-react";
 import { STUDIO_EXTRAS, accentStyle, categoryName, coverSrc } from "@/lib/tools";
 import { useStudio } from "@/components/providers/StudioProvider";
+import ToolLogo from "@/components/ui/ToolLogo";
 
 export default function StudioExtras({ compact = false }: { compact?: boolean }) {
   const { account, accountReady } = useStudio();
@@ -41,6 +42,9 @@ export default function StudioExtras({ compact = false }: { compact?: boolean })
                 width={500}
                 height={300}
               />
+              <span className="studio-tool-card__logo">
+                <ToolLogo toolId={tool.id} category={tool.category} accent={tool.accent} size={34} />
+              </span>
             </div>
             <div className="studio-tool-card__content">
               <div className="studio-tool-card__top">

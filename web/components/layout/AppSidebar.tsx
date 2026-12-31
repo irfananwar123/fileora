@@ -38,6 +38,7 @@ import {
 } from "lucide-react";
 import { useStudio } from "@/components/providers/StudioProvider";
 import { ALL_TOOLS, categoryName, getTool, type Tool } from "@/lib/tools";
+import ToolLogo from "@/components/ui/ToolLogo";
 
 const PIN_KEY = "fileora-pinned-tools";
 
@@ -690,7 +691,9 @@ export default function AppSidebar() {
                   dark ? "hover:bg-white/[0.05]" : "hover:bg-black/[0.04]"
                 }`}
               >
-                <Star size={10} className="mt-1 shrink-0 fill-[#F5A822] text-[#F5A822]" aria-hidden="true" />
+                <span className="mt-0.5 shrink-0">
+                  <ToolLogo toolId={tool.id} category={tool.category} accent={tool.accent} size={20} />
+                </span>
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className={`break-words leading-snug ${dark ? "text-white/60 group-hover:text-white" : "text-[#111015] group-hover:text-[#050505]"}`}>
                     {tool.name}

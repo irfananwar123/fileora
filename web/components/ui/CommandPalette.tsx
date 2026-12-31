@@ -5,7 +5,7 @@ import { ArrowRight, History, Moon, Search, Sparkles, Sun, Upload } from "lucide
 import { ALL_TOOLS, categoryName } from "@/lib/tools";
 import { useStudio } from "@/components/providers/StudioProvider";
 import { navigateTo } from "@/lib/client/runtime";
-import ToolGlyph from "./ToolGlyph";
+import ToolLogo from "./ToolLogo";
 
 type Row =
   | { kind: "tool"; id: string; title: string; desc: string; color: string; toolId: string; category: string }
@@ -137,9 +137,7 @@ export default function CommandPalette() {
               onMouseEnter={() => setActive(indexOf(row))}
               onClick={() => runRow(row)}
             >
-              <span className="palette__item-icon" style={{ ["--item-color" as string]: row.color }}>
-                <ToolGlyph toolId={row.toolId} category={row.category} size={18} />
-              </span>
+              <ToolLogo toolId={row.toolId} category={row.category} accent={row.color} size={36} />
               <span className="palette__item-text">
                 <span className="palette__item-title">{row.title}</span>
                 <span className="palette__item-desc">{row.desc}</span>

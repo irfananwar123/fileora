@@ -1,5 +1,6 @@
 "use client";
 
+import { RotateCcw } from "lucide-react";
 import type { Tool } from "@/lib/tools";
 import ToolGlyph from "@/components/ui/ToolGlyph";
 
@@ -14,8 +15,12 @@ export default function OptionControls({
 }) {
   const visible = tool.options.filter((option) => option.type !== "hidden");
   if (!visible.length) return null;
+  const defaults: Record<string, string> = {};
+  for (const option of visible) defaults[option.key] = option.default ?? option.value ?? "";
+  const dirty = visible.some((option) => (options[option.key] ?? "") !== defaults[option.key]);
 
   return (
+    <div className="options-controls">
     <div className="options-grid">
       {visible.map((option) => {
         const value = options[option.key] ?? "";
@@ -86,6 +91,20 @@ export default function OptionControls({
           </div>
         );
       })}
+    </div>
+    {dirty ? (
+      <div className="options-reset-row">
+        <button
+          type="button"
+          className="btn btn--small btn--ghost options-reset-row__btn"
+          onClick={() => {
+            for (const option of visible) setOption(option.key, defaults[option.key]);
+          }}
+        >
+          <RotateCcw size={12} aria-hidden="true" /> Reset to defaults
+        </button>
+      </div>
+    ) : null}
     </div>
   );
 }

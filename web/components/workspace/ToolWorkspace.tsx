@@ -21,6 +21,8 @@ import ProcessingStage from "./ProcessingStage";
 import FocusModeToggle from "./FocusModeToggle";
 import ResultCard from "./ResultCard";
 import PrivacyInspector from "./PrivacyInspector";
+import WorkspaceGuide from "./WorkspaceGuide";
+import ToolLogo from "@/components/ui/ToolLogo";
 import StudioWorkspace from "@/components/studio/StudioWorkspace";
 import DeveloperApiStudio from "@/components/studio/DeveloperApiStudio";
 import "./RunDock.css";
@@ -39,7 +41,6 @@ import { requiredTierForTool, tierLabel, TIER_RANK, type PlanTier } from "@/lib/
 import {
   accentStyle,
   categoryName,
-  coverSrc,
   formatBytes,
   getTool,
   POPULAR_TOOLS,
@@ -615,6 +616,35 @@ export default function ToolWorkspace({
 
   runRef.current = run;
 
+  /* Keyboard shortcuts: Ctrl/Cmd+Enter runs the staged file, Ctrl/Cmd+O opens
+     the file picker and Escape starts over once a run has finished or failed. */
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      const mod = event.ctrlKey || event.metaKey;
+      if (mod && event.key === "Enter") {
+        if (phaseRef.current === "processing" || !files.length) return;
+        event.preventDefault();
+        void runRef.current();
+        return;
+      }
+      if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "o") {
+        event.preventDefault();
+        document.querySelector<HTMLElement>("[data-workspace] [data-dropzone]")?.click();
+        return;
+      }
+      if (event.key === "Escape" && !mod && !event.altKey) {
+        if (phaseRef.current !== "done" && phaseRef.current !== "error") return;
+        const target = event.target as HTMLElement | null;
+        if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+        if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+        resetWorkspace();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [files.length, resetWorkspace]);
+
   /* Boot once the session check settles: signed-in returns consume pending
      files from login or global drops; guests get the sign-in gate when a
      pending file exists. URL sample requests also wait for the gate instead
@@ -698,8 +728,19 @@ export default function ToolWorkspace({
         <section className="tool-hero">
           <div className="tool-hero__grid">
             <div className="tool-hero__copy">
-              <span className="eyebrow eyebrow--lime">{categoryName(tool.category)}</span>
-              <h1 className="tool-hero__title">{tool.name}</h1>
+              <div className="tool-hero__heading">
+                <ToolLogo
+                  toolId={tool.id}
+                  category={tool.category}
+                  accent={tool.accent}
+                  size={58}
+                  badge={tool.pro ? "PRO" : undefined}
+                />
+                <div className="tool-hero__heading-text">
+                  <span className="eyebrow eyebrow--lime">{categoryName(tool.category)}</span>
+                  <h1 className="tool-hero__title">{tool.name}</h1>
+                </div>
+              </div>
               {TOOL_PREVIEW_META[tool.id] ? (
                 <p className="tool-hero__eyebrow">{TOOL_PREVIEW_META[tool.id].eyebrow}</p>
               ) : null}
@@ -767,7 +808,7 @@ export default function ToolWorkspace({
               <div className="related-list">
                 {related.map((next) => (
                   <a key={next.id} className="related-item" href={`/${next.id}`}>
-                    <img src={coverSrc(next.id)} alt="" loading="lazy" decoding="async" width={44} height={44} />
+                    <ToolLogo toolId={next.id} category={next.category} accent={next.accent} size={34} />
                     <span>{next.name}</span>
                     <ArrowRight size={13} aria-hidden="true" />
                   </a>
@@ -842,11 +883,16 @@ export default function ToolWorkspace({
                       <Sparkles size={14} aria-hidden="true" />
                       {sampleLoading ? "Loading sample..." : "Try sample"}
                     </button>
+                    <span className="run-dock__shortcut" aria-hidden="true" title="Keyboard shortcut">
+                      <kbd>Ctrl</kbd>
+                      <kbd>Enter</kbd>
+                    </span>
                     <button
                       type="button"
                       className="btn btn--primary btn--large run-dock__cta"
                       onClick={() => void run()}
                       disabled={!files.length}
+                      title={`${runLabel(tool)} (Ctrl/⌘ + Enter)`}
                     >
                       <Play size={16} aria-hidden="true" />
                       {runLabel(tool)}
@@ -1016,6 +1062,7 @@ export default function ToolWorkspace({
               purging={purging}
               onPurge={purgeServerFiles}
             />
+            <WorkspaceGuide tool={tool} phase={phase} hasFiles={files.length > 0} />
             <AdSlot placement="tool-rail" format="rectangle" />
             <section className="inspector" aria-label="Related tools">
               <div className="inspector__head">
@@ -1026,7 +1073,7 @@ export default function ToolWorkspace({
               <div className="related-list">
                 {related.map((next) => (
                   <a key={next.id} className="related-item" href={`/${next.id}`}>
-                    <img src={coverSrc(next.id)} alt="" loading="lazy" decoding="async" width={44} height={44} />
+                    <ToolLogo toolId={next.id} category={next.category} accent={next.accent} size={34} />
                     <span>{next.name}</span>
                     <ArrowRight size={13} aria-hidden="true" />
                   </a>

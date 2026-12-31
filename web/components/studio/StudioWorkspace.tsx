@@ -24,6 +24,7 @@ import Dropzone from "@/components/workspace/Dropzone";
 import { PurgePanel } from "@/components/workspace/StudioParts";
 import { useStudio } from "@/components/providers/StudioProvider";
 import { downloadBlob } from "@/lib/client/fileStore";
+import { cleanOutputName } from "@/lib/client/outputName";
 import { formatBytes, type Tool } from "@/lib/tools";
 import { tierLabel, type PlanTier } from "@/lib/plans/ui";
 import type { ResultFile } from "@/lib/types";
@@ -125,6 +126,7 @@ export default function StudioWorkspace({
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [panning, setPanning] = useState(false);
+  const [outputName, setOutputName] = useState(result?.name ?? "");
   const panStart = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
 
@@ -133,6 +135,7 @@ export default function StudioWorkspace({
   const showOutput = viewMode === "output" && Boolean(result);
 
   useEffect(() => {
+    setOutputName(result?.name ?? "");
     if (result) {
       setViewMode("output");
       setSelectedPage(1);
@@ -297,15 +300,54 @@ export default function StudioWorkspace({
     return [];
   }, [info, zoom]);
 
+  const resolvedOutputName = result ? cleanOutputName(outputName, result.name) : "";
+
   const downloadResult = async () => {
     if (!result) return;
+    const safeName = cleanOutputName(outputName, result.name);
+    setOutputName(safeName);
     try {
-      await downloadBlob(result.blob, result.name);
-      toast(`Saved ${result.name}`, "success");
+      await downloadBlob(result.blob, safeName);
+      toast(`Saved ${safeName}`, "success");
     } catch (downloadError) {
       toast(downloadError instanceof Error ? downloadError.message : "The file could not be saved.", "error");
     }
   };
+
+  /* Studio-only shortcuts: + / - zoom, 0 resets to 100%, F fits the page and
+     PageUp/PageDown step through pages. Text fields and dialogs keep native
+     key behaviour, and modifier combos are left to the browser. */
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      if (!source) return;
+      if (event.key === "+" || event.key === "=") {
+        event.preventDefault();
+        zoomBy(0.1);
+      } else if (event.key === "-" || event.key === "_") {
+        event.preventDefault();
+        zoomBy(-0.1);
+      } else if (event.key === "0") {
+        event.preventDefault();
+        setZoom(1);
+        setPan({ x: 0, y: 0 });
+      } else if (event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        fitWidth();
+      } else if (event.key === "PageDown" && info?.kind === "pdf") {
+        event.preventDefault();
+        setSelectedPage((page) => Math.min(pageCount, page + 1));
+      } else if (event.key === "PageUp" && info?.kind === "pdf") {
+        event.preventDefault();
+        setSelectedPage((page) => Math.max(1, page - 1));
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [source, info, pageCount, zoomBy, fitWidth]);
 
   const pageSizeLabel = info?.kind === "pdf" && info.widthPt && info.heightPt
     ? `${round(ptToMm(info.widthPt), 0)} × ${round(ptToMm(info.heightPt), 0)} mm`
@@ -668,9 +710,9 @@ export default function StudioWorkspace({
               : "No file selected"}
           </span>
           <span className="studio-statusbar__hint">
-            {source?.mime === "application/pdf" || source?.name.toLowerCase().endsWith(".pdf")
-              ? "Drag to pan · Ctrl/⌘ + wheel to zoom"
-              : "Drag to pan · use zoom controls"}
+            {info?.kind === "pdf"
+              ? "Drag to pan · Ctrl/⌘ + wheel · + / − / 0 / F · PgUp/PgDn pages"
+              : "Drag to pan · + / − zoom · 0 reset · F fit"}
           </span>
         </div>
       </section>
@@ -802,8 +844,21 @@ export default function StudioWorkspace({
             {result ? (
               <div className="studio-result-line">
                 <FileCheck2 size={14} aria-hidden="true" />
-                <span title={result.name}>{result.name}</span>
-                <span className="num">{formatBytes(result.size)}</span>
+                <input
+                  className="studio-result-line__input"
+                  type="text"
+                  value={outputName}
+                  aria-label="Output file name"
+                  title="Rename the output before downloading"
+                  spellCheck={false}
+                  autoComplete="off"
+                  onChange={(event) => setOutputName(event.target.value)}
+                  onBlur={() => setOutputName(cleanOutputName(outputName, result.name))}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+                  }}
+                />
+                <span className="num" title={resolvedOutputName}>{formatBytes(result.size)}</span>
               </div>
             ) : null}
           </div>

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
+import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { ArrowUpRight, Search, SlidersHorizontal, Sparkles, Star, X } from "lucide-react";
 import {
   ALL_TOOLS,
   CATEGORIES,
@@ -13,6 +13,7 @@ import {
 } from "@/lib/tools";
 import { useStudio } from "@/components/providers/StudioProvider";
 import ToolGlyph from "@/components/ui/ToolGlyph";
+import ToolLogo from "@/components/ui/ToolLogo";
 import ToolVisualPreview, { TOOL_PREVIEW_META } from "@/components/tools/ToolVisualPreview";
 import { useDebouncedValue } from "@/lib/hooks/useDebouncedValue";
 import { requiredTierForTool, tierLabel, TIER_RANK, type PlanTier } from "@/lib/plans/ui";
@@ -27,6 +28,16 @@ const INTENTS = [
 ] as const;
 
 const AI_TOOL_IDS = new Set(["ai-pdf", "study-ai", "summarize-pdf", "translate-pdf", "ocr-pdf"]);
+const PIN_KEY = "fileora-pinned-tools";
+
+function readPins(): string[] {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(PIN_KEY) || "[]");
+    return Array.isArray(parsed) ? parsed.filter((value): value is string => typeof value === "string") : [];
+  } catch {
+    return [];
+  }
+}
 
 const HUB_GROUPS: Record<string, { label: string; match: (tool: Tool) => boolean }> = {
   organize: { label: "Organize & Merge", match: (tool) => tool.category === "organize" },
@@ -63,7 +74,7 @@ type AccessFilter = "all" | "available" | "free" | "paid";
 type TypeFilter = "all" | "browser" | "cloud";
 
 export default function ToolDirectory({ includeExtras = false }: { includeExtras?: boolean }) {
-  const { plan } = useStudio();
+  const { plan, toast } = useStudio();
   const [query, setQuery] = useState("");
   const debouncedQuery = useDebouncedValue(query, 140);
   const [category, setCategory] = useState("all");
@@ -73,10 +84,40 @@ export default function ToolDirectory({ includeExtras = false }: { includeExtras
   const [access, setAccess] = useState<AccessFilter>("all");
   const [toolType, setToolType] = useState<TypeFilter>("all");
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [pins, setPins] = useState<string[]>([]);
+  const [pinnedOnly, setPinnedOnly] = useState(false);
   const myTier: PlanTier = (plan.planTier as PlanTier) || (plan.effective === "PRO" ? "PRO_10" : "FREE");
   const sourceTools = includeExtras ? ALL_TOOLS : TOOLS;
 
   const isCloudTool = (tool: Tool) => Boolean((tool as Tool & { serverOnly?: boolean }).serverOnly) || tool.id === "protect-sign" || tool.id === "esign-studio";
+
+  useEffect(() => {
+    const syncPins = () => setPins(readPins());
+    syncPins();
+    const onStorage = (event: StorageEvent) => {
+      if (!event.key || event.key === PIN_KEY) syncPins();
+    };
+    window.addEventListener("fileora:pins-changed", syncPins);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("fileora:pins-changed", syncPins);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
+
+  const togglePin = (event: ReactMouseEvent<HTMLButtonElement>, toolId: string, toolName: string) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const next = pins.includes(toolId) ? pins.filter((id) => id !== toolId) : [toolId, ...pins].slice(0, 12);
+    setPins(next);
+    try {
+      window.localStorage.setItem(PIN_KEY, JSON.stringify(next));
+      window.dispatchEvent(new CustomEvent("fileora:pins-changed"));
+    } catch {
+      /* storage can be unavailable in private mode */
+    }
+    toast(next.includes(toolId) ? `${toolName} pinned to the sidebar` : `${toolName} unpinned`, "success");
+  };
 
   useEffect(() => {
     const applyFromUrl = () => {
@@ -120,7 +161,7 @@ export default function ToolDirectory({ includeExtras = false }: { includeExtras
   };
 
   const resetAll = () => {
-    setQuery(""); setCategory("all"); setIntent("all"); setGroup("all"); setAccess("all"); setToolType("all"); setView("all");
+    setQuery(""); setCategory("all"); setIntent("all"); setGroup("all"); setAccess("all"); setToolType("all"); setView("all"); setPinnedOnly(false);
     try {
       const url = new URL(window.location.href);
       ["group","category","intent","q","access","type"].forEach((k) => url.searchParams.delete(k));
@@ -137,10 +178,11 @@ export default function ToolDirectory({ includeExtras = false }: { includeExtras
   };
 
   const groupDef = HUB_GROUPS[group];
-  const activeFilterCount = [category !== "all", intent !== "all", access !== "all", toolType !== "all", view !== "all", group !== "all", debouncedQuery.trim() !== ""].filter(Boolean).length;
+  const activeFilterCount = [category !== "all", intent !== "all", access !== "all", toolType !== "all", view !== "all", group !== "all", pinnedOnly, debouncedQuery.trim() !== ""].filter(Boolean).length;
 
   const filtered = useMemo(
     () => sourceTools.filter((tool) => {
+      if (pinnedOnly && !pins.includes(tool.id)) return false;
       if (groupDef && !groupDef.match(tool)) return false;
       if (category !== "all" && tool.category !== category) return false;
       const intentDef = INTENTS.find((i) => i.id === intent);
@@ -157,7 +199,7 @@ export default function ToolDirectory({ includeExtras = false }: { includeExtras
       if (view === "my") return available;
       return true;
     }),
-    [sourceTools, debouncedQuery, category, intent, groupDef, view, myTier, access, toolType, plan.highToolsRemaining],
+    [sourceTools, debouncedQuery, category, intent, groupDef, view, myTier, access, toolType, plan.highToolsRemaining, pinnedOnly, pins],
   );
 
   const setSingleFilter = (next: { category?: string; intent?: string; access?: AccessFilter; type?: TypeFilter; view?: "my" | "all" }) => {
@@ -203,6 +245,7 @@ export default function ToolDirectory({ includeExtras = false }: { includeExtras
           <button type="button" className={`chip${access === "paid" ? " is-active" : ""}`} aria-pressed={access === "paid"} onClick={() => setSingleFilter({ access: access === "paid" ? "all" : "paid" })}>Paid tools</button>
           <button type="button" className={`chip${toolType === "browser" ? " is-active" : ""}`} aria-pressed={toolType === "browser"} onClick={() => setSingleFilter({ type: toolType === "browser" ? "all" : "browser" })}>Browser tools</button>
           <button type="button" className={`chip${toolType === "cloud" ? " is-active" : ""}`} aria-pressed={toolType === "cloud"} onClick={() => setSingleFilter({ type: toolType === "cloud" ? "all" : "cloud" })}>Cloud tools</button>
+          <button type="button" className={`chip${pinnedOnly ? " is-active" : ""}`} aria-pressed={pinnedOnly} onClick={() => setPinnedOnly((value) => !value)}><Star size={13} fill={pinnedOnly ? "currentColor" : "none"} aria-hidden="true" /> Pinned{pins.length ? ` (${pins.length})` : ""}</button>
         </div>
 
         {showAdvanced ? (
@@ -250,6 +293,7 @@ export default function ToolDirectory({ includeExtras = false }: { includeExtras
           const available = canUseToolByTier(tool.id);
           const cloud = isCloudTool(tool);
           const isFree = requiredTier === "FREE";
+          const pinned = pins.includes(tool.id);
           return (
           <div key={tool.id} className="tool-card-tilt">
           <a className={`tool-card${!available ? " tool-card--locked" : ""}`} href={`/${tool.id}`} data-tool-card="true" data-select-tool={tool.id} style={accentStyle(tool)}>
@@ -258,7 +302,10 @@ export default function ToolDirectory({ includeExtras = false }: { includeExtras
             </div>
             <div className="tool-card__content">
               <div className="tool-card__top">
-                <span className="tool-card__cat">{categoryName(tool.category)}</span>
+                <span className="tool-card__identity">
+                  <ToolLogo toolId={tool.id} category={tool.category} accent={tool.accent} size={26} />
+                  <span className="tool-card__cat">{categoryName(tool.category)}</span>
+                </span>
                 <span className="tool-card__mascot" style={{ background: MASCOTS[tool.mascot].color }} title={`${MASCOTS[tool.mascot].name} - ${MASCOTS[tool.mascot].role}`} aria-hidden="true">
                   {MASCOTS[tool.mascot].initial}
                 </span>
@@ -277,6 +324,16 @@ export default function ToolDirectory({ includeExtras = false }: { includeExtras
               </div>
             </div>
           </a>
+          <button
+            type="button"
+            className={`tool-card__pin${pinned ? " is-pinned" : ""}`}
+            aria-label={pinned ? `Unpin ${tool.name} from sidebar` : `Pin ${tool.name} to sidebar`}
+            aria-pressed={pinned}
+            title={pinned ? "Unpin from sidebar" : "Pin to sidebar"}
+            onClick={(event) => togglePin(event, tool.id, tool.name)}
+          >
+            <Star size={14} fill={pinned ? "currentColor" : "none"} aria-hidden="true" />
+          </button>
           </div>
           );
         })}
