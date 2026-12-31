@@ -27,39 +27,267 @@
     input.addEventListener("keydown", update);
   });
 
-  var strength = document.querySelector("[data-strength]");
-  if (strength) {
-    var fill = strength.querySelector("[data-strength-fill]");
-    var label = strength.querySelector("[data-strength-text]");
-    var password = document.getElementById("password");
-    if (fill && label && password) {
-      var levels = [
-        { width: "0%", color: "#e9ebef", text: "Password strength" },
-        { width: "22%", color: "#c2413b", text: "Weak — use 8+ characters" },
-        { width: "45%", color: "#d97706", text: "Fair — add numbers or symbols" },
-        { width: "68%", color: "#b7791f", text: "Good" },
-        { width: "86%", color: "#1f6f5c", text: "Strong" },
-        { width: "100%", color: "#16655a", text: "Very strong" }
-      ];
-
-      function update() {
-        var value = password.value;
-        var score = 0;
-        if (value.length >= 8) score += 1;
-        if (value.length >= 12) score += 1;
-        if (/[a-z]/.test(value) && /[A-Z]/.test(value)) score += 1;
-        if (/\d/.test(value)) score += 1;
-        if (/[^A-Za-z0-9]/.test(value)) score += 1;
-        var level = value ? Math.min(levels.length - 1, score) : 0;
-        fill.style.width = levels[level].width;
-        fill.style.backgroundColor = levels[level].color;
-        label.textContent = levels[level].text;
-      }
-
-      password.addEventListener("input", update);
-      update();
+  // Animated password shells: track whether the field has a value so the lock
+  // icon and glow can respond to the state.
+  document.querySelectorAll("[data-password-input]").forEach(function (input) {
+    var shell = input.closest("[data-password-shell]");
+    if (!shell) return;
+    function syncShell() {
+      shell.classList.toggle("has-value", input.value.length > 0);
     }
+    input.addEventListener("input", syncShell);
+    syncShell();
+  });
+
+  // Strength system: animated meter, text labels and requirement checklist.
+  document.querySelectorAll("[data-strength]").forEach(function (strength) {
+    var targetId = strength.getAttribute("data-strength-for") || "password";
+    var password = document.getElementById(targetId);
+    var fill = strength.querySelector("[data-strength-fill]");
+    var text = strength.querySelector("[data-strength-text]");
+    var meta = strength.querySelector("[data-strength-label]");
+    var bar = strength.querySelector("[data-strength-bar]");
+    var rules = strength.querySelectorAll("[data-rule]");
+    if (!password || !fill || !text) return;
+
+    var levels = [
+      { width: "0%", color: "#cbd5e1", text: "Password strength", label: "Start typing", level: 0 },
+      { width: "20%", color: "#dc2626", text: "Weak", label: "Too easy to guess", level: 1 },
+      { width: "40%", color: "#ea580c", text: "Fair", label: "Add more variety", level: 2 },
+      { width: "60%", color: "#ca8a04", text: "Good", label: "Almost there", level: 3 },
+      { width: "80%", color: "#10b981", text: "Strong", label: "Good to go", level: 4 },
+      { width: "100%", color: "#1f6f5c", text: "Very strong", label: "Vault-grade", level: 5 }
+    ];
+
+    function update() {
+      var value = password.value || "";
+      var score = 0;
+      var hasLength = value.length >= 8;
+      var hasCase = /[a-z]/.test(value) && /[A-Z]/.test(value);
+      var hasNumber = /\d/.test(value);
+      var hasSymbol = /[^A-Za-z0-9]/.test(value);
+      if (hasLength) score += 1;
+      if (value.length >= 12) score += 1;
+      if (hasCase) score += 1;
+      if (hasNumber) score += 1;
+      if (hasSymbol) score += 1;
+      var level = value ? Math.max(1, Math.min(levels.length - 1, score)) : 0;
+      var current = levels[level];
+      strength.style.setProperty("--strength-color", current.color);
+      strength.setAttribute("data-level", String(current.level));
+      fill.style.width = current.width;
+      fill.style.backgroundColor = current.color;
+      text.textContent = current.text;
+      if (meta) meta.textContent = current.label;
+      if (bar) bar.setAttribute("aria-valuenow", String(current.level));
+      rules.forEach(function (item) {
+        var rule = item.getAttribute("data-rule");
+        var met = false;
+        if (rule === "length") met = hasLength;
+        else if (rule === "case") met = hasCase;
+        else if (rule === "number") met = hasNumber;
+        else if (rule === "symbol") met = hasSymbol;
+        item.classList.toggle("is-met", Boolean(value) && met);
+      });
+    }
+
+    password.addEventListener("input", update);
+    update();
+  });
+
+  // Live confirmation feedback for repeat-password fields.
+  document.querySelectorAll("[data-password-match]").forEach(function (confirm) {
+    var target = document.getElementById(confirm.getAttribute("data-password-match"));
+    var field = confirm.closest(".auth-field");
+    var status = field ? field.querySelector("[data-match-status]") : null;
+    var shell = confirm.closest("[data-password-shell]");
+    if (!target || !status) return;
+
+    function updateMatch() {
+      if (!confirm.value) {
+        status.hidden = true;
+        status.textContent = "";
+        status.className = "auth-match";
+        if (shell) shell.classList.remove("is-match", "is-mismatch");
+        return;
+      }
+      status.hidden = false;
+      if (confirm.value === target.value) {
+        status.textContent = "Passwords match";
+        status.className = "auth-match is-match";
+        if (shell) {
+          shell.classList.add("is-match");
+          shell.classList.remove("is-mismatch");
+        }
+      } else {
+        status.textContent = "Passwords don't match yet";
+        status.className = "auth-match is-error";
+        if (shell) {
+          shell.classList.add("is-mismatch");
+          shell.classList.remove("is-match");
+        }
+      }
+    }
+
+    confirm.addEventListener("input", updateMatch);
+    target.addEventListener("input", updateMatch);
+    updateMatch();
+  });
+
+  // Segmented, secure-styled OTP entry. Six animated boxes feed the hidden
+  // field that the form actually submits.
+  function initOtp(root) {
+    var digits = Array.prototype.slice.call(root.querySelectorAll("[data-otp-digit]"));
+    var hidden = root.querySelector("[data-otp-value]");
+    var progress = root.querySelector("[data-otp-progress]");
+    var status = root.querySelector("[data-otp-status]");
+    var statusText = root.querySelector("[data-otp-status-text]");
+    var form = root.closest("form");
+    if (!digits.length || !hidden) return;
+
+    function setStatus(message, tone) {
+      if (status) status.className = "auth-otp__status" + (tone ? " is-" + tone : "");
+      if (statusText) statusText.textContent = message;
+    }
+
+    function isComplete() {
+      return digits.every(function (box) {
+        return box.value.length === 1;
+      });
+    }
+
+    function sync() {
+      var code = "";
+      var count = 0;
+      digits.forEach(function (box, index) {
+        box.value = (box.value || "").replace(/\D/g, "").slice(0, 1);
+        code += box.value;
+        var filled = box.value !== "";
+        if (filled) count += 1;
+        box.classList.toggle("is-filled", filled);
+        box.setAttribute(
+          "aria-label",
+          "Digit " + (index + 1) + " of " + digits.length + (filled ? ", entered" : ", empty")
+        );
+      });
+      hidden.value = code;
+      var complete = isComplete();
+      root.classList.toggle("is-complete", complete);
+      if (progress) progress.style.width = (count / digits.length) * 100 + "%";
+      if (complete) setStatus("Code complete — ready to verify", "success");
+      else if (count > 0) setStatus(count + " of " + digits.length + " digits entered", "active");
+      else setStatus("Enter the 6-digit code from your email", "");
+      return complete;
+    }
+
+    function distribute(text, startIndex) {
+      var chars = String(text || "").replace(/\D/g, "").split("");
+      if (!chars.length) return;
+      var index = startIndex;
+      for (var i = 0; i < chars.length && index < digits.length; i += 1) {
+        digits[index].value = chars[i];
+        index += 1;
+      }
+      var focusIndex = index < digits.length ? index : digits.length - 1;
+      digits[focusIndex].focus();
+      if (digits[focusIndex].select) digits[focusIndex].select();
+      sync();
+    }
+
+    digits.forEach(function (box, index) {
+      box.addEventListener("input", function () {
+        var raw = box.value.replace(/\D/g, "");
+        if (raw.length > 1) {
+          distribute(raw, index);
+          return;
+        }
+        box.value = raw;
+        sync();
+        if (raw && index < digits.length - 1) {
+          digits[index + 1].focus();
+          if (digits[index + 1].select) digits[index + 1].select();
+        }
+      });
+
+      box.addEventListener("keydown", function (event) {
+        if (event.key === "Backspace") {
+          event.preventDefault();
+          if (box.value) {
+            box.value = "";
+            sync();
+          } else if (index > 0) {
+            digits[index - 1].value = "";
+            digits[index - 1].focus();
+            sync();
+          }
+        } else if (event.key === "ArrowLeft") {
+          if (index > 0) {
+            event.preventDefault();
+            digits[index - 1].focus();
+            if (digits[index - 1].select) digits[index - 1].select();
+          }
+        } else if (event.key === "ArrowRight") {
+          if (index < digits.length - 1) {
+            event.preventDefault();
+            digits[index + 1].focus();
+            if (digits[index + 1].select) digits[index + 1].select();
+          }
+        } else if (event.key === "Delete") {
+          event.preventDefault();
+          box.value = "";
+          sync();
+        } else if (
+          event.key.length === 1 &&
+          !/\d/.test(event.key) &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          !event.altKey
+        ) {
+          event.preventDefault();
+        }
+      });
+
+      box.addEventListener("paste", function (event) {
+        var clipboard = event.clipboardData || window.clipboardData;
+        var text = clipboard ? clipboard.getData("text") : "";
+        var onlyDigits = String(text || "").replace(/\D/g, "");
+        if (!onlyDigits) return;
+        event.preventDefault();
+        distribute(onlyDigits, index);
+      });
+
+      box.addEventListener("focus", function () {
+        if (box.select) box.select();
+      });
+    });
+
+    if (form) {
+      form.addEventListener(
+        "submit",
+        function (event) {
+          if (sync()) return;
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          setStatus("Enter all " + digits.length + " digits to continue", "error");
+          root.classList.remove("is-shaking");
+          void root.offsetWidth;
+          root.classList.add("is-shaking");
+          window.setTimeout(function () {
+            root.classList.remove("is-shaking");
+          }, 600);
+          var firstEmpty = digits.find(function (box) {
+            return !box.value;
+          });
+          (firstEmpty || digits[0]).focus();
+        },
+        true
+      );
+    }
+
+    sync();
   }
+
+  document.querySelectorAll("[data-otp]").forEach(initOtp);
 
   document.querySelectorAll("form[data-loading-on-submit]").forEach(function (form) {
     form.addEventListener("submit", function () {
@@ -159,7 +387,7 @@
           throw new Error((result.data && result.data.error) || "Google sign-in failed. Please try again.");
         }
         setStatus("Signed in. Redirecting…", "success");
-        window.location.assign(result.data.redirect || "/dashboard");
+        window.location.assign(result.data.redirect || "/");
       }).catch(function (error) {
         state.busy = false;
         state.credentialReceived = false;

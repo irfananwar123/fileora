@@ -292,7 +292,7 @@ def api_docs():
 def login():
     next_value = request.values.get("next", "")
     if current_user():
-        return redirect(_safe_next(next_value, url_for("routes.dashboard")))
+        return redirect(_safe_next(next_value, url_for("routes.home")))
     error = None
     reset_done = request.args.get("reset") == "1"
     locked = request.args.get("locked") == "1" or request.form.get("locked") == "1"
@@ -365,7 +365,7 @@ def login():
         remember_raw = request.form.get("remember")
         remember = True if remember_raw is None else remember_raw == "1"
         login_user(row["id"], row["role"], remember=remember)
-        return redirect(_safe_next(request.form.get("next", ""), url_for("routes.dashboard")))
+        return redirect(_safe_next(request.form.get("next", ""), url_for("routes.home")))
     return render_login()
 
 
@@ -373,7 +373,7 @@ def login():
 def register():
     next_value = request.values.get("next", "")
     if current_user():
-        return redirect(_safe_next(next_value, url_for("routes.dashboard")))
+        return redirect(_safe_next(next_value, url_for("routes.home")))
     error = None
     if request.method == "POST":
         ip = request.remote_addr or "unknown"
@@ -419,7 +419,7 @@ def register():
                         )
                         log_event(conn, "registered", "New account created", user_id, request.remote_addr)
                         login_user(user_id, "user")
-                        return redirect(_safe_next(next_value, url_for("routes.dashboard")))
+                        return redirect(_safe_next(next_value, url_for("routes.home")))
                 except Exception:
                     current_app.logger.exception("Registration database operation failed")
                     return render_template(
@@ -444,7 +444,7 @@ def google_auth():
             "ok": True,
             "redirect": _safe_next(
                 str((request.get_json(silent=True) or {}).get("next", "")),
-                url_for("routes.dashboard"),
+                url_for("routes.home"),
             ),
         })
 
@@ -566,7 +566,7 @@ def google_auth():
     login_user(row["id"], row["role"], remember=remember)
     return jsonify({
         "ok": True,
-        "redirect": _safe_next(next_value, url_for("routes.dashboard")),
+        "redirect": _safe_next(next_value, url_for("routes.home")),
     })
 
 

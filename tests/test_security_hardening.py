@@ -292,7 +292,7 @@ class SecurityHardeningTests(unittest.TestCase):
             "password": "GoodPass123!", "next": "//evil.example/phish",
         })
         self.assertEqual(response.status_code, 302)
-        self.assertTrue(response.headers["Location"].endswith("/dashboard"))
+        self.assertEqual(response.headers["Location"], "/")
 
     def test_mobile_auth_reports_effective_plan_not_raw_stored_plan(self):
         future = (datetime.now(timezone.utc) + timedelta(days=10)).isoformat(timespec="seconds")

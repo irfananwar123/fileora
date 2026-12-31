@@ -190,7 +190,7 @@ class IntegrationJourneyTests(unittest.TestCase):
             },
         )
         self.assertEqual(response.status_code, 302, response.get_data(as_text=True))
-        self.assertTrue(response.headers["Location"].endswith("/dashboard"))
+        self.assertEqual(response.headers["Location"], "/")
         return response
 
     def login_web(self, *, email: str, password: str, client=None):
@@ -301,6 +301,7 @@ class IntegrationJourneyTests(unittest.TestCase):
         )
         logged_in = self.login_web(email=updated_email, password=self.password)
         self.assertEqual(logged_in.status_code, 302)
+        self.assertEqual(logged_in.headers["Location"], "/")
         self.assertEqual(self.client.get("/dashboard").status_code, 200)
 
         # Password change validates the current password and replaces the stored hash.

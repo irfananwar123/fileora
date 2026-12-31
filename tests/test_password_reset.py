@@ -217,6 +217,11 @@ class PasswordResetTests(unittest.TestCase):
         self.assertIn("/forgot-password", login.text)
         self.assertIn("Forgot password?", login.text)
 
+        self.assertIn("data-password-shell", login.text)
+        self.assertIn("data-password-input", login.text)
+        self.assertIn("auth-password__beam", login.text)
+        self.assertIn("data-toggle-password", login.text)
+
         page = self.client.get("/forgot-password")
         self.assertEqual(page.status_code, 200)
         self.assertEqual(page.headers.get("Cache-Control"), "no-store")
@@ -226,6 +231,23 @@ class PasswordResetTests(unittest.TestCase):
         self.assertEqual(verify.status_code, 200)
         self.assertEqual(verify.headers.get("Cache-Control"), "no-store")
         self.assertIn("Enter your reset code", verify.text)
+        # Advanced segmented OTP entry and strength/match password system.
+        self.assertIn("data-otp", verify.text)
+        self.assertEqual(verify.text.count("data-otp-digit"), 6)
+        self.assertIn('name="otp"', verify.text)
+        self.assertIn("data-otp-value", verify.text)
+        self.assertIn("auth-otp__box", verify.text)
+        self.assertIn("data-strength", verify.text)
+        self.assertIn("data-strength-for=\"password\"", verify.text)
+        self.assertIn("data-rule=\"length\"", verify.text)
+        self.assertIn("data-password-match=\"password\"", verify.text)
+
+        register = self.client.get("/register")
+        self.assertEqual(register.status_code, 200)
+        self.assertIn("data-password-shell", register.text)
+        self.assertIn("data-strength", register.text)
+        self.assertIn("data-rule=\"case\"", register.text)
+        self.assertIn("Password strength", register.text)
 
     def test_csrf_required_on_reset_endpoints(self):
         response = self.client.post("/forgot-password", data={"email": self.email})
@@ -577,6 +599,7 @@ class PasswordResetTests(unittest.TestCase):
         self.assertEqual(self.verify_password_login(fresh, self.old_password).status_code, 401)
         login_response = self.verify_password_login(fresh, new_password)
         self.assertEqual(login_response.status_code, 302)
+        self.assertEqual(login_response.headers["Location"], "/")
         self.assertEqual(fresh.get("/dashboard").status_code, 200)
         login_page = self.app.test_client().get("/login?reset=1")
         self.assertIn("Your password has been changed", login_page.text)

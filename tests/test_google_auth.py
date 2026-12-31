@@ -189,6 +189,16 @@ class GoogleAuthTests(unittest.TestCase):
         self.assertEqual(session.get_json()["user"]["id"], row["id"])
         self.assertEqual(self.client.get("/dashboard").status_code, 200)
 
+    def test_google_login_without_next_redirects_home(self):
+        csrf, nonce = self.tokens()
+        email = f"home-google-{uuid.uuid4().hex[:10]}@example.com"
+        claims = self.claims(nonce, email=email)
+        response, _ = self.post_google(self.client, csrf, nonce, claims, next_value="")
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertTrue(response.get_json()["ok"])
+        self.assertEqual(response.get_json()["redirect"], "/")
+        self.assertIsNotNone(self.client.get("/api/session").get_json()["user"])
+
     def test_returning_google_account_reuses_existing_user_without_duplicate(self):
         csrf, nonce = self.tokens()
         email = f"returning-google-{uuid.uuid4().hex[:10]}@example.com"
