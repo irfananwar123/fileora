@@ -1,5 +1,17 @@
-import { ArrowRight, Layers, MousePointerClick, ShieldCheck } from "lucide-react";
+import {
+  Accessibility,
+  ArrowRight,
+  ArrowUpRight,
+  GitCompareArrows,
+  KeyRound,
+  Layers,
+  MousePointerClick,
+  Printer,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
 import FloatingWidgets from "@/components/home/FloatingWidgets";
+import HeroSpotlight from "@/components/home/HeroSpotlight";
 import HistoryDashboard from "@/components/home/HistoryDashboard";
 import ProMembership from "@/components/home/ProMembership";
 import StudioExtras from "@/components/home/StudioExtras";
@@ -8,14 +20,43 @@ import AllToolsMenu from "@/components/home/AllToolsMenu";
 import AdSlot from "@/components/ads/AdSlot";
 import HeroFloatingDocsClient from "@/components/3d/HeroFloatingDocsClient";
 import {
+  ALL_TOOLS,
   accentStyle,
   categoryName,
   coverSrc,
   getTool,
   type Tool,
 } from "@/lib/tools";
+import "./home.css";
 
 const QUICK_IDS = ["merge-pdf", "compress-pdf", "split-pdf"];
+
+const FEATURED_ADVANCED = [
+  {
+    id: "cmyk-preflight",
+    tag: "Print",
+    note: "Audit colour spaces, fonts and images, then export a print-ready CMYK PDF.",
+    Icon: Printer,
+  },
+  {
+    id: "contract-diff-ledger",
+    tag: "Legal",
+    note: "Compare two contract versions clause by clause and export an Excel ledger.",
+    Icon: GitCompareArrows,
+  },
+  {
+    id: "pdf-accessibility-audit",
+    tag: "Accessibility",
+    note: "Run PDF/UA and WCAG structure checks with optional metadata fixes.",
+    Icon: Accessibility,
+  },
+  {
+    id: "developer-api",
+    tag: "Developer",
+    note: "Create scoped API keys and test authenticated job endpoints.",
+    Icon: KeyRound,
+  },
+];
 
 function quickTools(): Tool[] {
   return QUICK_IDS.flatMap((id) => {
@@ -26,11 +67,28 @@ function quickTools(): Tool[] {
 
 export default function HomePage() {
   return (
-    <>
-      <section className="hero hero--clario">
-        <div className="shell">
-          <div className="hero-clario">
-            <span className="eyebrow eyebrow--paper">The PDF workspace for people in a hurry</span>
+    <div className="home-page">
+      <HeroSpotlight className="hero hero--clario home-hero">
+        <div className="home-hero__bg" aria-hidden="true">
+          <span className="home-hero__grid" />
+          <span className="home-hero__aurora home-hero__aurora--one" />
+          <span className="home-hero__aurora home-hero__aurora--two" />
+          <span className="home-hero__beam" />
+          <span className="home-hero__spotlight" />
+        </div>
+
+        <div className="shell home-hero__shell">
+          <div className="hero-clario home-hero__content">
+            <div className="home-hero__kicker">
+              <span className="eyebrow eyebrow--paper">
+                <Sparkles size={12} aria-hidden="true" />
+                The PDF workspace for people in a hurry
+              </span>
+              <span className="home-hero__kicker-chip">
+                <span className="num">{ALL_TOOLS.length}</span> tools · one shelf
+              </span>
+            </div>
+
             <h1 className="hero__title hero__title--center">
               PDF clarity, <em>engineered</em> for speed.
             </h1>
@@ -47,17 +105,64 @@ export default function HomePage() {
               </a>
             </div>
             <div className="trust-bar" aria-label="Privacy trust">
-              <span className="trust-bar__pill">Private by design - files stay on your device by default</span>
-              <span className="trust-bar__pill">Clear your history anytime</span>
+              <span className="trust-bar__pill">
+                <ShieldCheck size={14} aria-hidden="true" />
+                Private by design - files stay on your device by default
+              </span>
+              <span className="trust-bar__pill">
+                <Layers size={14} aria-hidden="true" />
+                Clear your history anytime
+              </span>
             </div>
+
+            <section className="hero-features" aria-labelledby="hero-features-label">
+              <div className="hero-features__head">
+                <span className="hero-features__label" id="hero-features-label">
+                  <Sparkles size={13} aria-hidden="true" />
+                  Advanced features
+                </span>
+                <a className="hero-features__all" href="/tools">
+                  Browse all {ALL_TOOLS.length} tools <ArrowRight size={14} aria-hidden="true" />
+                </a>
+              </div>
+              <div className="hero-feature-grid">
+                {FEATURED_ADVANCED.map(({ id, tag, note, Icon }) => {
+                  const tool = getTool(id);
+                  if (!tool) return null;
+                  return (
+                    <a
+                      key={id}
+                      className="hero-feature-card"
+                      href={`/${tool.id}`}
+                      style={accentStyle(tool)}
+                    >
+                      <span className="hero-feature-card__icon">
+                        <Icon size={18} strokeWidth={2.2} aria-hidden="true" />
+                      </span>
+                      <span className="hero-feature-card__content">
+                        <span className="hero-feature-card__meta">
+                          <span className="hero-feature-card__tag">{tag}</span>
+                          {tool.pro ? <span className="hero-feature-card__pro">PRO</span> : null}
+                        </span>
+                        <h3 className="hero-feature-card__title">{tool.name}</h3>
+                        <span className="hero-feature-card__note">{note}</span>
+                      </span>
+                      <ArrowUpRight className="hero-feature-card__arrow" size={16} aria-hidden="true" />
+                    </a>
+                  );
+                })}
+              </div>
+            </section>
+
             <div className="hero-3d-wrap">
               <HeroFloatingDocsClient />
             </div>
             <FloatingWidgets />
           </div>
         </div>
-      </section>
+      </HeroSpotlight>
 
+      <div className="home-page__rest">
       <div className="shell" style={{ paddingTop: 8 }}>
         <AdSlot placement="home-banner" />
       </div>
@@ -217,6 +322,7 @@ export default function HomePage() {
           </div>
         </div>
       </section>
-    </>
+      </div>
+    </div>
   );
 }
