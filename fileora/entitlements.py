@@ -42,6 +42,27 @@ def _parse_dt(value: Any) -> datetime | None:
     return parsed
 
 
+TRUSTED_SUBSCRIPTION_SOURCES = frozenset({
+    "CASHFREE",
+    "STRIPE",
+    "RAZORPAY",
+    "GOOGLE_PLAY",
+    "APP_STORE",
+    "ADMIN_GRANTED",
+    "MANUAL",
+})
+PAYMENT_PROVIDER_SOURCES = frozenset({"CASHFREE", "STRIPE", "RAZORPAY", "GOOGLE_PLAY", "APP_STORE"})
+MANUAL_SUBSCRIPTION_SOURCES = frozenset({"ADMIN_GRANTED", "MANUAL"})
+
+
+def _truthy(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return value != 0
+    return str(value or "").strip().lower() in {"1", "true", "yes", "on"}
+
+
 def is_admin(user: dict[str, Any] | None, config=None) -> bool:
     """Administrator rights come only from the database role column."""
     return bool(user and str(_val(user, "role", "") or "").strip().lower() == "admin")
@@ -76,21 +97,42 @@ def admin_simulated_tier(user: dict[str, Any] | None, config=None) -> str | None
 
 
 def _active_paid_tier(user: dict[str, Any]) -> str | None:
-    """Return active paid tier from new fields or legacy Pro fields."""
+    """Return the active paid tier only for a verified, paid subscription.
+
+    A stored ``plan_tier``/``ACTIVE`` pair or a legacy ``plan='Pro'`` string is
+    never enough on its own: it must have a trusted provider/admin source, a
+    successful verification flag, and an unexpired billing period. This keeps
+    self-assigned or stale plan fields from granting STARTER/PLUS/PRO.
+    """
     tier = normalize_plan_tier(_val(user, "plan_tier"))
+    if tier == "FREE":
+        return None
     status = str(_val(user, "subscription_status", "") or "").strip().upper()
+    if status != "ACTIVE":
+        return None
+    if not _truthy(_val(user, "subscription_verified")):
+        return None
+    source = str(_val(user, "subscription_source", "") or "").strip().upper()
+    if source not in TRUSTED_SUBSCRIPTION_SOURCES:
+        return None
+    if _truthy(_val(user, "fake_subscription_detected")):
+        return None
     period_end = _parse_dt(_val(user, "current_period_end"))
+    if not period_end or datetime.now(timezone.utc) >= period_end:
+        return None
+    return tier
 
-    # New subscription model.
-    if tier != "FREE" and status == "ACTIVE" and period_end and datetime.now(timezone.utc) < period_end:
-        return tier
 
-    # Legacy fallback: paid Pro plan with explicit expiry.
-    legacy = str(_val(user, "plan", "") or "").strip().lower()
-    expires = _parse_dt(_val(user, "pro_expires_at"))
-    if legacy in {"pro", "team", "enterprise", "business", "premium"} and expires and datetime.now(timezone.utc) < expires:
-        return "PRO_10"
-    return None
+def has_verified_paid_subscription(user: dict[str, Any] | None) -> bool:
+    """True only when stored subscription fields prove an unexpired paid plan.
+
+    Unlike ``resolve_effective_tier`` this ignores the operator billing switch,
+    so callers can distinguish a lapsed/forged subscription from a temporary
+    checkout outage before revoking API keys.
+    """
+    if not user or is_admin(user):
+        return False
+    return _active_paid_tier(user) is not None
 
 
 def resolve_effective_tier(user: dict[str, Any] | None, config=None) -> str:
@@ -101,10 +143,10 @@ def resolve_effective_tier(user: dict[str, Any] | None, config=None) -> str:
         sim = admin_simulated_tier(user, config)
         return sim or "PRO_10"
     # Banned users always resolve to FREE regardless of stored plan.
-    if str(_val(user, "is_banned", "") or "").strip() in {"1", "true", "True"} or bool(_val(user, "is_banned")):
+    if _truthy(_val(user, "is_banned")):
         return "FREE"
     # Fake-detected subscriptions are revoked — no paid entitlement.
-    if str(_val(user, "fake_subscription_detected", "") or "").strip() in {"1", "true", "True"} or bool(_val(user, "fake_subscription_detected")):
+    if _truthy(_val(user, "fake_subscription_detected")):
         return "FREE"
     if not payments_operator_enabled(config):
         # When payments are off, preserve existing admin-only Pro behavior and do not
@@ -129,7 +171,10 @@ def entitlements(user: dict[str, Any] | None, config) -> dict[str, Any]:
     legacy_end = _parse_dt(_val(user, "pro_expires_at")) if user else None
     end_dt = period_end or legacy_end
     expired = bool(end_dt and end_dt <= datetime.now(timezone.utc) and not active)
-    status = "ACTIVE" if active else ("EXPIRED" if expired else "INACTIVE")
+    if _truthy(_val(user, "fake_subscription_detected")):
+        status = "REVOKED"
+    else:
+        status = "ACTIVE" if active else ("EXPIRED" if expired else "INACTIVE")
     stored_plan = str(_val(user, "plan", "") or "").strip()
     plan_label = stored_plan if active and stored_plan else limits["name"]
     billing_cycle = None

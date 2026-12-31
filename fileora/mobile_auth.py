@@ -53,6 +53,10 @@ USER_COLUMNS = (
     "plan",
     "plan_tier",
     "subscription_status",
+    "subscription_verified",
+    "subscription_source",
+    "fake_subscription_detected",
+    "is_banned",
     "current_period_start",
     "current_period_end",
     "auto_renew",
@@ -213,6 +217,9 @@ def login():
             log_event(conn, "mobile_login_failed", f"Failed mobile sign-in for {email or 'unknown'}", None, request.remote_addr)
             sleep_auth_delay(current_app, 1)
             return jsonify({"error": INVALID_CREDENTIALS}), 401
+        if row["is_banned"]:
+            log_event(conn, "mobile_login_banned", f"Banned mobile sign-in attempt for {email}", row["id"], request.remote_addr)
+            return jsonify({"error": "This account has been banned and cannot sign in."}), 403
 
         _clear_rate_limit("login", f"{ip}|{email}")
         set_request_user_id(row["id"])
@@ -357,12 +364,13 @@ def refresh():
             f"SELECT {USER_SELECT} FROM users WHERE id=?",
             (row["user_id"],),
         )
-        if user is None:
+        if user is None or user["is_banned"]:
             conn.execute(
-                "UPDATE mobile_sessions SET revoked_at=?, revoked_reason='user_missing' WHERE id=?",
-                (now, row["id"]),
+                "UPDATE mobile_sessions SET revoked_at=?, revoked_reason=? WHERE id=?",
+                (now, "user_missing" if user is None else "user_banned", row["id"]),
             )
-            conn.commit()
+            log_event(conn, "mobile_refresh_blocked", "Mobile session refresh blocked for unavailable account",
+                      row["user_id"], request.remote_addr)
             return jsonify({"error": INVALID_SESSION}), 401
 
         set_request_user_id(user["id"])

@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from flask import Blueprint, current_app, g, jsonify, request
 
 from .db import get_db, log_event, query_all, query_one, utcnow
-from .entitlements import resolve_effective_tier
+from .entitlements import has_verified_paid_subscription, is_admin, resolve_effective_tier
 from .jobs import create_job, download_job, get_job, purge_job
 from .plans import has_feature_access, required_tier_for_tool
 from .rate_limit import retry_after_for
@@ -81,18 +81,25 @@ def _is_expired(value: str | None) -> bool:
     return moment <= datetime.now(timezone.utc)
 
 
-def _require_developer_plan(user):
-    if not current_app.config.get("PLAN_ENFORCEMENT"):
-        return None
-    tier = resolve_effective_tier(user, current_app)
+def _developer_access_error(user, *, message: str | None = None):
     required = required_tier_for_tool("developer-api")
-    if not has_feature_access(tier, required):
-        return jsonify({
-            "error": f"The Developer API studio requires the {required.replace('_', ' ').title()} plan.",
-            "requiredTier": required,
-            "planTier": tier,
-        }), 403
-    return None
+    tier = resolve_effective_tier(user, current_app)
+    if has_feature_access(tier, required):
+        return None
+    return jsonify({
+        "error": message or (
+            "The Developer API requires an active, verified "
+            f"{required.replace('_', ' ').title()} subscription."
+        ),
+        "requiredTier": required,
+        "planTier": tier,
+    }), 403
+
+
+def _require_developer_plan(user):
+    # The API-key surface is never available merely because general plan
+    # enforcement is relaxed; it always needs a verified PRO subscription.
+    return _developer_access_error(user)
 
 
 @developer_bp.get("/developer/keys")
@@ -175,6 +182,9 @@ def create_api_key():
 @login_required
 def revoke_api_key(key_id: str):
     user = current_user()
+    denied = _require_developer_plan(user)
+    if denied:
+        return denied
     conn = get_db()
     row = query_one(conn, "SELECT * FROM api_keys WHERE id=? AND user_id=?", (key_id, user["id"]))
     if row is None:
@@ -296,8 +306,49 @@ def _api_auth(required_scope: str):
     if user_row is None:
         return None, None, (jsonify({"error": "The API key owner account is unavailable."}), 403)
     user = dict(user_row)
+
+    def revoke_ineligible(reason: str, error: str, status: int = 403):
+        conn.execute(
+            "UPDATE api_keys SET revoked_at=?, revoked_reason=? WHERE id=? AND revoked_at IS NULL",
+            (utcnow(), reason[:240], key["id"]),
+        )
+        log_event(
+            conn,
+            "api_key_revoked_ineligible",
+            f"API key {key['prefix']}... revoked: {reason}",
+            user["id"],
+            request.remote_addr,
+        )
+        payload = {
+            "error": error,
+            "requiredTier": required_tier_for_tool("developer-api"),
+            "planTier": "FREE",
+        }
+        return None, None, (jsonify(payload), status)
+
     if user.get("is_banned"):
-        return None, None, (jsonify({"error": "The API key owner account is unavailable."}), 403)
+        return revoke_ineligible(
+            "Owner account banned",
+            "The API key owner account is unavailable.",
+        )
+    if user.get("fake_subscription_detected"):
+        return revoke_ineligible(
+            "Subscription flagged fake",
+            "The API key owner's subscription is revoked. A verified Pro subscription is required.",
+        )
+    if not is_admin(user) and not has_verified_paid_subscription(user):
+        return revoke_ineligible(
+            "Subscription no longer active or verified",
+            "The API key owner no longer has an active, verified Pro subscription.",
+        )
+    denied = _developer_access_error(
+        user,
+        message="The API key owner no longer has an active, verified Pro subscription.",
+    )
+    if denied:
+        # Store is temporarily unavailable (operator billing switch). Deny the
+        # request but keep the key so genuine subscribers regain access.
+        return None, None, denied
     conn.execute("UPDATE api_keys SET last_used_at=? WHERE id=?", (utcnow(), key["id"]))
     conn.commit()
     g._current_user = user

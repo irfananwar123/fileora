@@ -296,7 +296,13 @@ class SecurityHardeningTests(unittest.TestCase):
 
     def test_mobile_auth_reports_effective_plan_not_raw_stored_plan(self):
         future = (datetime.now(timezone.utc) + timedelta(days=10)).isoformat(timespec="seconds")
-        self.create_user(plan="Pro", expires=future)
+        user_id = self.create_user(plan="Pro", expires=future)
+        self.db_execute(
+            "UPDATE users SET plan_tier='PRO_10', subscription_status='ACTIVE', "
+            "subscription_verified=1, subscription_source='CASHFREE', "
+            "current_period_start=?, current_period_end=? WHERE id=?",
+            (utcnow(), future, user_id),
+        )
         self.app.config["ENABLE_PAYMENTS"] = False
         reset_rate_limits()
         login = self.client.post("/api/mobile/auth/login", json={"email": self.email, "password": self.password})
@@ -313,6 +319,18 @@ class SecurityHardeningTests(unittest.TestCase):
         user = login.get_json()["user"]
         self.assertEqual(user["effectivePlan"], "PRO")
         self.assertTrue(user["adFree"])
+
+        # Stored plan fields without verification are not enough even when billing is on.
+        self.db_execute(
+            "UPDATE users SET subscription_verified=0, subscription_source=NULL WHERE id=?",
+            (user_id,),
+        )
+        reset_rate_limits()
+        login = self.client.post("/api/mobile/auth/login", json={"email": self.email, "password": self.password})
+        self.assertEqual(login.status_code, 200)
+        user = login.get_json()["user"]
+        self.assertEqual(user["effectivePlan"], "FREE")
+        self.assertFalse(user["adFree"])
 
     def test_admin_emails_setting_never_grants_admin(self):
         self.create_user(role="user")
@@ -333,12 +351,40 @@ class SecurityHardeningTests(unittest.TestCase):
         past = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(timespec="seconds")
         disabled = {"ENABLE_PAYMENTS": False}
         enabled = {"ENABLE_PAYMENTS": True}
-        paid = {"role": "user", "plan": "Pro", "pro_expires_at": future}
+        paid = {
+            "role": "user", "plan": "Pro", "pro_expires_at": future,
+            "plan_tier": "PRO_10", "subscription_status": "ACTIVE",
+            "subscription_verified": 1, "subscription_source": "CASHFREE",
+            "current_period_end": future,
+        }
         self.assertEqual(effective_plan(paid, disabled), "FREE")
         self.assertEqual(effective_plan(paid, enabled), "PRO")
         for bad in (None, "", "not-a-date", past):
             user = {"role": "user", "plan": "Pro", "pro_expires_at": bad}
             self.assertEqual(effective_plan(user, enabled), "FREE")
+        # Unverified, missing-source, mismatched and flagged subscriptions never grant PRO.
+        for override in (
+            {"subscription_verified": 0},
+            {"subscription_verified": None},
+            {"subscription_source": None},
+            {"subscription_source": "SELF_ASSIGNED"},
+            {"subscription_status": "CANCELED"},
+            {"subscription_status": "ACTIVE", "current_period_end": past},
+            {"fake_subscription_detected": 1},
+            {"is_banned": 1},
+            {"plan_tier": "FREE"},
+            {"subscription_status": "ACTIVE", "current_period_end": None},
+        ):
+            user = {**paid, **override}
+            self.assertEqual(effective_plan(user, enabled), "FREE", override)
+        # Legacy plan/pro_expires_at without verification does not grant paid access.
+        legacy = {"role": "user", "plan": "Pro", "pro_expires_at": future}
+        self.assertEqual(effective_plan(legacy, enabled), "FREE")
+        # Self-assigned higher tiers without verified subscription are denied.
+        for tier, plan in (("STARTER_3", "Starter"), ("PLUS_5", "Plus")):
+            claim = {"role": "user", "plan": plan, "plan_tier": tier,
+                     "pro_expires_at": future, "current_period_end": future}
+            self.assertEqual(effective_plan(claim, enabled), "FREE")
         self.assertEqual(effective_plan({"role": "admin", "plan": "Free"}, disabled), "PRO")
 
     def test_webhook_replay_cannot_re_extend_subscription(self):
@@ -882,6 +928,212 @@ class SecurityHardeningTests(unittest.TestCase):
             self.db_one("SELECT status FROM billing_orders WHERE order_id=?", (order_id,))["status"],
             "REFUNDED",
         )
+
+    # --- admin subscription review & fake detection ----------------------
+    def _admin_client(self):
+        admin_email = f"admin-{uuid.uuid4().hex[:10]}@fileora.test"
+        admin_id = self.create_user(role="admin", plan="Free", email=admin_email)
+        client = self.app.test_client()
+        token = self.csrf(client.get("/login"))
+        login = client.post(
+            "/login",
+            data={"csrf_token": token, "email": admin_email, "password": self.password},
+        )
+        self.assertEqual(login.status_code, 302)
+        csrf = self.csrf(client.get("/admin"))
+        return admin_id, client, csrf
+
+    def _insert_api_key(self, user_id: str, *, name: str = "Test key") -> str:
+        key_id = uuid.uuid4().hex
+        self.db_execute(
+            "INSERT INTO api_keys (id,user_id,name,prefix,key_hash,scopes,created_at) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (key_id, user_id, name, "ftp_live_test", uuid.uuid4().hex,
+             '["jobs:read"]', utcnow()),
+        )
+        return key_id
+
+    def test_admin_subscription_verify_flag_unflag_grant_and_revoke_flow(self):
+        future = (datetime.now(timezone.utc) + timedelta(days=20)).isoformat(timespec="seconds")
+        target_id = self.create_user(plan="Pro", expires=future)
+        self.db_execute(
+            "UPDATE users SET plan_tier='PRO_10', subscription_status='ACTIVE', "
+            "subscription_verified=0, subscription_source=NULL, current_period_end=? WHERE id=?",
+            (future, target_id),
+        )
+        _admin_id, admin, csrf = self._admin_client()
+        headers = {"X-CSRF-Token": csrf}
+
+        verify = admin.post(f"/api/admin/subscriptions/{target_id}/verify", json={}, headers=headers)
+        self.assertEqual(verify.status_code, 200, verify.get_data(as_text=True))
+        row = self.db_one(
+            "SELECT subscription_verified,subscription_source,plan_tier,subscription_status "
+            "FROM users WHERE id=?", (target_id,)
+        )
+        self.assertEqual((row["subscription_verified"], row["subscription_source"]), (1, "MANUAL"))
+        self.assertEqual((row["plan_tier"], row["subscription_status"]), ("PRO_10", "ACTIVE"))
+        self.assertIsNotNone(self.db_one(
+            "SELECT id FROM subscription_audit_log WHERE user_id=? AND action='subscription_verified'",
+            (target_id,),
+        ))
+
+        key1 = self._insert_api_key(target_id, name="Before flag")
+        flag = admin.post(
+            f"/api/admin/subscriptions/{target_id}/flag-fake",
+            json={"reason": "no payment evidence"}, headers=headers,
+        )
+        self.assertEqual(flag.status_code, 200, flag.get_data(as_text=True))
+        self.assertEqual(flag.get_json()["revokedApiKeys"], 1)
+        row = self.db_one(
+            "SELECT plan,plan_tier,pro_expires_at,subscription_status,subscription_verified,"
+            "subscription_source,fake_subscription_detected FROM users WHERE id=?", (target_id,)
+        )
+        self.assertEqual(row["plan"], "Free")
+        self.assertEqual(row["plan_tier"], "FREE")
+        self.assertIsNone(row["pro_expires_at"])
+        self.assertEqual(row["subscription_status"], "INACTIVE")
+        self.assertEqual(row["subscription_verified"], 0)
+        self.assertIsNone(row["subscription_source"])
+        self.assertEqual(row["fake_subscription_detected"], 1)
+        key_row = self.db_one("SELECT revoked_at,revoked_reason FROM api_keys WHERE id=?", (key1,))
+        self.assertTrue(key_row["revoked_at"])
+        self.assertIn("fake", key_row["revoked_reason"].lower())
+        self.assertIsNotNone(self.db_one(
+            "SELECT id FROM subscription_audit_log WHERE user_id=? AND action='flagged_fake'",
+            (target_id,),
+        ))
+
+        unflag = admin.post(
+            f"/api/admin/subscriptions/{target_id}/unflag",
+            json={"reason": "reviewed"}, headers=headers,
+        )
+        self.assertEqual(unflag.status_code, 200, unflag.get_data(as_text=True))
+        row = self.db_one(
+            "SELECT plan,plan_tier,fake_subscription_detected FROM users WHERE id=?", (target_id,)
+        )
+        self.assertEqual((row["plan"], row["plan_tier"], row["fake_subscription_detected"]),
+                         ("Free", "FREE", 0))
+        self.assertIsNotNone(self.db_one(
+            "SELECT id FROM subscription_audit_log WHERE user_id=? AND action='unflagged_fake'",
+            (target_id,),
+        ))
+
+        grant = admin.post(
+            f"/api/admin/users/{target_id}/plan", json={"plan": "pro"}, headers=headers
+        )
+        self.assertEqual(grant.status_code, 200, grant.get_data(as_text=True))
+        row = self.db_one(
+            "SELECT plan_tier,subscription_status,subscription_verified,subscription_source "
+            "FROM users WHERE id=?", (target_id,)
+        )
+        self.assertEqual(
+            (row["plan_tier"], row["subscription_status"], row["subscription_verified"],
+             row["subscription_source"]),
+            ("PRO_10", "ACTIVE", 1, "ADMIN_GRANTED"),
+        )
+        self.assertIsNotNone(self.db_one(
+            "SELECT id FROM subscription_audit_log WHERE user_id=? AND action='admin_granted'",
+            (target_id,),
+        ))
+
+        key2 = self._insert_api_key(target_id, name="Before revoke")
+        revoke = admin.post(
+            f"/api/admin/subscriptions/{target_id}/revoke",
+            json={"reason": "support request"}, headers=headers,
+        )
+        self.assertEqual(revoke.status_code, 200, revoke.get_data(as_text=True))
+        row = self.db_one(
+            "SELECT plan_tier,subscription_status,subscription_verified,subscription_source,"
+            "fake_subscription_detected FROM users WHERE id=?", (target_id,)
+        )
+        self.assertEqual(
+            (row["plan_tier"], row["subscription_status"], row["subscription_verified"],
+             row["subscription_source"], row["fake_subscription_detected"]),
+            ("FREE", "INACTIVE", 0, None, 0),
+        )
+        key_row = self.db_one("SELECT revoked_at,revoked_reason FROM api_keys WHERE id=?", (key2,))
+        self.assertTrue(key_row["revoked_at"])
+        self.assertIn("administrator", key_row["revoked_reason"].lower())
+
+        # Banning an account also revokes any remaining API keys.
+        admin.post(f"/api/admin/users/{target_id}/plan", json={"plan": "pro"}, headers=headers)
+        key3 = self._insert_api_key(target_id, name="Before ban")
+        banned = admin.post(
+            f"/api/admin/users/{target_id}/ban",
+            json={"reason": "abuse"}, headers=headers,
+        )
+        self.assertEqual(banned.status_code, 200, banned.get_data(as_text=True))
+        self.assertEqual(banned.get_json()["revokedApiKeys"], 1)
+        key_row = self.db_one("SELECT revoked_at,revoked_reason FROM api_keys WHERE id=?", (key3,))
+        self.assertTrue(key_row["revoked_at"])
+        self.assertIn("banned", key_row["revoked_reason"].lower())
+
+    def test_detect_fake_subscriptions_flags_without_payment_and_commits(self):
+        future = (datetime.now(timezone.utc) + timedelta(days=20)).isoformat(timespec="seconds")
+        fake_id = self.create_user(
+            plan="Pro", expires=future,
+            email=f"fake-{uuid.uuid4().hex[:10]}@fileora.test",
+        )
+        self.db_execute(
+            "UPDATE users SET plan_tier='PRO_10', subscription_status='ACTIVE', "
+            "subscription_verified=1, subscription_source='CASHFREE', current_period_end=? "
+            "WHERE id=?", (future, fake_id),
+        )
+        key_id = self._insert_api_key(fake_id, name="Fake owner key")
+
+        genuine_id = self.create_user(
+            plan="Pro", expires=future,
+            email=f"genuine-{uuid.uuid4().hex[:10]}@fileora.test",
+        )
+        self.db_execute(
+            "UPDATE users SET plan_tier='PRO_10', subscription_status='ACTIVE', "
+            "subscription_verified=0, subscription_source='CASHFREE', current_period_end=? "
+            "WHERE id=?", (future, genuine_id),
+        )
+        order_id = self.insert_cashfree_order(genuine_id, amount_paise=99900, status="PAID")
+
+        _admin_id, admin, csrf = self._admin_client()
+        response = admin.post(
+            "/api/admin/subscriptions/detect-fakes", json={}, headers={"X-CSRF-Token": csrf}
+        )
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        data = response.get_json()
+        flagged_ids = {item["id"] for item in data["flagged"]}
+        self.assertIn(fake_id, flagged_ids)
+        self.assertNotIn(genuine_id, flagged_ids)
+
+        row = self.db_one(
+            "SELECT plan,plan_tier,pro_expires_at,subscription_status,subscription_verified,"
+            "subscription_source,fake_subscription_detected FROM users WHERE id=?", (fake_id,)
+        )
+        self.assertEqual(row["fake_subscription_detected"], 1)
+        self.assertEqual(row["plan"], "Free")
+        self.assertEqual(row["plan_tier"], "FREE")
+        self.assertIsNone(row["pro_expires_at"])
+        self.assertEqual(row["subscription_status"], "INACTIVE")
+        self.assertEqual(row["subscription_verified"], 0)
+        self.assertIsNone(row["subscription_source"])
+        key_row = self.db_one("SELECT revoked_at,revoked_reason FROM api_keys WHERE id=?", (key_id,))
+        self.assertTrue(key_row["revoked_at"], "flagged user's API key must be revoked")
+        self.assertIsNotNone(self.db_one(
+            "SELECT id FROM subscription_audit_log WHERE user_id=? AND action='flagged_fake_auto'",
+            (fake_id,),
+        ))
+
+        genuine = self.db_one(
+            "SELECT plan_tier,subscription_status,subscription_verified,subscription_source,"
+            "fake_subscription_detected FROM users WHERE id=?", (genuine_id,)
+        )
+        self.assertEqual(
+            (genuine["plan_tier"], genuine["subscription_status"], genuine["subscription_verified"],
+             genuine["subscription_source"], genuine["fake_subscription_detected"]),
+            ("PRO_10", "ACTIVE", 1, "CASHFREE", 0),
+        )
+        self.assertIsNotNone(order_id)
+        self.assertIsNotNone(self.db_one(
+            "SELECT id FROM subscription_audit_log WHERE user_id=? AND action='auto_verified'",
+            (genuine_id,),
+        ))
 
     # --- abuse limits ----------------------------------------------------
     def test_global_api_rate_limit_returns_429_with_retry_after(self):

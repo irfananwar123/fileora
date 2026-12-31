@@ -26,8 +26,10 @@ from .billing import (
     insert_order,
     mark_order_failed,
     new_cashfree_order_id,
+    record_subscription_audit,
     refund_paid_order,
     resolve_public_base_url,
+    revoke_user_api_keys,
     set_order_checkout,
     verify_cashfree_signature,
     cashfree_mode,
@@ -36,10 +38,22 @@ from .billing import (
     YEARLY_DURATION_DAYS,
 )
 from .db import get_db, log_event, query_all, query_one, setting, utcnow
-from .entitlements import entitlements, payments_operator_enabled
+from .entitlements import (
+    MANUAL_SUBSCRIPTION_SOURCES,
+    PAYMENT_PROVIDER_SOURCES,
+    TRUSTED_SUBSCRIPTION_SOURCES,
+    entitlements,
+    payments_operator_enabled,
+)
 from .jobs import job_to_dict
 from .metrics import snapshot as metrics_snapshot
-from .plans import plan_payload, day_start_iso
+from .plans import (
+    TIER_LIMITS,
+    TIER_RANK,
+    day_start_iso,
+    normalize_plan_tier,
+    plan_payload,
+)
 from .rate_limit import user_retry_after
 from .security import (
     admin_required,
@@ -702,6 +716,63 @@ def change_role(user_id: str):
     return jsonify({"ok": True})
 
 
+def _subscription_dt(value):
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
+
+
+def _order_tier(order) -> str:
+    tier = normalize_plan_tier(order["plan"] if "plan" in order.keys() else "")
+    if tier != "FREE":
+        return tier
+    duration = int(order["duration_days"] or 0) if "duration_days" in order.keys() else 0
+    if duration > PRO_DURATION_DAYS:
+        return "PRO_10"
+    return "PRO_10"
+
+
+def _matching_paid_order(conn, user_id: str, tier: str):
+    orders = query_all(
+        conn,
+        "SELECT order_id,plan,amount_paise,currency,duration_days,status,paid_at,created_at "
+        "FROM billing_orders WHERE user_id=? AND status='PAID' "
+        "ORDER BY COALESCE(paid_at, created_at) DESC",
+        (user_id,),
+    )
+    claim_rank = TIER_RANK.get(tier, 0)
+    for order in orders:
+        if TIER_RANK.get(_order_tier(order), 0) >= claim_rank:
+            return order
+    return None
+
+
+def _has_admin_grant_audit(conn, user_id: str) -> bool:
+    row = query_one(
+        conn,
+        "SELECT id FROM subscription_audit_log WHERE user_id=? AND action IN "
+        "('admin_granted','subscription_verified','payment_verified','payment_activated','plan_granted') "
+        "ORDER BY id DESC LIMIT 1",
+        (user_id,),
+    )
+    return row is not None
+
+
+def _reset_free_fields_sql(status: str = "INACTIVE") -> str:
+    return (
+        f"plan='Free', pro_expires_at=NULL, plan_tier='FREE', subscription_status='{status}', "
+        "current_period_start=NULL, current_period_end=NULL, subscription_verified=0, "
+        "subscription_source=NULL, auto_renew=0, cancel_at_period_end=0, "
+        "next_billing_at=NULL, provider_subscription_id=NULL"
+    )
+
+
 @api_bp.post("/admin/users/<user_id>/plan")
 @admin_required
 def change_plan(user_id: str):
@@ -711,17 +782,20 @@ def change_plan(user_id: str):
     if requested not in {"free", "pro", "team"}:
         return jsonify({"error": "Plan must be Free, Pro or Team."}), 400
     conn = get_db()
-    target = query_one(conn, "SELECT id FROM users WHERE id=?", (user_id,))
+    target = query_one(conn, "SELECT id,email,plan,plan_tier FROM users WHERE id=?", (user_id,))
     if not target:
         return jsonify({"error": "User not found."}), 404
+    admin_id = current_user()["id"]
     plan = {"free": "Free", "pro": "Pro", "team": "Team"}[requested]
     if plan == "Free":
         conn.execute(
-            """UPDATE users SET plan=?, pro_expires_at=NULL, plan_tier='FREE', subscription_status='INACTIVE',
-               current_period_start=NULL, current_period_end=NULL,
-               subscription_verified=0, subscription_source=NULL, fake_subscription_detected=0
-               WHERE id=?""",
-            (plan, user_id),
+            f"UPDATE users SET {_reset_free_fields_sql()}, fake_subscription_detected=0 WHERE id=?",
+            (user_id,),
+        )
+        revoked_keys = revoke_user_api_keys(conn, user_id, "Plan changed to Free by administrator")
+        record_subscription_audit(
+            conn, user_id, "plan_changed", target["plan_tier"] or target["plan"] or "FREE",
+            {"adminId": admin_id, "newPlan": "Free", "revokedApiKeys": revoked_keys},
         )
     else:
         now = datetime.now(timezone.utc)
@@ -730,11 +804,16 @@ def change_plan(user_id: str):
         conn.execute(
             """UPDATE users SET plan=?, pro_expires_at=?, plan_tier='PRO_10', subscription_status='ACTIVE',
                current_period_start=?, current_period_end=?,
-               subscription_verified=1, subscription_source='ADMIN_GRANTED', fake_subscription_detected=0
+               subscription_verified=1, subscription_source='ADMIN_GRANTED', fake_subscription_detected=0,
+               auto_renew=0, cancel_at_period_end=0, next_billing_at=NULL, provider_subscription_id=NULL
                WHERE id=?""",
             (plan, expires, starts, expires, user_id),
         )
-    log_event(conn, "plan_changed", f"Plan changed to {plan}", current_user()["id"], request.remote_addr)
+        record_subscription_audit(
+            conn, user_id, "admin_granted", "PRO_10",
+            {"adminId": admin_id, "plan": plan, "expiresAt": expires, "source": "ADMIN_GRANTED"},
+        )
+    log_event(conn, "plan_changed", f"Plan changed to {plan}", admin_id, request.remote_addr)
     return jsonify({"ok": True, "plan": plan})
 
 
@@ -768,9 +847,10 @@ def ban_user(user_id: str):
         "INSERT INTO banned_users (user_id,email,banned_by,banned_at,reason) VALUES (?,?,?,?,?)",
         (user_id, target["email"], current_user()["id"], now, reason or None),
     )
-    log_event(conn, "user_banned", f"User banned: {target['email']} — {reason or 'no reason'}", current_user()["id"], request.remote_addr)
+    revoked_keys = revoke_user_api_keys(conn, user_id, "Account banned")
+    log_event(conn, "user_banned", f"User banned: {target['email']} - {reason or 'no reason'} (API keys revoked: {revoked_keys})", current_user()["id"], request.remote_addr)
     conn.commit()
-    return jsonify({"ok": True, "userId": user_id, "banned": True, "reason": reason or None})
+    return jsonify({"ok": True, "userId": user_id, "banned": True, "revokedApiKeys": revoked_keys, "reason": reason or None})
 
 
 @api_bp.post("/admin/users/<user_id>/unban")
@@ -954,89 +1034,382 @@ def admin_daily_usage():
 @api_bp.post("/admin/subscriptions/<user_id>/verify")
 @admin_required
 def verify_subscription(user_id: str):
-    """Manually mark a subscription as verified (admin override)."""
+    """Manually verify a paid subscription after admin evidence review."""
+    data = request.get_json(silent=True) or {}
+    reason = str(data.get("reason", "")).strip()[:500]
     conn = get_db()
-    target = query_one(conn, "SELECT id,email,plan_tier,subscription_verified FROM users WHERE id=?", (user_id,))
-    if not target:
-        return jsonify({"error": "User not found."}), 404
-    conn.execute(
-        "UPDATE users SET subscription_verified=1 WHERE id=?",
+    target = query_one(
+        conn,
+        """SELECT id,email,plan,plan_tier,subscription_status,subscription_source,
+                  subscription_verified,fake_subscription_detected,
+                  current_period_start,current_period_end,pro_expires_at
+           FROM users WHERE id=?""",
         (user_id,),
     )
-    log_event(conn, "subscription_verified_admin", f"Admin verified subscription for {target['email']}", current_user()["id"], request.remote_addr)
-    conn.commit()
-    return jsonify({"ok": True, "userId": user_id, "verified": True})
+    if not target:
+        return jsonify({"error": "User not found."}), 404
+    tier = normalize_plan_tier(target["plan_tier"])
+    if tier == "FREE":
+        tier = normalize_plan_tier(target["plan"])
+    if tier == "FREE":
+        return jsonify({"error": "This user does not have a paid plan to verify."}), 400
+    now_dt = datetime.now(timezone.utc)
+    period_end = _subscription_dt(target["current_period_end"]) or _subscription_dt(target["pro_expires_at"])
+    if period_end is None or period_end <= now_dt:
+        return jsonify({"error": "This subscription has no unexpired billing period to verify."}), 400
+    previous_source = str(target["subscription_source"] or "").strip().upper()
+    source = previous_source if previous_source in TRUSTED_SUBSCRIPTION_SOURCES else "MANUAL"
+    if source == "CASHFREE" and _matching_paid_order(conn, user_id, tier) is None:
+        # Admin is overriding without a matching File to PDF order.
+        source = "MANUAL"
+    elif source in MANUAL_SUBSCRIPTION_SOURCES:
+        source = "MANUAL"
+    plan_name = str(target["plan"] or "").strip()
+    if not plan_name or normalize_plan_tier(plan_name) == "FREE":
+        plan_name = TIER_LIMITS[tier]["name"]
+    starts = target["current_period_start"] or now_dt.isoformat(timespec="seconds")
+    period_end_iso = period_end.isoformat(timespec="seconds")
+    admin_id = current_user()["id"]
+    conn.execute(
+        """UPDATE users SET plan=?, pro_expires_at=?, plan_tier=?, subscription_status='ACTIVE',
+           subscription_verified=1, subscription_source=?, fake_subscription_detected=0,
+           current_period_start=?, current_period_end=?
+           WHERE id=?""",
+        (plan_name, period_end_iso, tier, source, starts, period_end_iso, user_id),
+    )
+    record_subscription_audit(
+        conn, user_id, "subscription_verified", tier,
+        {
+            "adminId": admin_id,
+            "source": source,
+            "previousSource": previous_source or None,
+            "periodEnd": period_end_iso,
+            "reason": reason or None,
+        },
+    )
+    log_event(
+        conn,
+        "subscription_verified_admin",
+        f"Admin verified {tier} subscription for {target['email']} via {source}",
+        admin_id,
+        request.remote_addr,
+    )
+    return jsonify({
+        "ok": True,
+        "userId": user_id,
+        "verified": True,
+        "planTier": tier,
+        "subscriptionSource": source,
+        "currentPeriodEnd": period_end_iso,
+    })
 
 
 
 @api_bp.post("/admin/subscriptions/detect-fakes")
 @admin_required
 def detect_fake_subscriptions():
-    """Scan for active paid users with no verified payment record and flag them.
+    """Scan all non-admin accounts for forged, mismatched or bypassed subscriptions.
 
-    Conservative heuristic: flags ACTIVE paid users with no PAID billing order and
-    no trusted admin-grant/manual source. Admin-role users are never flagged.
+    Checks status, verification, source, period, legacy plan/tier consistency,
+    admin audit evidence and matching File to PDF paid orders. Flags invalid
+    claims, revokes their API keys and writes subscription audit entries.
+    Genuine expired records are normalised to FREE without being called fake.
     """
     conn = get_db()
+    admin_id = current_user()["id"]
+    now_dt = datetime.now(timezone.utc)
+    iso_now = utcnow()
     rows = query_all(
         conn,
-        """SELECT u.id, u.email, u.plan_tier, u.subscription_status, u.subscription_source,
-                  u.subscription_verified, u.current_period_end, u.role
-           FROM users u
-           WHERE u.plan_tier IS NOT NULL AND u.plan_tier != 'FREE'
-             AND u.subscription_status = 'ACTIVE'
-             AND (u.fake_subscription_detected IS NULL OR u.fake_subscription_detected = 0)
-             AND (u.role IS NULL OR u.role != 'admin')""",
+        """SELECT id,email,name,plan,plan_tier,subscription_status,subscription_source,
+                  subscription_verified,current_period_start,current_period_end,pro_expires_at,
+                  fake_subscription_detected,auto_renew,cancel_at_period_end
+           FROM users
+           WHERE role IS NULL OR role != 'admin'
+           ORDER BY created_at ASC""",
     )
     flagged = []
-    for row in rows:
-        uid = row["id"]
-        source = str(row["subscription_source"] or "").strip().upper()
-        verified = bool(row["subscription_verified"])
-        if verified and source in {"CASHFREE", "ADMIN_GRANTED", "MANUAL", "GOOGLE_PLAY", "APP_STORE"}:
-            continue
-        if source in {"ADMIN_GRANTED", "MANUAL"}:
-            continue
-        paid_order = query_one(
-            conn,
-            "SELECT order_id FROM billing_orders WHERE user_id=? AND status='PAID' ORDER BY paid_at DESC LIMIT 1",
-            (uid,),
-        )
-        if paid_order:
+    auto_verified = 0
+    try:
+        for row in rows:
+            uid = row["id"]
+            email = row["email"]
+            stored_tier = normalize_plan_tier(row["plan_tier"])
+            legacy_tier = normalize_plan_tier(row["plan"]) if row["plan"] is not None else "FREE"
+            status = str(row["subscription_status"] or "").strip().upper()
+            source = str(row["subscription_source"] or "").strip().upper()
+            verified = bool(row["subscription_verified"])
+            fake = bool(row["fake_subscription_detected"])
+            period_end = _subscription_dt(row["current_period_end"])
+            pro_end = _subscription_dt(row["pro_expires_at"])
+            effective_end = period_end or pro_end
+            paid_fields_present = bool(
+                stored_tier != "FREE"
+                or legacy_tier != "FREE"
+                or row["pro_expires_at"] is not None
+                or row["current_period_end"] is not None
+                or verified
+                or source
+                or row["auto_renew"]
+                or row["cancel_at_period_end"]
+            )
+            if fake:
+                # Keep revoked users clean and make sure no key bypasses the flag.
+                revoked_keys = revoke_user_api_keys(conn, uid, "Subscription flagged fake")
+                conn.execute(f"UPDATE users SET {_reset_free_fields_sql()} WHERE id=?", (uid,))
+                if revoked_keys:
+                    record_subscription_audit(
+                        conn, uid, "api_keys_revoked", "FREE",
+                        {"reason": "flagged_fake", "revokedApiKeys": revoked_keys, "adminId": admin_id},
+                        now=iso_now,
+                    )
+                continue
+            if not paid_fields_present:
+                continue
+            old_tier = stored_tier if stored_tier != "FREE" else legacy_tier
+            # Genuine expired subscriptions are normalised, not labelled fraud.
+            if status == "EXPIRED" or (status == "ACTIVE" and effective_end and effective_end <= now_dt):
+                conn.execute(f"UPDATE users SET {_reset_free_fields_sql('EXPIRED')} WHERE id=?", (uid,))
+                revoked_keys = revoke_user_api_keys(conn, uid, "Subscription expired")
+                record_subscription_audit(
+                    conn, uid, "expired_auto", old_tier,
+                    {"periodEnd": row["current_period_end"] or row["pro_expires_at"],
+                     "revokedApiKeys": revoked_keys, "adminId": admin_id},
+                    now=iso_now,
+                )
+                continue
+
+            reasons: list[str] = []
+            if stored_tier == "FREE":
+                reasons.append("missing_plan_tier")
+            if status != "ACTIVE":
+                reasons.append("status_not_active")
+            if not verified:
+                reasons.append("not_verified")
+            if source not in TRUSTED_SUBSCRIPTION_SOURCES:
+                reasons.append("untrusted_source")
+            if period_end is None or period_end <= now_dt:
+                reasons.append("missing_or_expired_period")
+            if legacy_tier != stored_tier:
+                reasons.append("plan_tier_mismatch")
+            matching_order = None
+            if stored_tier != "FREE":
+                matching_order = _matching_paid_order(conn, uid, stored_tier)
+            if source == "CASHFREE" and matching_order is None:
+                reasons.append("missing_matching_paid_order")
+            if source in PAYMENT_PROVIDER_SOURCES and source != "CASHFREE" and not _has_admin_grant_audit(conn, uid):
+                reasons.append("missing_provider_audit")
+            if source in MANUAL_SUBSCRIPTION_SOURCES and not _has_admin_grant_audit(conn, uid):
+                reasons.append("missing_admin_audit")
+            if not reasons:
+                continue
+
+            # A paid File to PDF order with otherwise consistent active fields can
+            # repair a missing/stale verification marker instead of punishing a
+            # genuine buyer for a webhook race.
+            if (
+                matching_order is not None
+                and stored_tier != "FREE"
+                and legacy_tier == stored_tier
+                and status == "ACTIVE"
+                and period_end is not None
+                and period_end > now_dt
+            ):
+                conn.execute(
+                    """UPDATE users SET subscription_verified=1, subscription_source='CASHFREE',
+                       fake_subscription_detected=0 WHERE id=?""",
+                    (uid,),
+                )
+                record_subscription_audit(
+                    conn, uid, "auto_verified", stored_tier,
+                    {"orderId": matching_order["order_id"], "previousSource": source or None,
+                     "previousVerified": verified, "adminId": admin_id},
+                    now=iso_now,
+                )
+                conn.execute(
+                    "INSERT INTO events (user_id,type,message,ip,created_at) VALUES (?,?,?,?,?)",
+                    (admin_id, "subscription_verified_auto",
+                     f"Auto-verified paid subscription for {email} (order {matching_order['order_id']})"[:400],
+                     request.remote_addr, iso_now),
+                )
+                auto_verified += 1
+                continue
+
             conn.execute(
-                "UPDATE users SET subscription_verified=1, subscription_source=COALESCE(subscription_source,'CASHFREE') WHERE id=?",
+                f"UPDATE users SET {_reset_free_fields_sql()}, fake_subscription_detected=1 WHERE id=?",
                 (uid,),
             )
-            continue
-        conn.execute(
-            """UPDATE users SET fake_subscription_detected=1, subscription_verified=0,
-               plan_tier='FREE', subscription_status='INACTIVE',
-               current_period_start=NULL, current_period_end=NULL
-               WHERE id=?""",
-            (uid,),
-        )
-        log_event(conn, "subscription_flagged_fake_auto", f"Auto-detected fake/bypassed subscription for {row['email']}", current_user()["id"], request.remote_addr)
-        flagged.append({"id": uid, "email": row["email"], "planTier": row["plan_tier"]})
-    return jsonify({"ok": True, "flaggedCount": len(flagged), "flagged": flagged})
-    conn.commit()
+            revoked_keys = revoke_user_api_keys(conn, uid, "Auto-detected fake or bypassed subscription")
+            record_subscription_audit(
+                conn, uid, "flagged_fake_auto", old_tier or "FREE",
+                {
+                    "reasons": reasons,
+                    "previousStatus": status,
+                    "previousSource": source or None,
+                    "previousVerified": verified,
+                    "revokedApiKeys": revoked_keys,
+                    "adminId": admin_id,
+                },
+                now=iso_now,
+            )
+            conn.execute(
+                "INSERT INTO events (user_id,type,message,ip,created_at) VALUES (?,?,?,?,?)",
+                (admin_id, "subscription_flagged_fake_auto",
+                 f"Auto-detected fake/bypassed subscription for {email}: {', '.join(reasons)}"[:400],
+                 request.remote_addr, iso_now),
+            )
+            flagged.append({"id": uid, "email": email, "planTier": old_tier or "FREE",
+                            "reasons": reasons, "revokedApiKeys": revoked_keys})
+        conn.commit()
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        current_app.logger.exception("Fake subscription detection failed")
+        return jsonify({"error": "Subscription scan could not be completed. Please retry."}), 503
+    return jsonify({
+        "ok": True,
+        "flaggedCount": len(flagged),
+        "flagged": flagged,
+        "verifiedCount": auto_verified,
+    })
+
 
 @api_bp.post("/admin/subscriptions/<user_id>/flag-fake")
 @admin_required
 def flag_fake_subscription(user_id: str):
-    """Flag a user's subscription as fake — revokes paid entitlements."""
+    """Flag a user's subscription as fake and revoke paid access and API keys."""
     data = request.get_json(silent=True) or {}
     reason = str(data.get("reason", "")).strip()[:500]
     conn = get_db()
-    target = query_one(conn, "SELECT id,email,plan_tier,subscription_status FROM users WHERE id=?", (user_id,))
-    if not target:
-        return jsonify({"error": "User not found."}), 404
-    conn.execute(
-        "UPDATE users SET fake_subscription_detected=1, subscription_verified=0, plan_tier='FREE', subscription_status='INACTIVE', current_period_start=NULL, current_period_end=NULL WHERE id=?",
+    target = query_one(
+        conn,
+        "SELECT id,email,plan,plan_tier,subscription_status,subscription_source FROM users WHERE id=?",
         (user_id,),
     )
-    log_event(conn, "subscription_flagged_fake", f"Subscription flagged fake for {target['email']} — {reason or 'no reason'}", current_user()["id"], request.remote_addr)
-    conn.commit()
-    return jsonify({"ok": True, "userId": user_id, "fake": True, "reason": reason or None})
+    if not target:
+        return jsonify({"error": "User not found."}), 404
+    role = query_one(conn, "SELECT role FROM users WHERE id=?", (user_id,))
+    if role and role["role"] == "admin" and current_user()["id"] != user_id:
+        return jsonify({"error": "Administrator accounts cannot be flagged as fake."}), 400
+    old_tier = normalize_plan_tier(target["plan_tier"])
+    if old_tier == "FREE":
+        old_tier = normalize_plan_tier(target["plan"])
+    conn.execute(
+        f"UPDATE users SET {_reset_free_fields_sql()}, fake_subscription_detected=1 WHERE id=?",
+        (user_id,),
+    )
+    revoked_keys = revoke_user_api_keys(conn, user_id, "Subscription flagged fake")
+    admin_id = current_user()["id"]
+    record_subscription_audit(
+        conn, user_id, "flagged_fake", old_tier or "FREE",
+        {
+            "reason": reason or None,
+            "previousTier": old_tier or "FREE",
+            "previousStatus": target["subscription_status"],
+            "previousSource": target["subscription_source"],
+            "revokedApiKeys": revoked_keys,
+            "adminId": admin_id,
+        },
+    )
+    log_event(
+        conn,
+        "subscription_flagged_fake",
+        f"Subscription flagged fake for {target['email']} — {reason or 'no reason'}",
+        admin_id,
+        request.remote_addr,
+    )
+    return jsonify({
+        "ok": True,
+        "userId": user_id,
+        "fake": True,
+        "reason": reason or None,
+        "revokedApiKeys": revoked_keys,
+    })
+
+
+@api_bp.post("/admin/subscriptions/<user_id>/unflag")
+@admin_required
+def unflag_fake_subscription(user_id: str):
+    """Clear a fake-subscription flag while keeping the account on FREE."""
+    data = request.get_json(silent=True) or {}
+    reason = str(data.get("reason", "")).strip()[:500]
+    conn = get_db()
+    target = query_one(
+        conn, "SELECT id,email,plan_tier,subscription_status,fake_subscription_detected FROM users WHERE id=?",
+        (user_id,),
+    )
+    if not target:
+        return jsonify({"error": "User not found."}), 404
+    if not target["fake_subscription_detected"]:
+        return jsonify({"error": "This account is not flagged as a fake subscription."}), 409
+    conn.execute(
+        f"UPDATE users SET fake_subscription_detected=0, {_reset_free_fields_sql()} WHERE id=?",
+        (user_id,),
+    )
+    admin_id = current_user()["id"]
+    record_subscription_audit(
+        conn, user_id, "unflagged_fake", target["plan_tier"] or "FREE",
+        {"reason": reason or None, "adminId": admin_id},
+    )
+    log_event(
+        conn,
+        "subscription_unflagged_fake",
+        f"Fake subscription flag cleared for {target['email']} — {reason or 'no reason'}",
+        admin_id,
+        request.remote_addr,
+    )
+    return jsonify({"ok": True, "userId": user_id, "fake": False, "reason": reason or None})
+
+
+@api_bp.post("/admin/subscriptions/<user_id>/revoke")
+@admin_required
+def revoke_subscription(user_id: str):
+    """Revoke a user's paid subscription and API keys (keeps account active)."""
+    data = request.get_json(silent=True) or {}
+    reason = str(data.get("reason", "")).strip()[:500]
+    conn = get_db()
+    target = query_one(
+        conn, "SELECT id,email,plan,plan_tier,subscription_status,subscription_source FROM users WHERE id=?",
+        (user_id,),
+    )
+    if not target:
+        return jsonify({"error": "User not found."}), 404
+    old_tier = normalize_plan_tier(target["plan_tier"])
+    if old_tier == "FREE":
+        old_tier = normalize_plan_tier(target["plan"])
+    conn.execute(
+        f"UPDATE users SET {_reset_free_fields_sql()}, fake_subscription_detected=0 WHERE id=?",
+        (user_id,),
+    )
+    revoked_keys = revoke_user_api_keys(conn, user_id, "Subscription revoked by administrator")
+    admin_id = current_user()["id"]
+    record_subscription_audit(
+        conn, user_id, "subscription_revoked", old_tier or "FREE",
+        {
+            "reason": reason or None,
+            "previousTier": old_tier or "FREE",
+            "previousStatus": target["subscription_status"],
+            "previousSource": target["subscription_source"],
+            "revokedApiKeys": revoked_keys,
+            "adminId": admin_id,
+        },
+    )
+    log_event(
+        conn,
+        "subscription_revoked_admin",
+        f"Subscription revoked for {target['email']} — {reason or 'no reason'}",
+        admin_id,
+        request.remote_addr,
+    )
+    return jsonify({
+        "ok": True,
+        "userId": user_id,
+        "revoked": True,
+        "revokedApiKeys": revoked_keys,
+        "reason": reason or None,
+    })
 
 
 IDEMPOTENCY_KEY_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{8,128}$")
@@ -1393,19 +1766,40 @@ def _verify_stripe_signature(body: bytes, header: str, secret: str) -> bool:
 
 
 def _apply_plan(conn, user_id: str, plan: str, provider: str, remote_addr) -> None:
+    provider_source = str(provider or "").strip().upper() or "MANUAL"
+    if provider_source not in TRUSTED_SUBSCRIPTION_SOURCES:
+        provider_source = "MANUAL"
+    now = datetime.now(timezone.utc)
+    now_iso = now.isoformat(timespec="seconds")
     if plan == "Pro":
-        now = datetime.now(timezone.utc)
         expires = (now + timedelta(days=30)).isoformat(timespec="seconds")
         conn.execute(
-            "UPDATE users SET plan=?, pro_expires_at=?, plan_tier='PRO_10', subscription_status='ACTIVE', current_period_start=?, current_period_end=? WHERE id=?",
-            ("Pro", expires, now.isoformat(timespec="seconds"), expires, user_id),
+            """UPDATE users SET plan=?, pro_expires_at=?, plan_tier='PRO_10', subscription_status='ACTIVE',
+               current_period_start=?, current_period_end=?, subscription_verified=1,
+               subscription_source=?, fake_subscription_detected=0,
+               auto_renew=0, cancel_at_period_end=0 WHERE id=?""",
+            ("Pro", expires, now_iso, expires, provider_source, user_id),
+        )
+        record_subscription_audit(
+            conn, user_id, "payment_activated", "PRO_10",
+            {"provider": provider, "source": provider_source, "expiresAt": expires, "webhook": True},
+            now=now_iso,
         )
     else:
         conn.execute(
-            "UPDATE users SET plan=?, pro_expires_at=NULL, plan_tier='FREE', subscription_status='INACTIVE', current_period_start=NULL, current_period_end=NULL WHERE id=?",
-            ("Free", user_id),
+            f"UPDATE users SET {_reset_free_fields_sql()}, fake_subscription_detected=0 WHERE id=?",
+            (user_id,),
         )
-    log_event(conn, "plan_updated", f"{provider} webhook set plan to {plan}", user_id, remote_addr)
+        revoked_keys = revoke_user_api_keys(conn, user_id, f"Plan downgraded via {provider} webhook")
+        record_subscription_audit(
+            conn, user_id, "plan_revoked_provider", "FREE",
+            {"provider": provider, "webhook": True, "revokedApiKeys": revoked_keys},
+            now=now_iso,
+        )
+    conn.execute(
+        "INSERT INTO events (user_id,type,message,ip,created_at) VALUES (?,?,?,?,?)",
+        (user_id, "plan_updated", f"{provider} webhook set plan to {plan}"[:400], remote_addr, utcnow()),
+    )
 
 
 def _cashfree_order_row(conn, order_id: str):

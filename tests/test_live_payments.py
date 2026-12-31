@@ -120,10 +120,16 @@ class PaymentsReadinessTests(unittest.TestCase):
 
     def test_paid_users_keep_access_if_checkout_config_temporarily_breaks(self):
         future = (datetime.now(timezone.utc) + timedelta(days=10)).isoformat(timespec="seconds")
-        paid = {"role": "user", "plan": "Pro", "pro_expires_at": future}
+        paid = {
+            "role": "user", "plan": "Pro", "pro_expires_at": future,
+            "plan_tier": "PRO_10", "subscription_status": "ACTIVE",
+            "subscription_verified": 1, "subscription_source": "CASHFREE",
+            "current_period_end": future,
+        }
         broken = live_config(CASHFREE_SECRET_KEY="")
         self.assertFalse(entitlements.payments_enabled(broken))
         self.assertEqual(entitlements.effective_plan(paid, broken), "PRO")
+        self.assertEqual(entitlements.effective_plan({**paid, "subscription_verified": 0}, broken), "FREE")
 
 
 class LiveCheckoutApiTests(unittest.TestCase):
@@ -355,9 +361,13 @@ class LiveCheckoutApiTests(unittest.TestCase):
         with self.app.app_context():
             conn = connect_db()
             try:
+                start = datetime.now(timezone.utc).isoformat(timespec="seconds")
                 conn.execute(
-                    "UPDATE users SET plan='Pro', pro_expires_at=? WHERE id=?",
-                    (future, self.user_id),
+                    "UPDATE users SET plan='Pro', pro_expires_at=?, plan_tier='PRO_10', "
+                    "subscription_status='ACTIVE', subscription_verified=1, "
+                    "subscription_source='CASHFREE', current_period_start=?, "
+                    "current_period_end=? WHERE id=?",
+                    (future, start, future, self.user_id),
                 )
                 conn.commit()
             finally:

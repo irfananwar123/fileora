@@ -567,6 +567,27 @@ def mark_order_failed(conn, order_id: str) -> None:
     conn.commit()
 
 
+def revoke_user_api_keys(conn, user_id: str, reason: str) -> int:
+    """Revoke every active API key for an account (downgrade, refund, fraud)."""
+    cursor = conn.execute(
+        "UPDATE api_keys SET revoked_at=?, revoked_reason=? WHERE user_id=? AND revoked_at IS NULL",
+        (utcnow(), str(reason or "Subscription inactive")[:240], user_id),
+    )
+    return int(cursor.rowcount or 0)
+
+
+def record_subscription_audit(conn, user_id: str, action: str, plan_tier, details=None, *, now: str | None = None) -> None:
+    """Append an audit row to the caller's transaction (never commits)."""
+    if isinstance(details, dict):
+        detail_text = json.dumps(details, sort_keys=True, separators=(",", ":"))
+    else:
+        detail_text = str(details or "")
+    conn.execute(
+        "INSERT INTO subscription_audit_log (user_id, action, plan_tier, details, created_at) VALUES (?,?,?,?,?)",
+        (user_id, str(action)[:80], str(plan_tier or "FREE")[:40], detail_text[:2000], now or utcnow()),
+    )
+
+
 def _parse_iso(value) -> datetime | None:
     if not value:
         return None
@@ -646,6 +667,20 @@ def activate_paid_order(
             now,
         ),
     )
+    record_subscription_audit(
+        conn,
+        order["user_id"],
+        "payment_activated",
+        plan_tier,
+        {
+            "orderId": order["order_id"],
+            "source": source,
+            "providerPaymentId": payment_id,
+            "plan": plan_name,
+            "expiresAt": expires,
+        },
+        now=now,
+    )
     return True, expires
 
 
@@ -675,12 +710,31 @@ def refund_paid_order(
         (order["user_id"],),
     )
     revoked = False
+    revoked_keys = 0
     if not other:
         conn.execute(
-            "UPDATE users SET plan='Free', pro_expires_at=NULL, plan_tier='FREE', subscription_status='INACTIVE', current_period_start=NULL, current_period_end=NULL WHERE id=?",
+            """UPDATE users SET plan='Free', pro_expires_at=NULL, plan_tier='FREE',
+               subscription_status='INACTIVE', current_period_start=NULL, current_period_end=NULL,
+               subscription_verified=0, subscription_source=NULL, auto_renew=0,
+               cancel_at_period_end=0, next_billing_at=NULL, provider_subscription_id=NULL
+               WHERE id=?""",
             (order["user_id"],),
         )
         revoked = True
+        revoked_keys = revoke_user_api_keys(conn, order["user_id"], "Subscription refunded")
+        record_subscription_audit(
+            conn,
+            order["user_id"],
+            "refund_revoked",
+            "FREE",
+            {
+                "orderId": order["order_id"],
+                "refundId": refund_id,
+                "source": source,
+                "revokedApiKeys": revoked_keys,
+            },
+            now=now,
+        )
     detail = f"Cashfree refund {refund_id or ''} for order {order['order_id']} ({source})".strip()
     if revoked:
         detail += "; Pro access revoked"
@@ -704,12 +758,21 @@ def sweep_expired_subscriptions(conn) -> int:
         if end is None or end > moment:
             continue
         conn.execute(
-            "UPDATE users SET plan='Free', pro_expires_at=NULL, plan_tier='FREE', subscription_status='EXPIRED', current_period_start=NULL, current_period_end=NULL WHERE id=? AND subscription_status='ACTIVE'",
+            """UPDATE users SET plan='Free', pro_expires_at=NULL, plan_tier='FREE',
+               subscription_status='EXPIRED', current_period_start=NULL, current_period_end=NULL,
+               subscription_verified=0, subscription_source=NULL, auto_renew=0,
+               cancel_at_period_end=0, next_billing_at=NULL
+               WHERE id=? AND subscription_status='ACTIVE'""",
             (row["id"],),
         )
-        conn.execute(
-            "INSERT INTO subscription_audit_log (user_id, action, plan_tier, details, created_at) VALUES (?,?,?,?,?)",
-            (row["id"], "expired", row["plan_tier"], f"Auto-expired at {row['current_period_end']}", now),
+        revoked_keys = revoke_user_api_keys(conn, row["id"], "Subscription expired")
+        record_subscription_audit(
+            conn,
+            row["id"],
+            "expired",
+            row["plan_tier"],
+            {"periodEnd": row["current_period_end"], "revokedApiKeys": revoked_keys},
+            now=now,
         )
         changed += 1
     if changed:

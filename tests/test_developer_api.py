@@ -68,11 +68,15 @@ class DeveloperApiTests(unittest.TestCase):
                 cls.admin_id = admin["id"]
                 demo = query_one(conn, "SELECT id FROM users WHERE email=?", ("demo@fileora.app",))
                 cls.demo_id = demo["id"]
+                future = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(timespec="seconds")
                 conn.execute(
-                    "INSERT INTO users (id,name,email,password_hash,role,plan,plan_tier,created_at) "
-                    "VALUES (?,?,?,?,?,?,?,?)",
+                    "INSERT INTO users (id,name,email,password_hash,role,plan,plan_tier,"
+                    "subscription_status,subscription_verified,subscription_source,"
+                    "current_period_start,current_period_end,created_at) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (uuid.uuid4().hex, "API Other", cls.other_email, hash_password(cls.other_password),
-                     "user", "Free", "FREE", utcnow()),
+                     "user", "Pro", "PRO_10", "ACTIVE", 1, "CASHFREE",
+                     utcnow(), future, utcnow()),
                 )
                 cls.other_id = query_one(conn, "SELECT id FROM users WHERE email=?", (cls.other_email,))["id"]
                 conn.commit()
@@ -381,6 +385,9 @@ class DeveloperApiTests(unittest.TestCase):
         download.close()
 
         # A different non-admin user must never see or purge another user's job.
+        previous_payments = self.app.config.get("ENABLE_PAYMENTS")
+        self.app.config["ENABLE_PAYMENTS"] = True
+        self.addCleanup(self.app.config.update, {"ENABLE_PAYMENTS": previous_payments})
         other_client = self.login_client(self.other_email, self.other_password)
         other_key = self.create_key("Other user", client=other_client)
         self.assertEqual(other_key.status_code, 201, other_key.text)
@@ -427,6 +434,158 @@ class DeveloperApiTests(unittest.TestCase):
             self.assertEqual(self.create_key("Admin while enforced").status_code, 201)
         finally:
             self.app.config["PLAN_ENFORCEMENT"] = False
+
+    def test_unverified_or_free_users_cannot_access_keys_even_when_enforcement_off(self) -> None:
+        demo_client = self.login_client("demo@fileora.app", "demo12345")
+        future = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(timespec="seconds")
+        self.app.config["PLAN_ENFORCEMENT"] = False
+        self.app.config["ENABLE_PAYMENTS"] = True
+        try:
+            denied = demo_client.get("/api/developer/keys")
+            self.assertEqual(denied.status_code, 403, denied.text)
+            denied_create = demo_client.post(
+                "/api/developer/keys",
+                json={"name": "Should fail"},
+                headers={"X-CSRF-Token": self.csrf(demo_client)},
+            )
+            self.assertEqual(denied_create.status_code, 403, denied_create.text)
+
+            # Self-assigned paid-looking fields without verification still fail.
+            with self.app.app_context():
+                conn = connect_db()
+                try:
+                    conn.execute(
+                        "UPDATE users SET plan='Pro', plan_tier='PRO_10', "
+                        "subscription_status='ACTIVE', subscription_verified=0, "
+                        "subscription_source='CASHFREE', current_period_start=?, "
+                        "current_period_end=?, pro_expires_at=? WHERE id=?",
+                        (utcnow(), future, future, self.demo_id),
+                    )
+                    conn.commit()
+                finally:
+                    conn.close()
+            self.assertEqual(demo_client.get("/api/developer/keys").status_code, 403)
+
+            with self.app.app_context():
+                conn = connect_db()
+                try:
+                    conn.execute(
+                        "UPDATE users SET subscription_verified=1 WHERE id=?", (self.demo_id,)
+                    )
+                    conn.commit()
+                finally:
+                    conn.close()
+            allowed = demo_client.get("/api/developer/keys")
+            self.assertEqual(allowed.status_code, 200, allowed.text)
+        finally:
+            self.app.config["ENABLE_PAYMENTS"] = False
+            self.app.config["PLAN_ENFORCEMENT"] = False
+            with self.app.app_context():
+                conn = connect_db()
+                try:
+                    conn.execute(
+                        "UPDATE users SET plan='Free', plan_tier='FREE', pro_expires_at=NULL, "
+                        "subscription_status='INACTIVE', subscription_verified=0, "
+                        "subscription_source=NULL, current_period_start=NULL, "
+                        "current_period_end=NULL, fake_subscription_detected=0 WHERE id=?",
+                        (self.demo_id,),
+                    )
+                    conn.commit()
+                finally:
+                    conn.close()
+
+    def test_api_key_denied_and_revoked_when_owner_downgrades_or_is_flagged(self) -> None:
+        self.app.config["ENABLE_PAYMENTS"] = True
+        self.app.config["PLAN_ENFORCEMENT"] = False
+        future = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(timespec="seconds")
+        try:
+            other_client = self.login_client(self.other_email, self.other_password)
+            created = self.create_key("Downgrade test", client=other_client)
+            self.assertEqual(created.status_code, 201, created.text)
+            token = created.json["key"]["secret"]
+            anon = self.app.test_client()
+            self.assertEqual(anon.get("/api/v1/tools", headers=self.bearer(token)).status_code, 200)
+
+            with self.app.app_context():
+                conn = connect_db()
+                try:
+                    conn.execute(
+                        "UPDATE users SET subscription_status='CANCELED' WHERE id=?",
+                        (self.other_id,),
+                    )
+                    conn.commit()
+                finally:
+                    conn.close()
+            denied = anon.get("/api/v1/tools", headers=self.bearer(token))
+            self.assertEqual(denied.status_code, 403, denied.text)
+            with self.app.app_context():
+                conn = connect_db()
+                try:
+                    row = query_one(
+                        conn, "SELECT revoked_at,revoked_reason FROM api_keys WHERE id=?",
+                        (created.json["key"]["id"],),
+                    )
+                    self.assertTrue(row["revoked_at"])
+                    self.assertIn("subscription", row["revoked_reason"].lower())
+                finally:
+                    conn.close()
+
+            # Restore the paid owner, issue a fresh key, then flag the subscription fake.
+            with self.app.app_context():
+                conn = connect_db()
+                try:
+                    conn.execute(
+                        "UPDATE users SET subscription_status='ACTIVE', plan='Pro', "
+                        "plan_tier='PRO_10', subscription_verified=1, "
+                        "subscription_source='CASHFREE', current_period_end=?, "
+                        "pro_expires_at=?, fake_subscription_detected=0 WHERE id=?",
+                        (future, future, self.other_id),
+                    )
+                    conn.commit()
+                finally:
+                    conn.close()
+            created2 = self.create_key("Fake flag test", client=other_client)
+            self.assertEqual(created2.status_code, 201, created2.text)
+            token2 = created2.json["key"]["secret"]
+            with self.app.app_context():
+                conn = connect_db()
+                try:
+                    conn.execute(
+                        "UPDATE users SET fake_subscription_detected=1, subscription_verified=0 "
+                        "WHERE id=?", (self.other_id,),
+                    )
+                    conn.commit()
+                finally:
+                    conn.close()
+            denied_fake = anon.get("/api/v1/tools", headers=self.bearer(token2))
+            self.assertEqual(denied_fake.status_code, 403, denied_fake.text)
+            with self.app.app_context():
+                conn = connect_db()
+                try:
+                    row = query_one(
+                        conn, "SELECT revoked_at,revoked_reason FROM api_keys WHERE id=?",
+                        (created2.json["key"]["id"],),
+                    )
+                    self.assertTrue(row["revoked_at"])
+                    self.assertIn("fake", row["revoked_reason"].lower())
+                finally:
+                    conn.close()
+        finally:
+            self.app.config["ENABLE_PAYMENTS"] = False
+            self.app.config["PLAN_ENFORCEMENT"] = False
+            with self.app.app_context():
+                conn = connect_db()
+                try:
+                    conn.execute(
+                        "UPDATE users SET plan='Pro', plan_tier='PRO_10', "
+                        "subscription_status='ACTIVE', subscription_verified=1, "
+                        "subscription_source='CASHFREE', fake_subscription_detected=0, "
+                        "current_period_end=?, pro_expires_at=? WHERE id=?",
+                        (future, future, self.other_id),
+                    )
+                    conn.commit()
+                finally:
+                    conn.close()
 
     def test_bearer_rate_limit_returns_429_and_retry_after(self) -> None:
         token = self.create_key("Rate limited", ["jobs:read"]).json["key"]["secret"]

@@ -613,7 +613,10 @@
           tr.append(textCell(u.current_period_end ? formatDate(u.current_period_end) : "?", "text-sm muted"));
           const actions = document.createElement("td"); actions.className="text-right";
           const wrap = document.createElement("div"); wrap.style.display="inline-flex"; wrap.style.gap="6px"; wrap.style.flexWrap="wrap"; wrap.style.justifyContent="flex-end";
+          const isPaidClaim = String(u.plan_tier || u.plan || "FREE").toUpperCase() !== "FREE";
+          const isFlagged = !!u.fake_subscription_detected;
           const verifyBtn = document.createElement("button"); verifyBtn.type="button"; verifyBtn.className="btn btn--ghost btn--sm"; verifyBtn.textContent="Verify";
+          verifyBtn.disabled = !isPaidClaim || isFlagged;
           verifyBtn.addEventListener("click", async () => {
             verifyBtn.disabled=true;
             try {
@@ -624,6 +627,7 @@
             finally{ verifyBtn.disabled=false; }
           });
           const flagBtn = document.createElement("button"); flagBtn.type="button"; flagBtn.className="btn btn--ghost btn--sm"; flagBtn.textContent="Flag fake";
+          flagBtn.disabled = isFlagged;
           flagBtn.addEventListener("click", async () => {
             const reason = window.prompt(`Reason for flagging ${u.email} as fake (optional):`, "") || "";
             flagBtn.disabled=true;
@@ -634,7 +638,19 @@
             } catch(e){ window.Fileora?.toast(e.message||"Failed","error","Error"); }
             finally{ flagBtn.disabled=false; }
           });
-          wrap.append(verifyBtn, flagBtn); actions.append(wrap); tr.append(actions);
+          const revokeBtn = document.createElement("button"); revokeBtn.type="button"; revokeBtn.className="btn btn--ghost btn--sm"; revokeBtn.textContent="Revoke";
+          revokeBtn.disabled = !isPaidClaim && !isFlagged;
+          revokeBtn.addEventListener("click", async () => {
+            const reason = window.prompt(`Reason for revoking ${u.email}'s subscription (optional):`, "") || "";
+            revokeBtn.disabled=true;
+            try {
+              const r = await fetch(`/api/admin/subscriptions/${u.id}/revoke`, { method:"POST", headers:{"Content-Type":"application/json","X-CSRF-Token":csrf}, body:JSON.stringify({reason}) });
+              const d = await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.error||"Failed");
+              window.Fileora?.toast("Subscription revoked and API keys disabled.", "success", "Saved"); load(); fakeSubsPager.load(); usersPager.load(); loadSummary();
+            } catch(e){ window.Fileora?.toast(e.message||"Failed","error","Error"); }
+            finally{ revokeBtn.disabled=false; }
+          });
+          wrap.append(verifyBtn, flagBtn, revokeBtn); actions.append(wrap); tr.append(actions);
           body.append(tr);
         });
         state.nextCursor = data.nextCursor || null;
@@ -664,7 +680,7 @@
       const r = await fetch("/api/admin/subscriptions/detect-fakes", { method:"POST", headers:{"Content-Type":"application/json","X-CSRF-Token":csrf}, body:"{}" });
       const d = await r.json().catch(()=>({}));
       if (!r.ok) throw new Error(d.error || "Detection failed.");
-      window.Fileora?.toast(`Detection complete. Flagged ${d.flaggedCount || 0} fake/bypassed subscription(s).`, "success", "Security scan");
+      window.Fileora?.toast(`Detection complete. Flagged ${d.flaggedCount || 0} fake/bypassed subscription(s), verified ${d.verifiedCount || 0} from paid orders.`, "success", "Security scan");
       subscriptionsPager.load(); fakeSubsPager.load(); usersPager.load(); loadSummary();
     } catch (e) {
       window.Fileora?.toast(e.message || "Detection failed.", "error", "Security scan");
@@ -693,8 +709,24 @@
           tr.append(textCell(u.subscription_source || "?", "text-sm muted"));
           tr.append(textCell("Flagged", "text-sm"));
           const actions = document.createElement("td"); actions.className="text-right";
-          const unflagInfo = document.createElement("span"); unflagInfo.className="text-xs subtle"; unflagInfo.textContent = u.is_banned ? "Banned" : "Revoked to FREE";
-          actions.append(unflagInfo); tr.append(actions);
+          const wrap = document.createElement("div"); wrap.style.display="inline-flex"; wrap.style.gap="6px"; wrap.style.flexWrap="wrap"; wrap.style.justifyContent="flex-end";
+          if (u.is_banned) {
+            const banned = document.createElement("span"); banned.className="text-xs subtle"; banned.textContent = "Banned";
+            wrap.append(banned);
+          }
+          const unflagBtn = document.createElement("button"); unflagBtn.type="button"; unflagBtn.className="btn btn--ghost btn--sm"; unflagBtn.textContent="Unflag";
+          unflagBtn.addEventListener("click", async () => {
+            const reason = window.prompt(`Reason for clearing the fake flag on ${u.email} (optional):`, "") || "";
+            unflagBtn.disabled=true;
+            try {
+              const r = await fetch(`/api/admin/subscriptions/${u.id}/unflag`, { method:"POST", headers:{"Content-Type":"application/json","X-CSRF-Token":csrf}, body:JSON.stringify({reason}) });
+              const d = await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.error||"Failed");
+              window.Fileora?.toast("Fake subscription flag cleared; account remains on FREE.", "success", "Saved");
+              load(); subscriptionsPager.load(); usersPager.load(); loadSummary();
+            } catch(e){ window.Fileora?.toast(e.message||"Failed","error","Error"); }
+            finally{ unflagBtn.disabled=false; }
+          });
+          wrap.append(unflagBtn); actions.append(wrap); tr.append(actions);
           body.append(tr);
         });
       } catch (_e) { body.innerHTML = `<tr><td colspan="6" class="text-center text-sm">Could not load.</td></tr>`; }

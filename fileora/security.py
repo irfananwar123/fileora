@@ -179,6 +179,9 @@ ACCOUNT_COLUMNS = (
     "plan",
     "plan_tier",
     "subscription_status",
+    "subscription_verified",
+    "subscription_source",
+    "fake_subscription_detected",
     "current_period_start",
     "current_period_end",
     "auto_renew",
@@ -304,12 +307,13 @@ def mobile_user() -> dict | None:
             try:
                 row = query_one(
                     conn,
-                    f"""SELECT {ACCOUNT_SELECT_U}, s.expires_at AS mobile_session_expires_at
+                    f"""SELECT {ACCOUNT_SELECT_U}, u.is_banned, u.banned_at, u.ban_reason,
+                               s.expires_at AS mobile_session_expires_at
                        FROM users u JOIN mobile_sessions s ON s.user_id=u.id
                        WHERE s.id=? AND u.id=? AND s.revoked_at IS NULL""",
                     (identity["session_id"], identity["user_id"]),
                 )
-                if row and not iso_expired(row["mobile_session_expires_at"]):
+                if row and not iso_expired(row["mobile_session_expires_at"]) and not row["is_banned"]:
                     user = dict(row)
                     user.pop("mobile_session_expires_at", None)
             finally:
