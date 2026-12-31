@@ -722,6 +722,8 @@ test("L2: handles /api exact and trailing-slash auth routes as backend paths", a
     "/api",
     "/login/",
     "/register/",
+    "/auth/google",
+    "/auth/google/",
     "/forgot-password/",
     "/forgot-password/verify/",
     "/logout/",
@@ -759,6 +761,41 @@ test("L2: failed /api exact request returns JSON, not an HTML page", async () =>
   } finally {
     restore();
   }
+});
+
+test("L2: proxies the Google credential exchange POST /auth/google to the backend", async () => {
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({
+      url: String(url),
+      method: init?.method,
+      origin: new Headers(init?.headers).get("origin"),
+      body: await new Response(init?.body).text(),
+    });
+    return new Response(JSON.stringify({ ok: true, redirect: "/dashboard" }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+  const { env, assetsCalls } = makeEnv();
+  const body = JSON.stringify({ credential: "google-id-token", next: "", remember: true });
+  const response = await worker.fetch(
+    makeRequest("/auth/google", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: ORIGIN },
+      body,
+    }),
+    env,
+  );
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await response.json(), { ok: true, redirect: "/dashboard" });
+  assert.equal(assetsCalls.length, 0);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, `${BACKEND}/auth/google`);
+  assert.equal(calls[0].method, "POST");
+  assert.equal(calls[0].origin, BACKEND);
+  assert.equal(calls[0].body, body);
 });
 
 test("F1: uses the primary backend first and fails over to a backup on network errors", async () => {

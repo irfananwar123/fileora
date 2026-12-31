@@ -98,6 +98,7 @@ const SKIP_RESPONSE_HEADERS = new Set([
 const AUTH_PAGE_BASES = [
   "/login",
   "/register",
+  "/auth/google",
   "/forgot-password",
   "/forgot-password/verify",
   "/logout",
