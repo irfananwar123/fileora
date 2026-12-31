@@ -306,7 +306,7 @@ def create_app(config_object=None) -> Flask:
         if (
             request.path == "/api"
             or request.path.startswith("/api/")
-            or request.path in {"/login", "/register", "/dashboard", "/admin", "/health"}
+            or request.path in {"/login", "/register", "/auth/google", "/dashboard", "/admin", "/health"}
         ):
             response.headers.setdefault("Cache-Control", "no-store")
         if production:

@@ -50,6 +50,18 @@
         <div class="notice notice--error auth-error" role="alert">{{ icon('alert') }}<span>{{ error }}</span></div>
       {% endif %}
 
+      <div class="auth-social" data-google-auth
+           data-google-client-id="{{ google_client_id }}"
+           data-google-nonce="{{ google_nonce }}"
+           data-google-next="{{ next }}"
+           data-google-remember-default="true">
+        <div class="auth-google" data-google-button>
+          <span class="auth-google__loading">Loading Google sign-in…</span>
+        </div>
+        <p class="auth-google__status" data-google-status role="status" aria-live="polite" hidden></p>
+      </div>
+      <div class="auth-divider" aria-hidden="true"><span>or continue with email</span></div>
+
       <form class="auth-card__form" method="post" action="{{ url_for('routes.register') }}" data-loading-on-submit>
         <input type="hidden" name="csrf_token" value="{{ csrf_token_value }}">
         <input type="hidden" name="next" value="{{ next }}">
@@ -95,5 +107,8 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/auth.js', v=1) }}"></script>
+{% if google_client_id %}
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+{% endif %}
+<script src="{{ url_for('static', filename='js/auth.js', v=2) }}"></script>
 {% endblock %}

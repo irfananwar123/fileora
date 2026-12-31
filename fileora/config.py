@@ -157,6 +157,9 @@ class Config:
     MOBILE_REFRESH_TTL = max(60, int(os.environ.get("FILEORA_MOBILE_REFRESH_TTL", "2592000")))
     MOBILE_AUTH_RATE_LIMIT = max(1, int(os.environ.get("FILEORA_MOBILE_AUTH_RATE_LIMIT", "10")))
     MOBILE_AUTH_RATE_WINDOW = max(1, int(os.environ.get("FILEORA_MOBILE_AUTH_RATE_WINDOW", "300")))
+    # Public Google Identity Services client ID. Only the client ID is sent to
+    # the browser; ID tokens are verified server-side with Google's library.
+    GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
     # Public site origin used to build provider return URLs (for example
     # https://fileora.example). Required for HTTPS return URLs in production.
     PUBLIC_BASE_URL = os.environ.get("FILEORA_PUBLIC_URL", "").strip().rstrip("/")

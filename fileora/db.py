@@ -362,6 +362,22 @@ CREATE INDEX IF NOT EXISTS idx_api_keys_user ON api_keys(user_id, created_at DES
 CREATE INDEX IF NOT EXISTS idx_api_keys_hash ON api_keys(key_hash);
 """
 
+# External identity providers (currently Google Sign-In). Kept separate from
+# users so adding federated login stays additive and never changes password
+# accounts or the mobile session tables.
+OAUTH_IDENTITIES_SCHEMA = """
+CREATE TABLE IF NOT EXISTS oauth_identities (
+    provider TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    email TEXT,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (provider, subject)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_oauth_identities_provider_user ON oauth_identities(provider, user_id);
+CREATE INDEX IF NOT EXISTS idx_oauth_identities_user ON oauth_identities(user_id);
+"""
+
 # Stable application-wide key for PostgreSQL advisory locks around schema DDL.
 # Never reuse this value for another purpose.
 SCHEMA_MIGRATION_LOCK_KEY = 0x46494C4F5241
@@ -834,6 +850,7 @@ def ensure_schema_upgrades() -> None:
             + _statements(USER_DAILY_USAGE_SCHEMA)
             + _statements(API_KEYS_SCHEMA)
             + _statements(BANNED_USERS_SCHEMA)
+            + _statements(OAUTH_IDENTITIES_SCHEMA)
         )
         if is_postgres():
             upgrade_statements = upgrade_statements + [

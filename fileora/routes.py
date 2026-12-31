@@ -9,6 +9,11 @@ from flask import Blueprint, Response, abort, current_app, flash, jsonify, redir
 
 from .db import get_db, is_postgres, log_event, query_one, utcnow
 from .demo import is_legacy_demo_account
+from .google_auth import (
+    GoogleAuthFailure,
+    resolve_google_user,
+    verify_google_credential,
+)
 from .metrics import prometheus_metrics_text
 from .rate_limit import clear_scope_key, retry_after_for, sleep_auth_delay
 from .security import (
@@ -64,6 +69,18 @@ def render_studio(*parts: str) -> Response | None:
     response.headers["Cache-Control"] = "no-store"
     return response
 
+
+
+def _google_page_context() -> dict:
+    """Public Google configuration plus a session-bound nonce for ID tokens."""
+    client_id = str(current_app.config.get("GOOGLE_CLIENT_ID") or "").strip()
+    nonce = ""
+    if client_id:
+        nonce = str(session.get("google_nonce") or "")
+        if not nonce:
+            nonce = secrets.token_urlsafe(24)
+            session["google_nonce"] = nonce
+    return {"google_client_id": client_id, "google_nonce": nonce}
 
 
 def _safe_next(value: str, default: str) -> str:
@@ -286,6 +303,7 @@ def login():
                 error=error,
                 next=next_value,
                 locked=locked,
+                **_google_page_context(),
             )
         )
         response.status_code = status
@@ -312,7 +330,7 @@ def login():
             current_app.logger.exception("Sign-in database lookup failed")
             return render_template(
                 "login.html", error="Sign-in is temporarily unavailable. Please try again in a moment.",
-                next=next_value, locked=locked,
+                next=next_value, locked=locked, **_google_page_context(),
             ), 503
         # Always run one password hash check: unknown emails take the same path.
         valid = verify_password(row, password)
@@ -369,6 +387,7 @@ def register():
                     "register.html",
                     error="Too many accounts were created from this connection. Please try again later.",
                     next=next_value,
+                    **_google_page_context(),
                 )
             )
             response.status_code = 429
@@ -405,8 +424,148 @@ def register():
                         "register.html",
                         error="Registration is temporarily unavailable. Please try again in a moment.",
                         next=next_value,
+                        **_google_page_context(),
                     ), 503
-    return render_template("register.html", error=error, next=next_value)
+    return render_template(
+        "register.html",
+        error=error,
+        next=next_value,
+        **_google_page_context(),
+    )
+
+
+@routes_bp.post("/auth/google")
+def google_auth():
+    """Verify a Google ID token and create the normal website session."""
+    if current_user():
+        return jsonify({
+            "ok": True,
+            "redirect": _safe_next(
+                str((request.get_json(silent=True) or {}).get("next", "")),
+                url_for("routes.dashboard"),
+            ),
+        })
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        payload = request.form
+
+    ip = request.remote_addr or "unknown"
+    limit = int(current_app.config.get("AUTH_RATE_LIMIT", 10))
+    window = int(current_app.config.get("AUTH_RATE_WINDOW", 300))
+    retry = retry_after_for("web-login-ip", ip, limit, window)
+    if retry is not None:
+        response = jsonify({
+            "error": "Too many sign-in attempts. Please wait a few minutes and try again."
+        })
+        response.status_code = 429
+        response.headers["Retry-After"] = str(retry)
+        return response
+
+    credential = str(payload.get("credential") or "")
+    next_value = str(payload.get("next") or "")
+    remember_value = payload.get("remember", True)
+    if isinstance(remember_value, bool):
+        remember = remember_value
+    else:
+        remember = str(remember_value).strip().lower() not in {
+            "0", "false", "no", "off", ""
+        }
+
+    expected_nonce = str(session.get("google_nonce") or "")
+    if not str(current_app.config.get("GOOGLE_CLIENT_ID") or "").strip():
+        return jsonify({"error": "Google sign-in is not configured for this site."}), 503
+    if not expected_nonce:
+        return jsonify({
+            "error": "Your sign-in session expired. Reload the page and try again."
+        }), 400
+
+    try:
+        identity = verify_google_credential(
+            credential,
+            str(current_app.config.get("GOOGLE_CLIENT_ID") or ""),
+            expected_nonce=expected_nonce,
+        )
+    except GoogleAuthFailure as exc:
+        sleep_auth_delay(current_app, 1)
+        return jsonify({"error": exc.message}), exc.status_code
+
+    try:
+        conn = get_db()
+    except Exception:
+        current_app.logger.exception("Google sign-in database connection failed")
+        return jsonify({
+            "error": "Sign-in is temporarily unavailable. Please try again in a moment."
+        }), 503
+    try:
+        row, created = resolve_google_user(conn, identity)
+    except GoogleAuthFailure as exc:
+        try:
+            log_event(
+                conn,
+                "login_failed",
+                "Google sign-in blocked for an existing unlinked account",
+                None,
+                request.remote_addr,
+            )
+        except Exception:
+            current_app.logger.exception("Could not log blocked Google sign-in")
+        sleep_auth_delay(current_app, 1)
+        return jsonify({"error": exc.message}), exc.status_code
+    except Exception:
+        current_app.logger.exception("Google sign-in database operation failed")
+        return jsonify({
+            "error": "Sign-in is temporarily unavailable. Please try again in a moment."
+        }), 503
+
+    if row["is_banned"]:
+        try:
+            log_event(
+                conn,
+                "login_banned",
+                "Banned Google sign-in attempt",
+                row["id"],
+                request.remote_addr,
+            )
+        except Exception:
+            current_app.logger.exception("Could not log banned Google sign-in attempt")
+        sleep_auth_delay(current_app, 1)
+        return jsonify({
+            "error": "This account has been banned and cannot sign in. Contact support if you believe this is in error."
+        }), 403
+    if (
+        current_app.config["FILEORA_ENV"] in PRODUCTION_ENVIRONMENTS
+        and is_legacy_demo_account(row)
+    ):
+        sleep_auth_delay(current_app, 1)
+        return jsonify({
+            "error": "Google sign-in is not available for this account. Sign in with your password instead."
+        }), 403
+
+    try:
+        conn.execute(
+            "UPDATE users SET last_login_at=? WHERE id=?",
+            (utcnow(), row["id"]),
+        )
+        log_event(
+            conn,
+            "registered" if created else "login",
+            "New account created with Google" if created else "Signed in with Google",
+            row["id"],
+            request.remote_addr,
+        )
+    except Exception:
+        current_app.logger.exception("Could not record Google sign-in")
+        return jsonify({
+            "error": "Sign-in is temporarily unavailable. Please try again in a moment."
+        }), 503
+
+    clear_scope_key("web-login", f"{ip}|{identity['email']}")
+    login_user(row["id"], row["role"], remember=remember)
+    return jsonify({
+        "ok": True,
+        "redirect": _safe_next(next_value, url_for("routes.dashboard")),
+    })
 
 
 @routes_bp.post("/logout")
