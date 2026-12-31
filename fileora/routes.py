@@ -506,7 +506,7 @@ def google_auth():
             log_event(
                 conn,
                 "login_failed",
-                "Google sign-in blocked for an existing unlinked account",
+                "Google sign-in blocked for an existing account",
                 None,
                 request.remote_addr,
             )

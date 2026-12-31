@@ -220,23 +220,73 @@ class GoogleAuthTests(unittest.TestCase):
         )["n"]
         self.assertEqual(identities, 1)
 
-    def test_existing_password_account_is_not_auto_linked_and_password_login_still_works(self):
+    def test_existing_password_account_links_google_and_both_login_methods_work(self):
         email = f"password-{uuid.uuid4().hex[:10]}@example.com"
+        email_mixed_case = f"Password-{uuid.uuid4().hex[:10]}@Example.com"
         password = "StrongPass123!"
         user_id = uuid.uuid4().hex
         self.db_execute(
             "INSERT INTO users (id,name,email,password_hash,role,plan,created_at) "
             "VALUES (?,?,?,?,?,?,?)",
-            (user_id, "Password User", email, hash_password(password), "user", "Free", utcnow()),
+            (user_id, "Password User", email_mixed_case, hash_password(password), "user", "Free", utcnow()),
         )
 
         csrf, nonce = self.tokens()
         subject = f"sub-{uuid.uuid4().hex}"
-        claims = self.claims(nonce, sub=subject, email=email)
+        # Google returns the email in lowercase; matching must be case-insensitive.
+        claims = self.claims(nonce, sub=subject, email=email_mixed_case.lower())
         response, _ = self.post_google(self.client, csrf, nonce, claims)
-        self.assertEqual(response.status_code, 409, response.text)
-        self.assertIn("email", response.get_json()["error"].lower())
-        self.assertIn("password", response.get_json()["error"].lower())
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertTrue(response.get_json()["ok"])
+        self.assertEqual(response.get_json()["redirect"], "/dashboard")
+
+        # The Google identity is linked to the existing account, not duplicated.
+        identity = self.db_one(
+            "SELECT user_id FROM oauth_identities WHERE provider='google' AND subject=?",
+            (subject,),
+        )
+        self.assertIsNotNone(identity)
+        self.assertEqual(identity["user_id"], user_id)
+        count = self.db_one(
+            "SELECT COUNT(*) AS n FROM users WHERE LOWER(email)=LOWER(?)", (email_mixed_case,)
+        )["n"]
+        self.assertEqual(count, 1)
+        self.assertEqual(self.client.get("/api/session").get_json()["user"]["id"], user_id)
+        self.assertEqual(self.client.get("/dashboard").status_code, 200)
+
+        # Returning Google sign-in keeps using the same linked account.
+        google_again = self.app.test_client()
+        csrf3, nonce3 = self.tokens(google_again)
+        again, _ = self.post_google(
+            google_again, csrf3, nonce3, self.claims(nonce3, sub=subject, email=email)
+        )
+        self.assertEqual(again.status_code, 200, again.text)
+        self.assertEqual(google_again.get("/api/session").get_json()["user"]["id"], user_id)
+
+        # Email/password sign-in for the same account still works unchanged.
+        password_client = self.app.test_client()
+        csrf2, _ = self.tokens(password_client)
+        login = password_client.post(
+            "/login",
+            data={"csrf_token": csrf2, "email": email_mixed_case, "password": password},
+        )
+        self.assertEqual(login.status_code, 302)
+        self.assertEqual(password_client.get("/api/session").get_json()["user"]["id"], user_id)
+
+    def test_unverified_google_email_does_not_link_existing_password_account(self):
+        email = f"unverified-link-{uuid.uuid4().hex[:10]}@example.com"
+        user_id = uuid.uuid4().hex
+        self.db_execute(
+            "INSERT INTO users (id,name,email,password_hash,role,plan,created_at) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (user_id, "Password User", email, hash_password("StrongPass123!"), "user", "Free", utcnow()),
+        )
+
+        csrf, nonce = self.tokens()
+        subject = f"sub-{uuid.uuid4().hex}"
+        claims = self.claims(nonce, sub=subject, email=email, email_verified=False)
+        response, _ = self.post_google(self.client, csrf, nonce, claims)
+        self.assertEqual(response.status_code, 403, response.text)
         self.assertIsNone(
             self.db_one(
                 "SELECT subject FROM oauth_identities WHERE provider='google' AND subject=?",
@@ -245,15 +295,29 @@ class GoogleAuthTests(unittest.TestCase):
         )
         self.assertIsNone(self.client.get("/api/session").get_json()["user"])
 
-        # The original email/password account is unchanged and still signs in.
-        password_client = self.app.test_client()
-        csrf2, _ = self.tokens(password_client)
-        login = password_client.post(
-            "/login",
-            data={"csrf_token": csrf2, "email": email, "password": password},
+    def test_banned_password_account_google_sign_in_does_not_link_identity(self):
+        email = f"banned-link-{uuid.uuid4().hex[:10]}@example.com"
+        user_id = uuid.uuid4().hex
+        self.db_execute(
+            "INSERT INTO users (id,name,email,password_hash,role,plan,created_at,is_banned) "
+            "VALUES (?,?,?,?,?,?,?,1)",
+            (user_id, "Banned User", email, hash_password("StrongPass123!"), "user", "Free", utcnow()),
         )
-        self.assertEqual(login.status_code, 302)
-        self.assertEqual(password_client.get("/api/session").get_json()["user"]["id"], user_id)
+
+        csrf, nonce = self.tokens()
+        subject = f"sub-{uuid.uuid4().hex}"
+        response, _ = self.post_google(
+            self.client, csrf, nonce, self.claims(nonce, sub=subject, email=email)
+        )
+        self.assertEqual(response.status_code, 403, response.text)
+        self.assertIn("banned", response.get_json()["error"].lower())
+        self.assertIsNone(
+            self.db_one(
+                "SELECT subject FROM oauth_identities WHERE provider='google' AND subject=?",
+                (subject,),
+            )
+        )
+        self.assertIsNone(self.client.get("/api/session").get_json()["user"])
 
     def test_google_created_account_cannot_be_accessed_with_password_login(self):
         csrf, nonce = self.tokens()

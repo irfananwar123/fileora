@@ -2,8 +2,12 @@
 
 The browser receives only the public Google client ID and returns a Google ID
 token (JWT). This module verifies that token with Google's official library,
-validates the claims required for a website session, and resolves the account
-without ever auto-linking an existing password account by email alone.
+validates the claims required for a website session, and resolves the account.
+
+A verified Google identity (``email_verified`` must be true) is linked to an
+existing account with the same email address so users can sign in with either
+their email/password or Google. Unverified Google emails are rejected before
+this point and are never linked.
 """
 
 from __future__ import annotations
@@ -136,9 +140,11 @@ def verify_google_credential(
 def resolve_google_user(conn, identity: dict) -> tuple[dict, bool]:
     """Return ``(user_row, created)`` for a verified Google identity.
 
-    Returning Google users are matched by the stable Google subject. If the
-    email belongs to an existing account without this Google identity, the
-    sign-in is refused instead of auto-linking or creating a duplicate.
+    Returning Google users are matched by the stable Google subject. When a
+    verified Google email matches an existing account, the Google identity is
+    linked to that account instead of creating a duplicate, allowing the user
+    to sign in with either Google or their email and password. Unverified
+    Google emails never reach this function.
     """
     subject = identity["subject"]
     email = identity["email"]
@@ -162,14 +168,55 @@ def resolve_google_user(conn, identity: dict) -> tuple[dict, bool]:
 
     existing = query_one(
         conn,
-        "SELECT id FROM users WHERE LOWER(email)=LOWER(?)",
+        "SELECT id, is_banned FROM users WHERE LOWER(email)=LOWER(?)",
         (email,),
     )
     if existing is not None:
-        raise GoogleAuthFailure(
-            "An account with this email already exists. Sign in with your email and password instead.",
-            409,
-        )
+        user_id = existing["id"]
+        row = query_one(conn, "SELECT * FROM users WHERE id=?", (user_id,))
+        if row is None:
+            raise GoogleAuthFailure(
+                "Google sign-in is temporarily unavailable. Please try again.", 503
+            )
+        if row["is_banned"]:
+            # Let the route return the normal banned-account response without
+            # linking a Google identity to a banned account.
+            return row, False
+        try:
+            conn.execute(
+                "INSERT INTO oauth_identities (provider,subject,user_id,email,created_at) "
+                "VALUES (?,?,?,?,?)",
+                (GOOGLE_PROVIDER, subject, user_id, email, now),
+            )
+            conn.commit()
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            # A concurrent request may have linked this same Google identity.
+            linked = query_one(
+                conn,
+                """SELECT u.* FROM oauth_identities i
+                   JOIN users u ON u.id=i.user_id
+                   WHERE i.provider=? AND i.subject=?""",
+                (GOOGLE_PROVIDER, subject),
+            )
+            if linked is not None:
+                return linked, False
+            other_link = query_one(
+                conn,
+                "SELECT subject FROM oauth_identities WHERE provider=? AND user_id=?",
+                (GOOGLE_PROVIDER, user_id),
+            )
+            if other_link is not None:
+                raise GoogleAuthFailure(
+                    "This account is already linked to a different Google account. "
+                    "Sign in with your email and password instead.",
+                    409,
+                ) from None
+            raise
+        return row, False
 
     user_id = new_id()
     try:
