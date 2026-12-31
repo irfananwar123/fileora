@@ -7,9 +7,18 @@
 
 {% block content %}
 <div class="auth-page">
+  <header class="auth-mobile-bar">
+    <a class="auth-mobile-brand" href="{{ url_for('routes.home') }}" aria-label="File to PDF home">
+      <img src="{{ url_for('static', filename='assets/logo-dark.svg', v=4) }}" alt="File to PDF" width="132" height="35">
+    </a>
+    <a class="auth-mobile-home" href="{{ url_for('routes.home') }}">
+      {{ icon('arrow-left') }}<span>Home</span>
+    </a>
+  </header>
+
   <aside class="auth-aside">
     <a class="auth-aside__brand" href="{{ url_for('routes.home') }}" aria-label="File to PDF home">
-      <img src="{{ url_for('static', filename='assets/logo-dark.svg', v=4) }}" alt="File to PDF" width="136" height="29">
+      <img src="{{ url_for('static', filename='assets/logo-light.svg', v=4) }}" alt="File to PDF" width="136" height="36">
     </a>
 
     <div class="auth-aside__body">
@@ -39,6 +48,13 @@
   </aside>
 
   <main class="auth-main">
+    <section class="auth-mobile-intro" aria-labelledby="auth-mobile-heading">
+      <span class="auth-mobile-intro__eyebrow">Get started</span>
+      <h2 id="auth-mobile-heading">A cleaner way to handle files.</h2>
+      <p>One account for every conversion, with a complete history and clear results.</p>
+      <div class="auth-mobile-intro__trust">{{ icon('shield') }}<span>Private by default</span></div>
+    </section>
+
     <div class="auth-card">
       <div class="auth-card__head">
         <span class="auth-card__badge">Create your account</span>
