@@ -947,3 +947,11 @@ test("F4: does not fail over on 4xx responses or on slow responses within the ti
   assert.deepEqual(calls, [`${FIRST}/api/session`]);
   await response.body.cancel();
 });
+
+test("V1: /verify/<hash> is served from the static verifier shell while keeping the client URL", async () => {
+  const { env, assetsCalls } = makeEnv();
+  const response = await worker.fetch(makeRequest("/verify/0e85f80c1d2e4f5a6b7c8d9e0f1a2b3c?x=1"), env);
+  assert.equal(response.status, 200);
+  assert.equal(assetsCalls.at(-1).url, "https://studio.fileora.test/verify/_.html?x=1");
+  assert.match(await response.text(), /asset/);
+});

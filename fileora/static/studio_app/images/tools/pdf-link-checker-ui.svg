@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="750" viewBox="0 0 1200 750" role="img" aria-label="PDF link checker UI">
+  <rect width="1200" height="750" fill="#F5F0E6"/>
+  <rect x="40" y="40" width="1120" height="670" rx="26" fill="#FFFFFF" stroke="#D9CFBA"/>
+  <rect x="40" y="40" width="1120" height="76" rx="26" fill="#101828"/>
+  <rect x="40" y="90" width="1120" height="26" fill="#101828"/>
+  <circle cx="72" cy="78" r="7" fill="#FF4FA3"/>
+  <circle cx="96" cy="78" r="7" fill="#F5A822"/>
+  <circle cx="120" cy="78" r="7" fill="#33D399"/>
+  <text x="156" y="84" fill="#E7EDF7" font-family="Inter, Arial, sans-serif" font-size="16" font-weight="700">Fileora</text>
+  <text x="246" y="84" fill="#93A4BD" font-family="Inter, Arial, sans-serif" font-size="14">/ PDF Link Checker</text>
+  <text x="1010" y="84" fill="#93A4BD" font-family="Inter, Arial, sans-serif" font-size="13">pdf-link-checker</text>
+
+  <rect x="72" y="150" width="330" height="540" rx="16" fill="#FBF8F1" stroke="#D9CFBA"/>
+  <text x="96" y="190" fill="#24201A" font-family="Inter, Arial, sans-serif" font-size="17" font-weight="800">Audit options</text>
+  <text x="96" y="216" fill="#6B655B" font-family="Inter, Arial, sans-serif" font-size="11">Test live HTTP status and fix broken URLs.</text>
+  <rect x="96" y="248" width="282" height="44" rx="9" fill="#FFFFFF" stroke="#D9CFBA"/>
+  <text x="112" y="276" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="12">Check external links</text>
+  <rect x="96" y="308" width="282" height="44" rx="9" fill="#FFFFFF" stroke="#D9CFBA"/>
+  <text x="112" y="336" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="12">Report filter: All links</text>
+  <rect x="96" y="368" width="282" height="44" rx="9" fill="#FFFFFF" stroke="#D9CFBA"/>
+  <text x="112" y="396" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="12">Timeout: 8 seconds</text>
+  <rect x="96" y="440" width="282" height="52" rx="10" fill="#335CFF"/>
+  <text x="118" y="472" fill="#FFFFFF" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="800">Run audit</text>
+  <rect x="96" y="516" width="282" height="74" rx="10" fill="#ECF2FF" stroke="#BFD0F5"/>
+  <text x="112" y="542" fill="#1D4ED8" font-family="Inter, Arial, sans-serif" font-size="11" font-weight="800">Result</text>
+  <text x="112" y="564" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="10">ZIP with a Links workbook,</text>
+  <text x="112" y="584" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="10">Summary sheet and repaired PDF.</text>
+
+  <rect x="434" y="150" width="640" height="540" rx="16" fill="#FFFFFF" stroke="#D9CFBA"/>
+  <text x="458" y="190" fill="#24201A" font-family="Inter, Arial, sans-serif" font-size="17" font-weight="800">Link audit report</text>
+  <text x="458" y="214" fill="#6B7A90" font-family="Inter, Arial, sans-serif" font-size="11">report.xlsx · Links + Summary sheets</text>
+  <rect x="458" y="236" width="120" height="42" rx="10" fill="#ECFDF3" stroke="#ABEFC6"/>
+  <text x="476" y="263" fill="#05603A" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="800">12 found</text>
+  <rect x="588" y="236" width="120" height="42" rx="10" fill="#ECFDF3" stroke="#ABEFC6"/>
+  <text x="606" y="263" fill="#05603A" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="800">9 OK</text>
+  <rect x="718" y="236" width="120" height="42" rx="10" fill="#FEF3F2" stroke="#FECDCA"/>
+  <text x="736" y="263" fill="#B42318" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="800">3 broken</text>
+  <rect x="848" y="236" width="190" height="42" rx="10" fill="#EFF6FF" stroke="#BFDBFE"/>
+  <text x="866" y="263" fill="#1D4ED8" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="800">2 HTTPS fixes</text>
+
+  <rect x="458" y="300" width="588" height="300" rx="12" fill="#FFFFFF" stroke="#D9CFBA"/>
+  <rect x="458" y="300" width="588" height="42" rx="12" fill="#F8FAFC"/>
+  <text x="472" y="326" fill="#64748B" font-family="Inter, Arial, sans-serif" font-size="10" font-weight="900">PAGE</text>
+  <text x="540" y="326" fill="#64748B" font-family="Inter, Arial, sans-serif" font-size="10" font-weight="900">KIND</text>
+  <text x="620" y="326" fill="#64748B" font-family="Inter, Arial, sans-serif" font-size="10" font-weight="900">TARGET</text>
+  <text x="1040" y="326" fill="#64748B" font-family="Inter, Arial, sans-serif" font-size="10" font-weight="900">STATUS</text>
+  <text x="472" y="362" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="11">1</text>
+  <text x="540" y="362" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="11">External</text>
+  <text x="620" y="362" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="11">https://example.org/guide</text>
+  <text x="1040" y="362" fill="#0B6B3A" font-family="Inter, Arial, sans-serif" font-size="11" font-weight="800">200 OK</text>
+  <text x="472" y="400" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="11">2</text>
+  <text x="540" y="400" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="11">External</text>
+  <text x="620" y="400" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="11">https://example.org/broken</text>
+  <text x="1040" y="400" fill="#B42318" font-family="Inter, Arial, sans-serif" font-size="11" font-weight="800">404</text>
+  <text x="472" y="438" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="11">3</text>
+  <text x="540" y="438" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="11">Internal</text>
+  <text x="620" y="438" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="11">#section-4</text>
+  <text x="1040" y="438" fill="#0B6B3A" font-family="Inter, Arial, sans-serif" font-size="11" font-weight="800">200 OK</text>
+  <text x="472" y="476" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="11">4</text>
+  <text x="540" y="476" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="11">External</text>
+  <text x="620" y="476" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="11">https://legacy.example.com/report</text>
+  <text x="1040" y="476" fill="#B42318" font-family="Inter, Arial, sans-serif" font-size="11" font-weight="800">Timeout</text>
+  <text x="472" y="514" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="11">5</text>
+  <text x="540" y="514" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="11">External</text>
+  <text x="620" y="514" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="11">https://example.org/updated</text>
+  <text x="1040" y="514" fill="#1D4ED8" font-family="Inter, Arial, sans-serif" font-size="11" font-weight="800">301</text>
+  <text x="472" y="552" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="11">6</text>
+  <text x="540" y="552" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="11">External</text>
+  <text x="620" y="552" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="11">https://example.org/download</text>
+  <text x="1040" y="552" fill="#0B6B3A" font-family="Inter, Arial, sans-serif" font-size="11" font-weight="800">200 OK</text>
+
+  <rect x="458" y="622" width="588" height="40" rx="10" fill="#ECFDF3"/>
+  <text x="474" y="648" fill="#05603A" font-family="Inter, Arial, sans-serif" font-size="11">Repaired PDF included: report-links-fixed.pdf</text>
+  <rect x="1000" y="618" width="56" height="48" rx="10" fill="#335CFF"/>
+  <text x="1014" y="648" fill="#FFFFFF" font-family="Inter, Arial, sans-serif" font-size="11" font-weight="800">Download</text>
+
+  <rect x="40" y="640" width="1120" height="50" rx="14" fill="#101828"/>
+  <text x="64" y="672" fill="#93A4BD" font-family="Inter, Arial, sans-serif" font-size="12">STARTER · live HTTP checks · HTTPS rewrites · exportable report</text>
+</svg>

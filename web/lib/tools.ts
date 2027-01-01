@@ -1832,7 +1832,7 @@ export const STUDIO_EXTRAS: Tool[] = [
       name: "PDF Portfolio",
       category: "security",
       description: "Bundle PDFs and attachments into one portfolio with a cover sheet, embedded file tree and optional AES-256 encryption.",
-      accept: [".pdf", ".docx", ".xlsx", ".csv", ".txt", ".png", ".jpg", ".jpeg"],
+      accept: [".pdf", ".docx", ".xlsx", ".csv", ".txt", ".png", ".jpg", ".jpeg", ".dxf"],
       multiple: true,
       output: ".pdf",
       popular: false,

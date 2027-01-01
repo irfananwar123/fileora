@@ -634,30 +634,35 @@
   </url>
   <url>
     <loc>https://www.filetopdf.in/pdf-link-checker</loc>
+    <image:image><image:loc>https://www.filetopdf.in/images/tools/pdf-link-checker.webp</image:loc></image:image>
     <lastmod>2026-04-15</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://www.filetopdf.in/pdf-reader-notes</loc>
+    <image:image><image:loc>https://www.filetopdf.in/images/tools/pdf-reader-notes.webp</image:loc></image:image>
     <lastmod>2026-04-15</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://www.filetopdf.in/create-pdf-form</loc>
+    <image:image><image:loc>https://www.filetopdf.in/images/tools/create-pdf-form.webp</image:loc></image:image>
     <lastmod>2026-04-15</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://www.filetopdf.in/pdf-portfolio</loc>
+    <image:image><image:loc>https://www.filetopdf.in/images/tools/pdf-portfolio.webp</image:loc></image:image>
     <lastmod>2026-04-15</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://www.filetopdf.in/qr-verify-stamp</loc>
+    <image:image><image:loc>https://www.filetopdf.in/images/tools/qr-verify-stamp.webp</image:loc></image:image>
     <lastmod>2026-04-15</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>

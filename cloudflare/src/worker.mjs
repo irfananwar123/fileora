@@ -802,7 +802,22 @@ export default {
         return await env.ASSETS.fetch(request);
       }
 
+      // /verify/<sha256> is a static client-side verifier. Rewrite the asset
+      // request to the generated verifier shell while keeping the client URL
+      // (and therefore the hash in the address bar) intact.
+      if (pathname === "/verify" || pathname.startsWith("/verify/")) {
+        const verifyAsset = new URL(request.url);
+        verifyAsset.pathname = "/verify/_.html";
+        const verifyInit = {
+          method: request.method,
+          headers: request.headers,
+          body: request.method === "GET" || request.method === "HEAD" ? null : request.body,
+        };
+        return await env.ASSETS.fetch(new Request(verifyAsset.toString(), verifyInit));
+      }
+
       return await env.ASSETS.fetch(request);
+
     } catch (error) {
       if (isRequestBodyTooLarge(error)) return tooLargeResponse(pathname);
       const message = error instanceof Error ? error.message : "unexpected error";

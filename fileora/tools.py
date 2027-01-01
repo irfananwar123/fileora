@@ -775,7 +775,7 @@ EXTRA_SERVER_TOOLS = [
     {
         "id": "pdf-portfolio", "name": "PDF Portfolio", "category": "security",
         "description": "Bundle PDFs and attachments into one portfolio with a cover sheet, embedded file tree and optional AES-256 encryption.",
-        "accept": [".pdf", ".docx", ".xlsx", ".csv", ".txt", ".png", ".jpg", ".jpeg"], "multiple": True, "output": ".pdf", "operation": "pdf_portfolio",
+        "accept": [".pdf", ".docx", ".xlsx", ".csv", ".txt", ".png", ".jpg", ".jpeg", ".dxf"], "multiple": True, "output": ".pdf", "operation": "pdf_portfolio",
         "icon": "folder-archive", "popular": False,
         "options": [
             {"key": "portfolio_title", "label": "Portfolio title", "type": "text", "default": "Fileora Portfolio"},

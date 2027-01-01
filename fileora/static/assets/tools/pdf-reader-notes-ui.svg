@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="750" viewBox="0 0 1200 750" role="img" aria-label="PDF Reader and Notes studio UI">
+  <rect width="1200" height="750" fill="#F5F0E6"/>
+  <rect x="40" y="40" width="1120" height="670" rx="26" fill="#FFFFFF" stroke="#D9CFBA"/>
+  <rect x="40" y="40" width="1120" height="76" rx="26" fill="#101828"/>
+  <rect x="40" y="90" width="1120" height="26" fill="#101828"/>
+  <circle cx="72" cy="78" r="7" fill="#FF4FA3"/>
+  <circle cx="96" cy="78" r="7" fill="#F5A822"/>
+  <circle cx="120" cy="78" r="7" fill="#33D399"/>
+  <text x="156" y="84" fill="#E7EDF7" font-family="Inter, Arial, sans-serif" font-size="16" font-weight="700">Fileora</text>
+  <text x="246" y="84" fill="#93A4BD" font-family="Inter, Arial, sans-serif" font-size="14">/ PDF Reader &amp; Notes</text>
+  <text x="1010" y="84" fill="#93A4BD" font-family="Inter, Arial, sans-serif" font-size="13">pdf-reader-notes</text>
+
+  <rect x="72" y="150" width="470" height="540" rx="16" fill="#FBF8F1" stroke="#D9CFBA"/>
+  <text x="96" y="190" fill="#24201A" font-family="Inter, Arial, sans-serif" font-size="17" font-weight="800">Reader &amp; notes</text>
+  <rect x="96" y="208" width="236" height="34" rx="10" fill="#FFFFFF" stroke="#D9CFBA"/>
+  <text x="108" y="231" fill="#5F5A50" font-family="Inter, Arial, sans-serif" font-size="11">Text layer</text>
+  <rect x="342" y="208" width="190" height="34" rx="10" fill="#FFFFFF" stroke="#D9CFBA"/>
+  <text x="354" y="231" fill="#5F5A50" font-family="Inter, Arial, sans-serif" font-size="11">Margin notes 3</text>
+  <text x="96" y="290" fill="#5F5A50" font-family="Georgia, serif" font-size="15">Paragraph one of the source document.</text>
+  <text x="96" y="322" fill="#5F5A50" font-family="Georgia, serif" font-size="15">Select text to attach a margin note</text>
+  <text x="96" y="354" fill="#5F5A50" font-family="Georgia, serif" font-size="15">with a timestamp and page reference.</text>
+  <rect x="96" y="390" width="420" height="120" rx="10" fill="#FDE68A" opacity="0.55"/>
+  <text x="108" y="420" fill="#24201A" font-family="Georgia, serif" font-size="14">Highlighted citation for the</text>
+  <text x="108" y="444" fill="#24201A" font-family="Georgia, serif" font-size="14">reading list chapter on evidence.</text>
+  <text x="96" y="550" fill="#5F5A50" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="700">Notes</text>
+  <rect x="96" y="564" width="420" height="54" rx="9" fill="#FFFFFF" stroke="#D9CFBA"/>
+  <rect x="108" y="578" width="10" height="10" rx="2" fill="#A7F3D0"/>
+  <text x="128" y="590" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="11">Page 1 · 10:42</text>
+  <text x="128" y="610" fill="#475569" font-family="Inter, Arial, sans-serif" font-size="11">Check this against the appendix.</text>
+  <rect x="96" y="628" width="420" height="54" rx="9" fill="#FFFFFF" stroke="#D9CFBA"/>
+  <rect x="108" y="642" width="10" height="10" rx="2" fill="#BFDBFE"/>
+  <text x="128" y="654" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="11">Page 2 · 11:07</text>
+  <text x="128" y="674" fill="#475569" font-family="Inter, Arial, sans-serif" font-size="11">Add the reviewer's caveat.</text>
+
+  <rect x="578" y="150" width="530" height="540" rx="16" fill="#FFFFFF" stroke="#D9CFBA"/>
+  <rect x="600" y="174" width="486" height="620" rx="10" fill="#F8FAFC" stroke="#D8E1EE"/>
+  <text x="624" y="210" fill="#64748B" font-family="Inter, Arial, sans-serif" font-size="11">Page 1 of 12</text>
+  <text x="624" y="250" fill="#0F172A" font-family="Georgia, serif" font-size="22" font-weight="700">Evidence and reading lists</text>
+  <text x="624" y="286" fill="#475569" font-family="Georgia, serif" font-size="14">A reading list is a curated path through a topic, not</text>
+  <text x="624" y="310" fill="#475569" font-family="Georgia, serif" font-size="14">a bibliography. It orders sources by the question they answer.</text>
+  <rect x="624" y="340" width="430" height="34" rx="4" fill="#FDE68A" opacity="0.7"/>
+  <text x="636" y="363" fill="#24201A" font-family="Georgia, serif" font-size="14">Highlight the claim you intend to quote.</text>
+  <text x="624" y="410" fill="#475569" font-family="Georgia, serif" font-size="14">Keep each note tied to a page number and a timestamp</text>
+  <text x="624" y="434" fill="#475569" font-family="Georgia, serif" font-size="14">so the export stays reproducible.</text>
+  <text x="624" y="482" fill="#64748B" font-family="Inter, Arial, sans-serif" font-size="11">Page 2 of 12</text>
+
+  <rect x="598" y="500" width="446" height="150" rx="12" fill="#FFFFFF" stroke="#D9CFBA" box-shadow="0 18px 40px rgba(15,23,42,0.16)"/>
+  <text x="618" y="530" fill="#24201A" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="800">Margin note · page 1</text>
+  <text x="618" y="556" fill="#475569" font-family="Inter, Arial, sans-serif" font-size="12">This passage supports the recommendation,</text>
+  <text x="618" y="578" fill="#475569" font-family="Inter, Arial, sans-serif" font-size="12">but the appendix adds the caveat.</text>
+  <rect x="618" y="598" width="90" height="24" rx="12" fill="#A7F3D0"/>
+  <text x="628" y="615" fill="#0B5B3A" font-family="Inter, Arial, sans-serif" font-size="10" font-weight="800">Emerald</text>
+  <text x="618" y="650" fill="#6B7A90" font-family="Inter, Arial, sans-serif" font-size="11">Exports to Markdown, Word or an annotated PDF.</text>
+
+  <rect x="40" y="640" width="1120" height="50" rx="14" fill="#101828"/>
+  <text x="64" y="672" fill="#93A4BD" font-family="Inter, Arial, sans-serif" font-size="12">Reader theme: Paper Cream · 3 themes · 4 highlight colors</text>
+  <rect x="880" y="652" width="248" height="26" rx="13" fill="#33D399"/>
+  <text x="906" y="669" fill="#052e20" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="800">Export Markdown</text>
+</svg>

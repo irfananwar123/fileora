@@ -1585,6 +1585,7 @@ def human_size(size: int) -> str:
 
 
 def run_pdf_link_check(inputs: list[str], options: dict, out_dir: str, progress=None, cancel=None) -> tuple[str, str]:
+    import pymupdf as fitz
     import httpx
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
@@ -1595,6 +1596,21 @@ def run_pdf_link_check(inputs: list[str], options: dict, out_dir: str, progress=
     timeout = max(2, min(20, int(options.get("timeout") or 8)))
     check_external = str(options.get("check_external") or "1") == "1"
     broken_only = str(options.get("broken_only") or "0") == "1"
+    replacements: dict[str, str] = {}
+    replacements_raw = str(options.get("replacements_json") or "").strip()
+    if replacements_raw:
+        try:
+            parsed_replacements = json.loads(replacements_raw)
+            if isinstance(parsed_replacements, list):
+                for item in parsed_replacements:
+                    if isinstance(item, dict) and item.get("from") and item.get("to"):
+                        replacements[str(item["from"])] = str(item["to"])
+            elif isinstance(parsed_replacements, dict):
+                replacements.update(
+                    {str(k): str(v) for k, v in parsed_replacements.items() if k and v}
+                )
+        except Exception:
+            replacements = {}
 
     doc = fitz.open(src)
     rows = []
@@ -1693,6 +1709,32 @@ def run_pdf_link_check(inputs: list[str], options: dict, out_dir: str, progress=
         except Exception:
             pass
 
+    replacement_count = 0
+    if replacements:
+        _progress(progress, 84, "Applying URL replacements")
+        try:
+            for page_index in range(doc.page_count):
+                page = doc.load_page(page_index)
+                for link in page.get_links() or []:
+                    uri = (link.get("uri") or "").strip()
+                    replacement = replacements.get(uri)
+                    if not replacement:
+                        continue
+                    new_link = dict(link)
+                    new_link["uri"] = replacement
+                    try:
+                        page.delete_link(link)
+                        page.insert_link(new_link)
+                        replacement_count += 1
+                        for row in rows:
+                            if row["page"] == page_index + 1 and row["target"] == uri:
+                                row["final_url"] = replacement
+                                row["note"] = "replaced"
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+
     report_rows = rows
     if broken_only:
         report_rows = [r for r in rows if str(r.get("status")) not in {"200", "not-checked"} or r.get("note") not in {"", "ok"}]
@@ -1720,6 +1762,7 @@ def run_pdf_link_check(inputs: list[str], options: dict, out_dir: str, progress=
     summary.append(["External links", len([r for r in rows if r["kind"] == "external"])])
     summary.append(["Broken/error", len([r for r in rows if str(r.get("status")) not in {"200", "not-checked"} and r["kind"] == "external"])])
     summary.append(["HTTPS auto-fixes applied", fixed_count])
+    summary.append(["URL replacements applied", replacement_count])
 
     name = f"{_stem(src)}-link-report.xlsx"
     out = os.path.join(out_dir, name)
@@ -1727,7 +1770,7 @@ def run_pdf_link_check(inputs: list[str], options: dict, out_dir: str, progress=
 
     # if fixes were applied, also save a patched PDF next to it in a zip? easier return xlsx only.
     # But we promised "fix" - so when fixes exist, return a zip containing patched PDF + report.
-    if fixed_count > 0:
+    if fixed_count > 0 or replacement_count > 0:
         fixed_pdf = os.path.join(out_dir, f"{_stem(src)}-links-fixed.pdf")
         doc.save(fixed_pdf, garbage=4, deflate=True)
         doc.close()
@@ -1745,6 +1788,7 @@ def run_pdf_link_check(inputs: list[str], options: dict, out_dir: str, progress=
 
 
 def run_pdf_reader_notes(inputs: list[str], options: dict, out_dir: str, progress=None, cancel=None) -> tuple[str, str]:
+    import pymupdf as fitz
     from docx import Document as DocxDocument
 
     _check(cancel)
@@ -1847,6 +1891,7 @@ def run_pdf_reader_notes(inputs: list[str], options: dict, out_dir: str, progres
 
 
 def run_create_pdf_form(inputs: list[str], options: dict, out_dir: str, progress=None, cancel=None) -> tuple[str, str]:
+    import pymupdf as fitz
     _check(cancel)
     _progress(progress, 5, "Preparing form builder")
     src = inputs[0] if inputs else None
@@ -1893,7 +1938,7 @@ def run_create_pdf_form(inputs: list[str], options: dict, out_dir: str, progress
             value = str(f.get("value") or "")
             flags = 2 if required else 0  # PDF_FIELD_REQUIRED = 2
 
-            widget = fitz.Widget(page)
+            widget = fitz.Widget()
             widget.field_name = name
             widget.rect = box
             widget.field_flags = flags
@@ -1902,14 +1947,14 @@ def run_create_pdf_form(inputs: list[str], options: dict, out_dir: str, progress
                 widget.field_value = value
                 widget.field_label = label
                 if field_type == "multiline":
-                    widget.field_flags |= fitz.PDF_FIELD_IS_MULTILINE
+                    widget.field_flags |= 4096  # PDF field multiline flag
             elif field_type == "checkbox":
                 widget.field_type = fitz.PDF_WIDGET_TYPE_CHECKBOX
                 widget.field_value = "Yes" if str(value).lower() in {"1","true","yes","on"} else "Off"
             elif field_type == "radio":
                 widget.field_type = fitz.PDF_WIDGET_TYPE_RADIOBUTTON
                 widget.field_value = value or "Off"
-                widget.field_flags |= fitz.PDF_FIELD_IS_RADIO
+                widget.field_flags |= 32768  # PDF field radio flag
             elif field_type == "dropdown":
                 widget.field_type = fitz.PDF_WIDGET_TYPE_LISTBOX
                 choices = f.get("choices") or f.get("options") or []
@@ -1946,6 +1991,7 @@ def run_create_pdf_form(inputs: list[str], options: dict, out_dir: str, progress
 
 
 def run_pdf_portfolio(inputs: list[str], options: dict, out_dir: str, progress=None, cancel=None) -> tuple[str, str]:
+    import pymupdf as fitz
     _check(cancel)
     _progress(progress, 5, "Building portfolio")
     title = str(options.get("portfolio_title") or "Fileora Portfolio").strip() or "Fileora Portfolio"
@@ -2012,9 +2058,8 @@ def run_pdf_portfolio(inputs: list[str], options: dict, out_dir: str, progress=N
 
 def run_qr_verify_stamp(inputs: list[str], options: dict, out_dir: str, progress=None, cancel=None) -> tuple[str, str]:
     import hashlib
-    from reportlab.graphics.barcode import qr as rl_qr
-    from reportlab.graphics.shapes import Drawing
-    from reportlab.graphics import renderPM
+    import qrcode
+    import pymupdf as fitz
 
     _check(cancel)
     _progress(progress, 5, "Hashing document")
@@ -2027,14 +2072,10 @@ def run_qr_verify_stamp(inputs: list[str], options: dict, out_dir: str, progress
     position = str(options.get("stamp_position") or "bottom-right")
 
     _progress(progress, 25, "Generating QR seal")
-    qr_widget = rl_qr.QrCodeWidget(verify_url)
-    bounds = qr_widget.getBounds()
-    size = 90
-    w = bounds[2] - bounds[0]
-    h = bounds[3] - bounds[1]
-    d = Drawing(size, size, transform=[size / w, 0, 0, size / h, 0, 0])
-    d.add(qr_widget)
-    png_bytes = renderPM.drawToString(d, fmt="PNG")
+    qr_image = qrcode.make(verify_url)
+    qr_buffer = io.BytesIO()
+    qr_image.save(qr_buffer, format="PNG")
+    png_bytes = qr_buffer.getvalue()
 
     _progress(progress, 50, "Stamping PDF")
     doc = fitz.open(src)
