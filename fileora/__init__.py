@@ -221,8 +221,23 @@ def create_app(config_object=None) -> Flask:
         if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
             origin = request.headers.get("Origin")
             if origin:
-                expected_origin = request.host_url.rstrip("/")
-                if origin.rstrip("/") != expected_origin:
+                normalized_origin = origin.strip().rstrip("/")
+                expected_origins = {request.host_url.rstrip("/")}
+                public_base_url = str(app.config.get("PUBLIC_BASE_URL") or "").strip().rstrip("/")
+                if public_base_url.startswith(("https://", "http://")):
+                    expected_origins.add(public_base_url)
+                # Reset pages intentionally send Referrer-Policy: no-referrer.
+                # Browsers serialize Origin as "null" for form submissions from
+                # such pages, even same-origin ones. The session-bound CSRF
+                # token below is still required for these form posts.
+                null_reset_form_origin = (
+                    normalized_origin == "null"
+                    and request.endpoint
+                    in {"password_reset.forgot_password", "password_reset.verify_reset"}
+                    and request.mimetype
+                    in {"application/x-www-form-urlencoded", "multipart/form-data"}
+                )
+                if normalized_origin not in expected_origins and not null_reset_form_origin:
                     return render_template(
                         "errors_min.html", code=403, message="That request came from an unexpected origin."
                     ), 403

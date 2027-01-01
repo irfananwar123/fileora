@@ -286,6 +286,52 @@ class PasswordResetTests(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertEqual(self.resend_calls, [])
 
+    def test_no_referrer_reset_forms_accept_null_origin_with_valid_csrf(self):
+        # The reset pages send Referrer-Policy: no-referrer, which makes
+        # browsers send Origin: null for same-origin HTML form submissions.
+        token = self.csrf(self.client, "/forgot-password")
+        response = self.client.post(
+            "/forgot-password",
+            data={"csrf_token": token, "email": self.email},
+            headers={"Origin": "null"},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/forgot-password/verify?sent=1")
+
+        verify_token = self.csrf(self.client, "/forgot-password/verify")
+        missing_otp = self.client.post(
+            "/forgot-password/verify",
+            data={
+                "csrf_token": verify_token,
+                "email": self.email,
+                "otp": "000000",
+                "password": "NewStrongPass456!",
+                "confirm_password": "NewStrongPass456!",
+            },
+            headers={"Origin": "null"},
+        )
+        self.assertEqual(missing_otp.status_code, 400)
+        self.assertIn("invalid or has expired", missing_otp.text)
+        self.assertNotIn("unexpected origin", missing_otp.text.lower())
+
+        # Null origin without the CSRF token is still rejected by the token check.
+        no_token = self.client.post(
+            "/forgot-password",
+            data={"email": self.email},
+            headers={"Origin": "null"},
+        )
+        self.assertEqual(no_token.status_code, 403)
+        self.assertIn("security token expired", no_token.text.lower())
+
+        # A real cross-site origin is still rejected even with a valid token.
+        cross_site = self.client.post(
+            "/forgot-password",
+            data={"csrf_token": verify_token, "email": self.email},
+            headers={"Origin": "https://evil.example"},
+        )
+        self.assertEqual(cross_site.status_code, 403)
+        self.assertIn("unexpected origin", cross_site.text.lower())
+
     def test_request_sends_branded_email_and_stores_only_hash(self):
         response = self.request_code()
         self.assertEqual(response.status_code, 302)
