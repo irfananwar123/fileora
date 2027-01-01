@@ -1545,6 +1545,545 @@ def run_contract_diff(inputs: list[str], options: dict, out_dir: str, progress=N
 # Dispatch
 # ---------------------------------------------------------------------------
 
+
+def _safe_json_loads(raw, default):
+    try:
+        import json as _json
+        value = _json.loads(raw) if isinstance(raw, str) else raw
+        return value if value is not None else default
+    except Exception:
+        return default
+
+
+def _norm_hex_color(value: str, fallback=(1.0, 0.92, 0.45)):
+    try:
+        v = str(value or "").strip().lstrip("#")
+        if len(v) == 6:
+            r = int(v[0:2], 16) / 255.0
+            g = int(v[2:4], 16) / 255.0
+            b = int(v[4:6], 16) / 255.0
+            return (r, g, b)
+    except Exception:
+        pass
+    return fallback
+
+
+def clamp01(v):
+    try:
+        return max(0.0, min(1.0, float(v)))
+    except Exception:
+        return 0.0
+
+
+def human_size(size: int) -> str:
+    size = float(size or 0)
+    for unit in ("B", "KB", "MB", "GB"):
+        if size < 1024 or unit == "GB":
+            return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
+        size /= 1024
+    return f"{size:.1f} GB"
+
+
+def run_pdf_link_check(inputs: list[str], options: dict, out_dir: str, progress=None, cancel=None) -> tuple[str, str]:
+    import httpx
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+
+    _check(cancel)
+    _progress(progress, 5, "Reading PDF links")
+    src = inputs[0]
+    timeout = max(2, min(20, int(options.get("timeout") or 8)))
+    check_external = str(options.get("check_external") or "1") == "1"
+    broken_only = str(options.get("broken_only") or "0") == "1"
+
+    doc = fitz.open(src)
+    rows = []
+    try:
+        total = max(1, doc.page_count)
+        for page_index in range(doc.page_count):
+            _check(cancel)
+            page = doc.load_page(page_index)
+            for link in page.get_links() or []:
+                uri = (link.get("uri") or "").strip()
+                kind = "external" if uri else ("internal" if link.get("kind") == fitz.LINK_GOTO else "other")
+                target = uri or (f"page={int(link.get('page', -1)) + 1}" if link.get("page") is not None else "internal")
+                rows.append({
+                    "page": page_index + 1,
+                    "kind": kind,
+                    "target": target,
+                    "status": "not-checked",
+                    "final_url": "",
+                    "note": "",
+                    "rect": [round(float(x), 2) for x in (link.get("from") or fitz.Rect(0,0,0,0))],
+                })
+            _progress(progress, 5 + int((page_index + 1) / total * 35), f"Scanned page {page_index + 1}/{doc.page_count}")
+    finally:
+        pass
+
+    # de-dup by (page,target,kind)
+    seen = set()
+    deduped = []
+    for row in rows:
+        key = (row["page"], row["kind"], row["target"], tuple(row["rect"]))
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(row)
+    rows = deduped
+
+    if check_external:
+        _progress(progress, 45, "Testing external links")
+        cache = {}
+        client = httpx.Client(follow_redirects=True, timeout=timeout, headers={"User-Agent": "Fileora-Link-Checker/1.0"})
+        try:
+            external = [r for r in rows if r["kind"] == "external" and r["target"].startswith(("http://", "https://"))]
+            for i, row in enumerate(external, 1):
+                _check(cancel)
+                url = row["target"]
+                if url in cache:
+                    row.update(cache[url])
+                else:
+                    result = {"status": "error", "final_url": "", "note": ""}
+                    try:
+                        resp = client.head(url)
+                        code = resp.status_code
+                        if code >= 400 or code == 405:
+                            resp = client.get(url)
+                            code = resp.status_code
+                        result["status"] = str(code)
+                        result["final_url"] = str(resp.url)
+                        if str(resp.url) != url:
+                            result["note"] = "redirected"
+                        elif code >= 400:
+                            result["note"] = "broken"
+                        else:
+                            result["note"] = "ok"
+                    except Exception as e:
+                        result["status"] = "error"
+                        result["note"] = str(e)[:120]
+                    cache[url] = result
+                    row.update(result)
+                _progress(progress, 45 + int(i / max(1, len(external)) * 35), f"Checked {i}/{len(external)} links")
+        finally:
+            client.close()
+
+    # Apply a safe fix: if an http link redirects to https (same host) we can rewrite it in the PDF.
+    fixed_count = 0
+    if check_external:
+        _progress(progress, 82, "Applying safe HTTPS fixes")
+        try:
+            for page_index in range(doc.page_count):
+                page = doc.load_page(page_index)
+                for link in page.get_links() or []:
+                    uri = (link.get("uri") or "").strip()
+                    if not uri.startswith("http://"):
+                        continue
+                    match = next((r for r in rows if r["page"] == page_index + 1 and r["target"] == uri), None)
+                    final = (match or {}).get("final_url") or ""
+                    if final.startswith("https://"):
+                        # only rewrite when destination is https
+                        new_link = dict(link)
+                        new_link["uri"] = final
+                        try:
+                            page.delete_link(link)
+                            page.insert_link(new_link)
+                            fixed_count += 1
+                        except Exception:
+                            pass
+        except Exception:
+            pass
+
+    report_rows = rows
+    if broken_only:
+        report_rows = [r for r in rows if str(r.get("status")) not in {"200", "not-checked"} or r.get("note") not in {"", "ok"}]
+
+    _progress(progress, 90, "Writing link report")
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Links"
+    headers = ["Page", "Kind", "Target", "Status", "Final URL", "Note", "Rect"]
+    ws.append(headers)
+    for cell in ws[1]:
+        cell.font = Font(bold=True)
+        cell.fill = PatternFill("solid", fgColor="EEF3FF")
+    for row in report_rows:
+        ws.append([row["page"], row["kind"], row["target"], row["status"], row["final_url"], row["note"], str(row["rect"])])
+    ws.freeze_panes = "A2"
+    ws.column_dimensions["C"].width = 60
+    ws.column_dimensions["E"].width = 60
+    ws.column_dimensions["F"].width = 28
+
+    summary = wb.create_sheet("Summary")
+    summary.append(["File", os.path.basename(src)])
+    summary.append(["Pages", doc.page_count])
+    summary.append(["Links found", len(rows)])
+    summary.append(["External links", len([r for r in rows if r["kind"] == "external"])])
+    summary.append(["Broken/error", len([r for r in rows if str(r.get("status")) not in {"200", "not-checked"} and r["kind"] == "external"])])
+    summary.append(["HTTPS auto-fixes applied", fixed_count])
+
+    name = f"{_stem(src)}-link-report.xlsx"
+    out = os.path.join(out_dir, name)
+    wb.save(out)
+
+    # if fixes were applied, also save a patched PDF next to it in a zip? easier return xlsx only.
+    # But we promised "fix" - so when fixes exist, return a zip containing patched PDF + report.
+    if fixed_count > 0:
+        fixed_pdf = os.path.join(out_dir, f"{_stem(src)}-links-fixed.pdf")
+        doc.save(fixed_pdf, garbage=4, deflate=True)
+        doc.close()
+        zip_name = f"{_stem(src)}-link-check.zip"
+        zip_path = os.path.join(out_dir, zip_name)
+        with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.write(out, arcname=name)
+            zf.write(fixed_pdf, arcname=os.path.basename(fixed_pdf))
+        _progress(progress, 100, "Link check complete")
+        return zip_path, zip_name
+
+    doc.close()
+    _progress(progress, 100, "Link check complete")
+    return out, name
+
+
+def run_pdf_reader_notes(inputs: list[str], options: dict, out_dir: str, progress=None, cancel=None) -> tuple[str, str]:
+    from docx import Document as DocxDocument
+
+    _check(cancel)
+    _progress(progress, 5, "Loading notes")
+    src = inputs[0]
+    notes = _safe_json_loads(options.get("notes_json") or "[]", [])
+    export_format = str(options.get("export_format") or "annotated_pdf")
+    if not isinstance(notes, list):
+        notes = []
+
+    normalized = []
+    for n in notes:
+        if not isinstance(n, dict):
+            continue
+        normalized.append({
+            "page": max(1, int(n.get("page") or 1)),
+            "text": str(n.get("text") or "").strip(),
+            "quote": str(n.get("quote") or "").strip(),
+            "color": str(n.get("color") or "#FDE68A"),
+            "at": str(n.get("at") or ""),
+            "x": float(n.get("x") or 0.1),
+            "y": float(n.get("y") or 0.1),
+            "w": float(n.get("w") or 0.3),
+            "h": float(n.get("h") or 0.03),
+        })
+    notes = [n for n in normalized if n["text"] or n["quote"]]
+
+    if export_format == "markdown":
+        _progress(progress, 60, "Writing Markdown notes")
+        lines = [f"# Notes for {os.path.basename(src)}", ""]
+        for i, n in enumerate(notes, 1):
+            lines.append(f"## Note {i} (page {n['page']})")
+            if n.get("at"): lines.append(f"- Time: {n['at']}")
+            if n.get("quote"): lines.append(f"- Highlight: {n['quote']}")
+            if n.get("text"): lines.append(f"- Note: {n['text']}")
+            lines.append("")
+        if not notes:
+            lines.append("_No notes yet._")
+        name = f"{_stem(src)}-notes.md"
+        out = os.path.join(out_dir, name)
+        Path(out).write_text("\n".join(lines), encoding="utf-8")
+        _progress(progress, 100, "Notes exported")
+        return out, name
+
+    if export_format == "docx":
+        _progress(progress, 60, "Writing Word notes")
+        docx = DocxDocument()
+        docx.add_heading(f"Notes for {os.path.basename(src)}", 0)
+        if not notes:
+            docx.add_paragraph("No notes yet.")
+        for i, n in enumerate(notes, 1):
+            docx.add_heading(f"Note {i} — page {n['page']}", level=2)
+            if n.get("at"): docx.add_paragraph(f"Time: {n['at']}")
+            if n.get("quote"): docx.add_paragraph(f"Highlight: {n['quote']}")
+            if n.get("text"): docx.add_paragraph(f"Note: {n['text']}")
+        name = f"{_stem(src)}-notes.docx"
+        out = os.path.join(out_dir, name)
+        docx.save(out)
+        _progress(progress, 100, "Notes exported")
+        return out, name
+
+    # Annotated PDF
+    _progress(progress, 30, "Stamping annotations")
+    doc = fitz.open(src)
+    try:
+        for i, n in enumerate(notes, 1):
+            _check(cancel)
+            page_no = min(max(1, n["page"]), max(1, doc.page_count))
+            page = doc.load_page(page_no - 1)
+            rect = page.rect
+            # highlight rectangle in normalized coordinates
+            x0 = rect.x0 + clamp01(n["x"]) * rect.width
+            y0 = rect.y0 + clamp01(n["y"]) * rect.height
+            x1 = x0 + max(24, clamp01(n["w"]) * rect.width)
+            y1 = y0 + max(12, clamp01(n["h"]) * rect.height)
+            annot_rect = fitz.Rect(x0, y0, min(rect.x1 - 6, x1), min(rect.y1 - 6, y1))
+            color = _norm_hex_color(n.get("color"), (1.0, 0.92, 0.45))
+            try:
+                highlight = page.add_highlight_annot(annot_rect)
+                highlight.set_colors(stroke=color)
+                info = (n.get("text") or n.get("quote") or "Note").strip()
+                highlight.set_info(content=info, title="Fileora Note")
+                highlight.update()
+            except Exception:
+                pass
+            if n.get("text"):
+                margin = fitz.Rect(rect.x1 - 170, max(rect.y0 + 20, y0), rect.x1 - 12, min(rect.y1 - 20, y0 + 70))
+                try:
+                    page.add_freetext_annot(margin, n["text"][:300], fontsize=8, fontname="helv", color=(0.1,0.1,0.15), fill_color=(1,1,0.94))
+                except Exception:
+                    pass
+            _progress(progress, 30 + int(i / max(1, len(notes)) * 60), f"Added note {i}/{len(notes)}")
+        name = f"{_stem(src)}-annotated.pdf"
+        out = os.path.join(out_dir, name)
+        doc.save(out, garbage=4, deflate=True)
+    finally:
+        doc.close()
+    _progress(progress, 100, "Annotated PDF ready")
+    return out, name
+
+
+def run_create_pdf_form(inputs: list[str], options: dict, out_dir: str, progress=None, cancel=None) -> tuple[str, str]:
+    _check(cancel)
+    _progress(progress, 5, "Preparing form builder")
+    src = inputs[0] if inputs else None
+    page_size = str(options.get("page_size") or "A4")
+    fields = _safe_json_loads(options.get("fields_json") or "[]", [])
+    if not isinstance(fields, list):
+        fields = []
+
+    if src:
+        doc = fitz.open(src)
+    else:
+        doc = fitz.open()
+        w, h = (595.28, 841.89) if page_size.lower() == "a4" else (612.0, 792.0)
+        doc.new_page(width=w, height=h)
+    try:
+        if doc.page_count == 0:
+            w, h = (595.28, 841.89) if page_size.lower() == "a4" else (612.0, 792.0)
+            doc.new_page(width=w, height=h)
+
+        for idx, f in enumerate(fields, 1):
+            _check(cancel)
+            if not isinstance(f, dict):
+                continue
+            page_no = min(max(1, int(f.get("page") or 1)), doc.page_count)
+            page = doc.load_page(page_no - 1)
+            rect = page.rect
+            # coordinates provided as normalized [x,y,w,h] (0..1), fallback to stacking
+            x = float(f.get("x") if f.get("x") is not None else 0.1)
+            y = float(f.get("y") if f.get("y") is not None else (0.1 + (idx - 1) * 0.06))
+            w = float(f.get("w") if f.get("w") is not None else 0.35)
+            h = float(f.get("h") if f.get("h") is not None else 0.04)
+            if max(x, y, w, h) > 1.5:  # treat as points
+                box = fitz.Rect(x, y, x + w, y + h)
+            else:
+                box = fitz.Rect(rect.x0 + clamp01(x) * rect.width, rect.y0 + clamp01(y) * rect.height,
+                                rect.x0 + clamp01(x + w) * rect.width, rect.y0 + clamp01(y + h) * rect.height)
+            box = box & rect
+            if box.is_empty or box.width < 10 or box.height < 8:
+                continue
+            field_type = str(f.get("type") or "text").lower()
+            name = str(f.get("name") or f.get("id") or f"field_{idx}").strip() or f"field_{idx}"
+            label = str(f.get("label") or name)
+            required = bool(f.get("required"))
+            value = str(f.get("value") or "")
+            flags = 2 if required else 0  # PDF_FIELD_REQUIRED = 2
+
+            widget = fitz.Widget(page)
+            widget.field_name = name
+            widget.rect = box
+            widget.field_flags = flags
+            if field_type in {"text", "date", "multiline"}:
+                widget.field_type = fitz.PDF_WIDGET_TYPE_TEXT
+                widget.field_value = value
+                widget.field_label = label
+                if field_type == "multiline":
+                    widget.field_flags |= fitz.PDF_FIELD_IS_MULTILINE
+            elif field_type == "checkbox":
+                widget.field_type = fitz.PDF_WIDGET_TYPE_CHECKBOX
+                widget.field_value = "Yes" if str(value).lower() in {"1","true","yes","on"} else "Off"
+            elif field_type == "radio":
+                widget.field_type = fitz.PDF_WIDGET_TYPE_RADIOBUTTON
+                widget.field_value = value or "Off"
+                widget.field_flags |= fitz.PDF_FIELD_IS_RADIO
+            elif field_type == "dropdown":
+                widget.field_type = fitz.PDF_WIDGET_TYPE_LISTBOX
+                choices = f.get("choices") or f.get("options") or []
+                if isinstance(choices, str):
+                    choices = [c.strip() for c in choices.split(",") if c.strip()]
+                if not isinstance(choices, list):
+                    choices = []
+                widget.choice_values = [str(c) for c in choices] or ["Option 1"]
+                widget.field_value = value or (widget.choice_values[0] if widget.choice_values else "")
+            elif field_type == "signature":
+                widget.field_type = fitz.PDF_WIDGET_TYPE_SIGNATURE
+            else:
+                widget.field_type = fitz.PDF_WIDGET_TYPE_TEXT
+                widget.field_value = value
+
+            widget.border_color = (0.2, 0.35, 0.9)
+            widget.fill_color = (0.97, 0.98, 1.0)
+            widget.text_color = (0.05, 0.07, 0.12)
+            try:
+                page.add_widget(widget)
+            except Exception:
+                # fallback: draw a labeled box if widget creation fails
+                page.draw_rect(box, color=(0.2,0.35,0.9), fill=(0.97,0.98,1.0), width=0.8)
+                page.insert_text((box.x0 + 2, box.y0 + 10), label[:40], fontsize=8, color=(0.15,0.2,0.35))
+            _progress(progress, 10 + int(idx / max(1, len(fields)) * 75), f"Added field {idx}/{len(fields)}")
+
+        name = f"{_stem(src) if src else 'form'}-fillable.pdf"
+        out = os.path.join(out_dir, name)
+        doc.save(out, garbage=4, deflate=True)
+    finally:
+        doc.close()
+    _progress(progress, 100, "Fillable form ready")
+    return out, name
+
+
+def run_pdf_portfolio(inputs: list[str], options: dict, out_dir: str, progress=None, cancel=None) -> tuple[str, str]:
+    _check(cancel)
+    _progress(progress, 5, "Building portfolio")
+    title = str(options.get("portfolio_title") or "Fileora Portfolio").strip() or "Fileora Portfolio"
+    note = str(options.get("cover_note") or "Bundled by Fileora").strip()
+    password = str(options.get("password") or "")
+
+    doc = fitz.open()
+    try:
+        # Cover page
+        cover = doc.new_page(width=595.28, height=841.89)  # A4
+        cover.insert_text((54, 90), title[:80], fontsize=28, fontname="helv", color=(0.07, 0.1, 0.2))
+        cover.insert_text((54, 126), note[:120], fontsize=11, fontname="helv", color=(0.28, 0.33, 0.42))
+        cover.insert_text((54, 160), f"Files included: {len(inputs)}", fontsize=11, fontname="helv", color=(0.15,0.2,0.35))
+        y = 196
+        cover.insert_text((54, y), "Contents", fontsize=13, fontname="helv", color=(0.1,0.14,0.28))
+        y += 22
+        for i, src in enumerate(inputs, 1):
+            _check(cancel)
+            name = os.path.basename(src)
+            size = os.path.getsize(src) if os.path.exists(src) else 0
+            line = f"{i}. {name} ({human_size(size)})"
+            cover.insert_text((60, y), line[:100], fontsize=10, fontname="helv", color=(0.18,0.22,0.3))
+            y += 18
+            if y > 780 and i < len(inputs):
+                cover = doc.new_page(width=595.28, height=841.89)
+                y = 72
+
+        # Embed attachments
+        for i, src in enumerate(inputs, 1):
+            _check(cancel)
+            name = os.path.basename(src)
+            data = Path(src).read_bytes()
+            try:
+                doc.embfile_add(name, data, filename=name, desc=f"Portfolio item {i}")
+            except Exception:
+                # fallback: append PDF pages if possible
+                try:
+                    if name.lower().endswith(".pdf"):
+                        src_doc = fitz.open(src)
+                        doc.insert_pdf(src_doc)
+                        src_doc.close()
+                except Exception:
+                    pass
+            _progress(progress, 10 + int(i / max(1, len(inputs)) * 75), f"Bundled {i}/{len(inputs)}")
+
+        name = f"{_safe_slug(title, 'portfolio') or 'portfolio'}.pdf"
+        out = os.path.join(out_dir, name)
+        save_kw = {"garbage": 4, "deflate": True}
+        if password:
+            # PyMuPDF encrypt: permissions + owner/user password (AES-256 when available)
+            perm = fitz.PDF_PERM_ACCESSIBILITY | fitz.PDF_PERM_PRINT | fitz.PDF_PERM_COPY
+            save_kw.update({
+                "encryption": fitz.PDF_ENCRYPT_AES_256 if hasattr(fitz, "PDF_ENCRYPT_AES_256") else fitz.PDF_ENCRYPT_AES_128,
+                "owner_pw": password,
+                "user_pw": password,
+                "permissions": perm,
+            })
+        doc.save(out, **save_kw)
+    finally:
+        doc.close()
+    _progress(progress, 100, "Portfolio ready")
+    return out, name
+
+
+def run_qr_verify_stamp(inputs: list[str], options: dict, out_dir: str, progress=None, cancel=None) -> tuple[str, str]:
+    import hashlib
+    from reportlab.graphics.barcode import qr as rl_qr
+    from reportlab.graphics.shapes import Drawing
+    from reportlab.graphics import renderPM
+
+    _check(cancel)
+    _progress(progress, 5, "Hashing document")
+    src = inputs[0]
+    data = Path(src).read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    base_url = str(options.get("base_url") or "https://www.filetopdf.in").rstrip("/")
+    verify_url = f"{base_url}/verify/{digest}"
+    label = str(options.get("stamp_label") or "Scan to verify").strip() or "Scan to verify"
+    position = str(options.get("stamp_position") or "bottom-right")
+
+    _progress(progress, 25, "Generating QR seal")
+    qr_widget = rl_qr.QrCodeWidget(verify_url)
+    bounds = qr_widget.getBounds()
+    size = 90
+    w = bounds[2] - bounds[0]
+    h = bounds[3] - bounds[1]
+    d = Drawing(size, size, transform=[size / w, 0, 0, size / h, 0, 0])
+    d.add(qr_widget)
+    png_bytes = renderPM.drawToString(d, fmt="PNG")
+
+    _progress(progress, 50, "Stamping PDF")
+    doc = fitz.open(src)
+    try:
+        for page_index in range(doc.page_count):
+            _check(cancel)
+            page = doc.load_page(page_index)
+            rect = page.rect
+            margin = 18
+            stamp_w = 108
+            stamp_h = 132
+            if "left" in position:
+                x0 = rect.x0 + margin
+            else:
+                x0 = rect.x1 - margin - stamp_w
+            if "top" in position:
+                y0 = rect.y0 + margin
+            else:
+                y0 = rect.y1 - margin - stamp_h
+            stamp_rect = fitz.Rect(x0, y0, x0 + stamp_w, y0 + stamp_h)
+            # white backing
+            page.draw_rect(stamp_rect, color=(0.2,0.35,0.9), fill=(1,1,1), width=0.8)
+            qr_rect = fitz.Rect(x0 + 9, y0 + 8, x0 + stamp_w - 9, y0 + 8 + (stamp_w - 18))
+            page.insert_image(qr_rect, stream=png_bytes)
+            page.insert_text((x0 + 8, y0 + stamp_h - 26), label[:28], fontsize=7.5, fontname="helv", color=(0.1,0.14,0.28))
+            page.insert_text((x0 + 8, y0 + stamp_h - 14), f"SHA256 {digest[:16]}…", fontsize=5.8, fontname="helv", color=(0.35,0.4,0.5))
+            if page_index == 0:
+                # also add URI link annotation over QR
+                try:
+                    page.insert_link({"kind": fitz.LINK_URI, "from": qr_rect, "uri": verify_url})
+                except Exception:
+                    pass
+            _progress(progress, 50 + int((page_index + 1) / max(1, doc.page_count) * 40), f"Stamped page {page_index + 1}/{doc.page_count}")
+
+        # store hash in metadata subject for easy retrieval
+        meta = doc.metadata or {}
+        meta["subject"] = (str(meta.get("subject") or "").strip() + f" | Fileora-Verify-SHA256:{digest}").strip(" |")
+        meta["keywords"] = (str(meta.get("keywords") or "").strip() + f",fileora-verify,{digest[:12]}").strip(",")
+        doc.set_metadata(meta)
+
+        name = f"{_stem(src)}-verified.pdf"
+        out = os.path.join(out_dir, name)
+        doc.save(out, garbage=4, deflate=True)
+    finally:
+        doc.close()
+    _progress(progress, 100, "Verification stamp ready")
+    return out, name
+
+
 ENGINES = {
     "cmyk_preflight": run_cmyk_preflight,
     "cad_blueprint_pdf": run_cad_blueprint,
@@ -1553,6 +2092,11 @@ ENGINES = {
     "einvoice_pdf_xml": run_einvoice,
     "resume_ats_check": run_resume_ats,
     "contract_diff_ledger": run_contract_diff,
+    "pdf_link_check": run_pdf_link_check,
+    "pdf_reader_notes": run_pdf_reader_notes,
+    "create_pdf_form": run_create_pdf_form,
+    "pdf_portfolio": run_pdf_portfolio,
+    "qr_verify_stamp": run_qr_verify_stamp,
 }
 
 

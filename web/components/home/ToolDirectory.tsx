@@ -1,7 +1,18 @@
 "use client";
 
 import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
-import { ArrowUpRight, Search, SlidersHorizontal, Sparkles, Star, X } from "lucide-react";
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
+import {
+  ArrowUpRight,
+  Columns3,
+  LayoutGrid,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+  Star,
+  Table2,
+  X,
+} from "lucide-react";
 import {
   ALL_TOOLS,
   CATEGORIES,
@@ -17,15 +28,67 @@ import ToolLogo from "@/components/ui/ToolLogo";
 import ToolVisualPreview, { TOOL_PREVIEW_META } from "@/components/tools/ToolVisualPreview";
 import { useDebouncedValue } from "@/lib/hooks/useDebouncedValue";
 import { requiredTierForTool, tierLabel, TIER_RANK, type PlanTier } from "@/lib/plans/ui";
+import { EASE_OUT_EXPO, SPRING_GENTLE, SPRING_SNAPPY, fadeUp, staggerContainer, staggerItem } from "@/lib/motion/presets";
 
 const INTENTS = [
   { id: "all", label: "All Tools", ids: null as null | Set<string> },
-  { id: "shrink", label: "Shrink & Clean", ids: new Set(["compress-pdf","scan-enhance","crop-repair","inspect-pdf","repair-pdfa"]) },
-  { id: "combine", label: "Combine & Cut", ids: new Set(["merge-pdf","split-pdf","extract-pdf-pages","rotate-pdf","add-page-numbers","print-studio","organize-pdf"]) },
-  { id: "office", label: "Word & Excel", ids: new Set(["pdf-to-docx","docx-to-pdf","pptx-to-pdf","office-convert","convert-pdf","bank-to-excel","csv-to-xlsx","xlsx-to-csv","docx-to-text","pptx-to-text","txt-to-docx","txt-to-pdf","pdf-to-text","pdf-to-excel","pdf-to-ppt","excel-to-pdf","html-to-pdf","pdf-to-word"]) },
-  { id: "ai", label: "AI & Translate", ids: new Set(["ai-pdf","study-ai","summarize-pdf","translate-pdf","ocr-pdf"]) },
-  { id: "secure", label: "Sign & Protect", ids: new Set(["protect-pdf","unlock-pdf","protect-sign","esign-studio","redact-audit","form-filler","bates-number","mail-merge","watermark-pdf","protect-unlock-pdf"]) },
+  { id: "shrink", label: "Shrink & Clean", ids: new Set(["compress-pdf", "scan-enhance", "crop-repair", "inspect-pdf", "repair-pdfa"]) },
+  { id: "combine", label: "Combine & Cut", ids: new Set(["merge-pdf", "split-pdf", "extract-pdf-pages", "rotate-pdf", "add-page-numbers", "print-studio", "organize-pdf"]) },
+  { id: "office", label: "Word & Excel", ids: new Set(["pdf-to-docx", "docx-to-pdf", "pptx-to-pdf", "office-convert", "convert-pdf", "bank-to-excel", "csv-to-xlsx", "xlsx-to-csv", "docx-to-text", "pptx-to-text", "txt-to-docx", "txt-to-pdf", "pdf-to-text", "pdf-to-excel", "pdf-to-ppt", "excel-to-pdf", "html-to-pdf", "pdf-to-word"]) },
+  { id: "ai", label: "AI & Translate", ids: new Set(["ai-pdf", "study-ai", "summarize-pdf", "translate-pdf", "ocr-pdf"]) },
+  { id: "secure", label: "Sign & Protect", ids: new Set(["protect-pdf", "unlock-pdf", "protect-sign", "esign-studio", "redact-audit", "form-filler", "bates-number", "mail-merge", "watermark-pdf", "protect-unlock-pdf"]) },
 ] as const;
+
+type ExplorerView = "grid" | "table" | "kanban";
+const EXPLORER_VIEWS: { id: ExplorerView; label: string; icon: typeof LayoutGrid }[] = [
+  { id: "grid", label: "4K Grid", icon: LayoutGrid },
+  { id: "table", label: "Specs Table", icon: Table2 },
+  { id: "kanban", label: "Kanban", icon: Columns3 },
+];
+
+const KANBAN_GROUPS: { id: string; label: string; kicker: string; match: (tool: Tool) => boolean }[] = [
+  {
+    id: "input-clean",
+    label: "Input & Clean",
+    kicker: "Bring files in, tidy them up",
+    match: (tool) => ["optimize", "image"].includes(tool.category) || ["merge-pdf", "split-pdf", "extract-pdf-pages", "rotate-pdf", "organize-pdf", "print-studio", "add-page-numbers", "remove-blank-pages", "split-pdf-by-size", "id-card-maker", "scan-enhance", "crop-repair"].includes(tool.id),
+  },
+  {
+    id: "edit-convert",
+    label: "Edit & Convert",
+    kicker: "Transform, extract, rebuild",
+    match: (tool) => ["convert-from-pdf", "convert-to-pdf", "edit", "office"].includes(tool.category) || ["ai-pdf", "study-ai", "summarize-pdf", "translate-pdf", "ocr-pdf", "inspect-pdf", "pdf-to-png", "pdf-to-jpg"].includes(tool.id),
+  },
+  {
+    id: "sign-share",
+    label: "Sign, Audit & Share",
+    kicker: "Trust, verify, deliver",
+    match: (tool) => ["security", "developer"].includes(tool.category) || ["redact-audit", "protect-pdf", "unlock-pdf", "protect-sign", "esign-studio", "bates-number", "mail-merge", "pdf-accessibility-audit", "contract-diff-ledger", "qr-verify-stamp", "pdf-link-checker"].includes(tool.id),
+  },
+];
+
+function kanbanGroupFor(tool: Tool): string {
+  for (const group of KANBAN_GROUPS) {
+    if (group.match(tool)) return group.id;
+  }
+  return "edit-convert";
+}
+
+function engineLabel(tool: Tool): string {
+  const id = tool.id;
+  if (id.includes("ocr") || id.includes("ai") || id.includes("study") || id.includes("summarize") || id.includes("translate") || id.includes("resume-ats")) return "AI / OCR";
+  if (tool.serverOnly || tool.studio || id === "protect-sign" || id === "esign-studio") return "Secure cloud";
+  if (id.includes("bank") || id.includes("excel") || id.includes("csv")) return "Table engine";
+  if (id.includes("compress") || id.includes("scan")) return "Pixel engine";
+  return "Browser engine";
+}
+
+function avgSpeed(tool: Tool): string {
+  if (tool.id.includes("ai") || tool.id.includes("study") || tool.id.includes("translate") || tool.id.includes("ocr")) return "~20–60s";
+  if (tool.id.includes("compress") || tool.id.includes("merge") || tool.id.includes("split") || tool.id.includes("image") || tool.id.includes("jpg") || tool.id.includes("png") || tool.id.includes("webp")) return "< 5s";
+  if (tool.serverOnly || tool.studio) return "~5–20s";
+  return "< 3s";
+}
 
 const AI_TOOL_IDS = new Set(["ai-pdf", "study-ai", "summarize-pdf", "translate-pdf", "ocr-pdf"]);
 const PIN_KEY = "fileora-pinned-tools";
@@ -48,15 +111,15 @@ const HUB_GROUPS: Record<string, { label: string; match: (tool: Tool) => boolean
 
 const KEYWORD_SYNONYMS: Record<string, string[]> = {
   "make smaller": ["compress", "shrink"],
-  "smaller": ["compress", "shrink"],
-  "shrink": ["compress"],
-  "join": ["merge", "combine"],
-  "combine": ["merge"],
+  smaller: ["compress", "shrink"],
+  shrink: ["compress"],
+  join: ["merge", "combine"],
+  combine: ["merge"],
   "bank statement": ["bank", "excel", "statement"],
   "hide number": ["redact", "hide", "pii"],
-  "hide": ["redact"],
-  "sign": ["esign", "sign", "signature"],
-  "hindi": ["translate"],
+  hide: ["redact"],
+  sign: ["esign", "sign", "signature"],
+  hindi: ["translate"],
 };
 
 function matches(tool: Tool, query: string): boolean {
@@ -75,12 +138,14 @@ type TypeFilter = "all" | "browser" | "cloud";
 
 export default function ToolDirectory({ includeExtras = false }: { includeExtras?: boolean }) {
   const { plan, toast } = useStudio();
+  const reduce = useReducedMotion() ?? false;
   const [query, setQuery] = useState("");
   const debouncedQuery = useDebouncedValue(query, 140);
   const [category, setCategory] = useState("all");
   const [intent, setIntent] = useState<string>("all");
   const [group, setGroup] = useState("all");
   const [view, setView] = useState<"my" | "all">("all");
+  const [explorerView, setExplorerView] = useState<ExplorerView>("grid");
   const [access, setAccess] = useState<AccessFilter>("all");
   const [toolType, setToolType] = useState<TypeFilter>("all");
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -134,9 +199,11 @@ export default function ToolDirectory({ includeExtras = false }: { includeExtras
         const nextQuery = params.get("q");
         if (nextQuery !== null) setQuery(nextQuery);
         const nextAccess = params.get("access") as AccessFilter | null;
-        if (nextAccess && ["all","available","free","paid"].includes(nextAccess)) setAccess(nextAccess);
+        if (nextAccess && ["all", "available", "free", "paid"].includes(nextAccess)) setAccess(nextAccess);
         const nextType = params.get("type") as TypeFilter | null;
-        if (nextType && ["all","browser","cloud"].includes(nextType)) setToolType(nextType);
+        if (nextType && ["all", "browser", "cloud"].includes(nextType)) setToolType(nextType);
+        const nextExplorer = params.get("view") as ExplorerView | null;
+        if (nextExplorer && ["grid", "table", "kanban"].includes(nextExplorer)) setExplorerView(nextExplorer);
       } catch { /* URL parsing is optional */ }
     };
     applyFromUrl();
@@ -164,7 +231,7 @@ export default function ToolDirectory({ includeExtras = false }: { includeExtras
     setQuery(""); setCategory("all"); setIntent("all"); setGroup("all"); setAccess("all"); setToolType("all"); setView("all"); setPinnedOnly(false);
     try {
       const url = new URL(window.location.href);
-      ["group","category","intent","q","access","type"].forEach((k) => url.searchParams.delete(k));
+      ["group", "category", "intent", "q", "access", "type"].forEach((k) => url.searchParams.delete(k));
       window.history.replaceState({}, "", url.pathname + url.search + url.hash);
     } catch { /* optional */ }
     try { window.dispatchEvent(new CustomEvent("fileora:tools-filter")); } catch { /* ignore */ }
@@ -211,6 +278,20 @@ export default function ToolDirectory({ includeExtras = false }: { includeExtras
     if (next.view !== undefined) setView(next.view);
   };
 
+  const renderBadges = (tool: Tool, available: boolean) => {
+    const requiredTier = requiredTierForTool(tool.id);
+    const cloud = isCloudTool(tool);
+    const isFree = requiredTier === "FREE";
+    return (
+      <div className="tool-card__tags">
+        <span className="tool-card__tag">{tool.output.replace(".", "").toUpperCase()}</span>
+        {cloud ? <span className="tool-card__tag tool-card__tag--accent">Cloud</span> : <span className="tool-card__tag">Browser</span>}
+        {isFree ? <span className="tool-card__tag tool-card__tag--free">Free</span> : <span className="tool-card__tag tool-card__tag--pro">Paid · {tierLabel(requiredTier)}</span>}
+        {!available ? <span className="tool-card__tag tool-card__tag--pro">Locked</span> : null}
+      </div>
+    );
+  };
+
   return (
     <div className="tool-shelf">
       <div className="tool-toolbar tool-toolbar--pro">
@@ -221,7 +302,7 @@ export default function ToolDirectory({ includeExtras = false }: { includeExtras
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search a tool or task? merge, compress, excel, sign, ocr"
+              placeholder="Search a tool or task… merge, compress, excel, sign, ocr"
               aria-label="Search tools"
             />
             {query ? (
@@ -231,6 +312,32 @@ export default function ToolDirectory({ includeExtras = false }: { includeExtras
             ) : null}
           </label>
           <div className="tool-shelf__controls tool-shelf__controls--pro">
+            <LayoutGroup id="explorer-view-switcher">
+              <div className="explorer-view-switch" role="radiogroup" aria-label="Explorer view">
+                {EXPLORER_VIEWS.map((entry) => {
+                  const Icon = entry.icon;
+                  const active = explorerView === entry.id;
+                  return (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      className={`explorer-view-switch__btn${active ? " is-active" : ""}`}
+                      onClick={() => setExplorerView(entry.id)}
+                    >
+                      {active ? (
+                        <motion.span layoutId="explorer-view-pill" className="explorer-view-switch__pill" transition={reduce ? { duration: 0 } : SPRING_SNAPPY} />
+                      ) : null}
+                      <span className="explorer-view-switch__label">
+                        <Icon size={14} aria-hidden="true" />
+                        <span>{entry.label}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </LayoutGroup>
             <button type="button" className={`chip chip--pro${showAdvanced ? " is-active" : ""}`} onClick={() => setShowAdvanced((v) => !v)} aria-pressed={showAdvanced}>
               <SlidersHorizontal size={14} aria-hidden="true" /> Filters{activeFilterCount > 0 ? <span className="chip__count">{activeFilterCount}</span> : null}
             </button>
@@ -287,61 +394,167 @@ export default function ToolDirectory({ includeExtras = false }: { includeExtras
         ) : null}
       </div>
 
-      <div className="tool-grid" data-tool-grid="true" aria-busy={query !== debouncedQuery}>
-        {filtered.map((tool) => {
-          const requiredTier = requiredTierForTool(tool.id);
-          const available = canUseToolByTier(tool.id);
-          const cloud = isCloudTool(tool);
-          const isFree = requiredTier === "FREE";
-          const pinned = pins.includes(tool.id);
-          return (
-          <div key={tool.id} className="tool-card-tilt">
-          <a className={`tool-card${!available ? " tool-card--locked" : ""}`} href={`/${tool.id}`} data-tool-card="true" data-select-tool={tool.id} style={accentStyle(tool)}>
-            <div className="tool-card__media tool-card__media--preview">
-              <ToolVisualPreview tool={tool} />
-            </div>
-            <div className="tool-card__content">
-              <div className="tool-card__top">
-                <span className="tool-card__identity">
-                  <ToolLogo toolId={tool.id} category={tool.category} accent={tool.accent} size={26} />
-                  <span className="tool-card__cat">{categoryName(tool.category)}</span>
-                </span>
-                <span className="tool-card__mascot" style={{ background: MASCOTS[tool.mascot].color }} title={`${MASCOTS[tool.mascot].name} - ${MASCOTS[tool.mascot].role}`} aria-hidden="true">
-                  {MASCOTS[tool.mascot].initial}
-                </span>
-              </div>
-              <h3 className="tool-card__name">{tool.name}</h3>
-              {TOOL_PREVIEW_META[tool.id] ? <p className="tool-card__eyebrow">{TOOL_PREVIEW_META[tool.id].eyebrow}</p> : null}
-              <p className="tool-card__desc">{tool.description}</p>
-              <div className="tool-card__foot">
-                <div className="tool-card__tags">
-                  <span className="tool-card__tag">{tool.output.replace(".", "").toUpperCase()}</span>
-                  {cloud ? <span className="tool-card__tag tool-card__tag--accent">Cloud</span> : <span className="tool-card__tag">Browser</span>}
-                  {isFree ? <span className="tool-card__tag tool-card__tag--free">Free</span> : <span className="tool-card__tag tool-card__tag--pro">Paid ? {tierLabel(requiredTier)}</span>}
-                  {!available ? <span className="tool-card__tag tool-card__tag--pro">Locked</span> : null}
-                </div>
-                <span className="tool-card__arrow" aria-hidden="true"><ArrowUpRight size={15} /></span>
-              </div>
-            </div>
-          </a>
-          <button
-            type="button"
-            className={`tool-card__pin${pinned ? " is-pinned" : ""}`}
-            aria-label={pinned ? `Unpin ${tool.name} from sidebar` : `Pin ${tool.name} to sidebar`}
-            aria-pressed={pinned}
-            title={pinned ? "Unpin from sidebar" : "Pin to sidebar"}
-            onClick={(event) => togglePin(event, tool.id, tool.name)}
+      <AnimatePresence mode="wait" initial={false}>
+        {explorerView === "grid" ? (
+          <motion.div
+            key="explorer-grid"
+            className="tool-grid"
+            data-tool-grid="true"
+            aria-busy={query !== debouncedQuery}
+            variants={staggerContainer(0.018)}
+            initial={reduce ? false : "hidden"}
+            animate="show"
+            exit={reduce ? undefined : { opacity: 0, y: 8, transition: { duration: 0.16 } }}
+            layout
           >
-            <Star size={14} fill={pinned ? "currentColor" : "none"} aria-hidden="true" />
-          </button>
-          </div>
-          );
-        })}
-      </div>
+            {filtered.map((tool) => {
+              const requiredTier = requiredTierForTool(tool.id);
+              const available = canUseToolByTier(tool.id);
+              const pinned = pins.includes(tool.id);
+              return (
+                <motion.div key={tool.id} className="tool-card-tilt" variants={staggerItem} layout={reduce ? false : "position"}>
+                  <a className={`tool-card${!available ? " tool-card--locked" : ""}`} href={`/${tool.id}`} data-tool-card="true" data-select-tool={tool.id} style={accentStyle(tool)}>
+                    <div className="tool-card__media tool-card__media--preview">
+                      <ToolVisualPreview tool={tool} />
+                    </div>
+                    <div className="tool-card__content">
+                      <div className="tool-card__top">
+                        <span className="tool-card__identity">
+                          <ToolLogo toolId={tool.id} category={tool.category} accent={tool.accent} size={26} />
+                          <span className="tool-card__cat">{categoryName(tool.category)}</span>
+                        </span>
+                        <span className="tool-card__mascot" style={{ background: MASCOTS[tool.mascot].color }} title={`${MASCOTS[tool.mascot].name} - ${MASCOTS[tool.mascot].role}`} aria-hidden="true">
+                          {MASCOTS[tool.mascot].initial}
+                        </span>
+                      </div>
+                      <h3 className="tool-card__name">{tool.name}</h3>
+                      {TOOL_PREVIEW_META[tool.id] ? <p className="tool-card__eyebrow">{TOOL_PREVIEW_META[tool.id].eyebrow}</p> : null}
+                      <p className="tool-card__desc">{tool.description}</p>
+                      <div className="tool-card__foot">
+                        {renderBadges(tool, available)}
+                        <span className="tool-card__arrow" aria-hidden="true"><ArrowUpRight size={15} /></span>
+                      </div>
+                    </div>
+                  </a>
+                  <button
+                    type="button"
+                    className={`tool-card__pin${pinned ? " is-pinned" : ""}`}
+                    aria-label={pinned ? `Unpin ${tool.name} from sidebar` : `Pin ${tool.name} to sidebar`}
+                    aria-pressed={pinned}
+                    title={pinned ? "Unpin from sidebar" : "Pin to sidebar"}
+                    onClick={(event) => togglePin(event, tool.id, tool.name)}
+                  >
+                    <Star size={14} fill={pinned ? "currentColor" : "none"} aria-hidden="true" />
+                  </button>
+                </motion.div>
+              );
+            })}
+          </motion.div>
+        ) : null}
+
+        {explorerView === "table" ? (
+          <motion.div key="explorer-table" className="explorer-table-wrap" variants={fadeUp} initial={reduce ? false : "hidden"} animate="show" exit={reduce ? undefined : "exit"} layout>
+            <div className="explorer-table-scroll" role="region" aria-label="Tool specs table">
+              <table className="explorer-table">
+                <thead>
+                  <tr>
+                    <th>Tool</th>
+                    <th>What it does</th>
+                    <th>Engine</th>
+                    <th>Plan</th>
+                    <th>Avg speed</th>
+                    <th>Launch</th>
+                  </tr>
+                </thead>
+                <motion.tbody variants={staggerContainer(0.012)} initial={reduce ? false : "hidden"} animate="show">
+                  {filtered.map((tool) => {
+                    const requiredTier = requiredTierForTool(tool.id);
+                    const available = canUseToolByTier(tool.id);
+                    return (
+                      <motion.tr key={tool.id} variants={staggerItem} layout={reduce ? false : "position"}>
+                        <td>
+                          <a className="explorer-table__tool" href={`/${tool.id}`} data-select-tool={tool.id}>
+                            <ToolLogo toolId={tool.id} category={tool.category} accent={tool.accent} size={24} />
+                            <span>
+                              <span className="explorer-table__name">{tool.name}</span>
+                              <span className="explorer-table__meta">{categoryName(tool.category)}</span>
+                            </span>
+                          </a>
+                        </td>
+                        <td className="explorer-table__desc">{tool.description}</td>
+                        <td><span className="tool-card__tag">{engineLabel(tool)}</span></td>
+                        <td>
+                          <span className={`tool-card__tag ${requiredTier === "FREE" ? "tool-card__tag--free" : "tool-card__tag--pro"}`}>
+                            {requiredTier === "FREE" ? "Free" : tierLabel(requiredTier)}
+                          </span>
+                          {!available ? <span className="tool-card__tag tool-card__tag--pro" style={{ marginLeft: 6 }}>Locked</span> : null}
+                        </td>
+                        <td className="num explorer-table__speed">{avgSpeed(tool)}</td>
+                        <td>
+                          <a className="explorer-table__launch" href={`/${tool.id}`}>Open <ArrowUpRight size={13} aria-hidden="true" /></a>
+                        </td>
+                      </motion.tr>
+                    );
+                  })}
+                </motion.tbody>
+              </table>
+            </div>
+          </motion.div>
+        ) : null}
+
+        {explorerView === "kanban" ? (
+          <motion.div key="explorer-kanban" className="explorer-kanban" variants={staggerContainer(0.04)} initial={reduce ? false : "hidden"} animate="show" exit={reduce ? undefined : { opacity: 0, transition: { duration: 0.14 } }} layout>
+            {KANBAN_GROUPS.map((groupDefK) => {
+              const groupTools = filtered.filter((tool) => kanbanGroupFor(tool) === groupDefK.id);
+              return (
+                <motion.section key={groupDefK.id} className="explorer-kanban__col" variants={fadeUp} layout={reduce ? false : "position"}>
+                  <header className="explorer-kanban__head">
+                    <div>
+                      <p className="explorer-kanban__kicker">{groupDefK.kicker}</p>
+                      <h3 className="explorer-kanban__title">{groupDefK.label}</h3>
+                    </div>
+                    <span className="explorer-kanban__count num">{groupTools.length}</span>
+                  </header>
+                  <div className="explorer-kanban__list">
+                    {groupTools.map((tool) => {
+                      const requiredTier = requiredTierForTool(tool.id);
+                      const available = canUseToolByTier(tool.id);
+                      return (
+                        <motion.a
+                          key={tool.id}
+                          href={`/${tool.id}`}
+                          data-select-tool={tool.id}
+                          className={`explorer-kanban__card${!available ? " is-locked" : ""}`}
+                          style={accentStyle(tool)}
+                          variants={staggerItem}
+                          layout={reduce ? false : "position"}
+                          whileHover={reduce ? undefined : { y: -2, transition: SPRING_SNAPPY }}
+                        >
+                          <div className="explorer-kanban__card-top">
+                            <ToolLogo toolId={tool.id} category={tool.category} accent={tool.accent} size={22} />
+                            <span className="explorer-kanban__name">{tool.name}</span>
+                            <span className="explorer-kanban__arrow" aria-hidden="true"><ArrowUpRight size={13} /></span>
+                          </div>
+                          <p className="explorer-kanban__desc">{tool.description}</p>
+                          <div className="tool-card__tags">
+                            <span className={`tool-card__tag ${requiredTier === "FREE" ? "tool-card__tag--free" : "tool-card__tag--pro"}`}>{requiredTier === "FREE" ? "Free" : tierLabel(requiredTier)}</span>
+                            <span className="tool-card__tag">{engineLabel(tool)}</span>
+                          </div>
+                        </motion.a>
+                      );
+                    })}
+                    {!groupTools.length ? <p className="drawer__hint" style={{ padding: "10px 4px" }}>No tools in this view.</p> : null}
+                  </div>
+                </motion.section>
+              );
+            })}
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
 
       {!filtered.length ? (
         <div className="inspector" style={{ marginTop: 18 }}>
-          <div className="inspector__title"><ToolGlyph toolId="inspect-pdf" category="optimize" size={16} /> No tools match ?{query || "this filter"}?</div>
+          <div className="inspector__title"><ToolGlyph toolId="inspect-pdf" category="optimize" size={16} /> No tools match “{query || "this filter"}”</div>
           <p className="drawer__hint">Try a different search, or reset filters to see all tools.</p>
           <button type="button" className="btn btn--small" onClick={resetAll}>Reset all filters</button>
         </div>

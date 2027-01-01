@@ -145,6 +145,11 @@ TOOL_TIER_REQUIREMENTS = {
     "cmyk-preflight": "PRO_10", "cad-blueprint-pdf": "PRO_10", "pdf-accessibility-audit": "PRO_10",
     "batch-auto-rename": "PLUS_5", "einvoice-pdf-xml": "PRO_10", "resume-ats-check": "STARTER_3",
     "contract-diff-ledger": "PRO_10", "developer-api": "PRO_10",
+    "pdf-link-checker": "STARTER_3",
+    "pdf-reader-notes": "FREE",
+    "create-pdf-form": "PLUS_5",
+    "pdf-portfolio": "PRO_10",
+    "qr-verify-stamp": "PRO_10",
 }
 
 SERVER_ONLY_TOOLS = frozenset({"protect-pdf", "unlock-pdf", "redact-audit", "organize-pdf", "repair-pdfa", "pdf-to-excel", "pdf-to-ppt", "excel-to-pdf", "html-to-pdf", "watermark-pdf", "protect-unlock-pdf", "pdf-to-word",

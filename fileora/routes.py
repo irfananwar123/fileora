@@ -234,6 +234,15 @@ def sitemap_xml():
         abort(404)
     return send_from_directory(STUDIO_EXPORT, "sitemap.xml", mimetype="application/xml", max_age=3600)
 
+@routes_bp.get("/verify/<hash_value>")
+def verify_hash_page(hash_value: str):
+    """Serve the static verify page; the client reads the hash from the URL."""
+    candidate = STUDIO_EXPORT / "verify" / "_" / "index.html"
+    if candidate.is_file():
+        return send_from_directory(candidate.parent, candidate.name, max_age=300)
+    return render_studio_index()
+
+
 
 @routes_bp.get("/.well-known/apple-developer-merchantid-domain-association")
 def apple_pay_association():

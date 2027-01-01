@@ -734,6 +734,67 @@ EXTRA_SERVER_TOOLS = [
         "accept": [], "multiple": False, "output": ".json", "operation": "developer_api",
         "icon": "code", "popular": False, "options": [],
     },
+    {
+        "id": "pdf-link-checker", "name": "PDF Link Checker", "category": "optimize",
+        "description": "Extract, test and fix internal and external PDF links with live HTTP status and an exportable report.",
+        "accept": [".pdf"], "multiple": False, "output": ".xlsx", "operation": "pdf_link_check",
+        "icon": "link", "popular": False,
+        "options": [
+            {"key": "check_external", "label": "Check external links", "type": "select", "default": "1",
+             "choices": [["1", "Yes - test HTTP status"], ["0", "No - list only"]]},
+            {"key": "timeout", "label": "Timeout (seconds)", "type": "select", "default": "8",
+             "choices": [["5", "5 seconds"], ["8", "8 seconds"], ["12", "12 seconds"]]},
+            {"key": "broken_only", "label": "Report filter", "type": "select", "default": "0",
+             "choices": [["0", "All links"], ["1", "Broken/redirected only"]]},
+        ],
+    },
+    {
+        "id": "pdf-reader-notes", "name": "PDF Reader & Notes", "category": "edit",
+        "description": "Read PDFs in a distraction-free studio with highlights, margin notes and one-click export to Markdown, Word or annotated PDF.",
+        "accept": [".pdf"], "multiple": False, "output": ".pdf", "operation": "pdf_reader_notes",
+        "icon": "book-open", "popular": False,
+        "options": [
+            {"key": "theme", "label": "Reader theme", "type": "select", "default": "paper",
+             "choices": [["paper", "Paper Cream"], ["white", "Crisp White"], ["slate", "Night Slate"]]},
+            {"key": "export_format", "label": "Export format", "type": "select", "default": "annotated_pdf",
+             "choices": [["annotated_pdf", "Annotated PDF"], ["markdown", "Markdown notes"], ["docx", "Word notes"]]},
+            {"key": "notes_json", "label": "Notes payload", "type": "text", "default": "[]"},
+        ],
+    },
+    {
+        "id": "create-pdf-form", "name": "Create PDF Form", "category": "edit",
+        "description": "Build a real AcroForm PDF with text, checkbox, radio, dropdown, date and signature fields, snap grid IDs and required rules.",
+        "accept": [".pdf"], "multiple": False, "output": ".pdf", "operation": "create_pdf_form",
+        "icon": "form-input", "popular": False,
+        "options": [
+            {"key": "fields_json", "label": "Form fields (JSON)", "type": "text", "default": "[]"},
+            {"key": "page_size", "label": "Page size (blank form)", "type": "select", "default": "A4",
+             "choices": [["A4", "A4"], ["Letter", "US Letter"], ["source", "Use source PDF size"]]},
+        ],
+    },
+    {
+        "id": "pdf-portfolio", "name": "PDF Portfolio", "category": "security",
+        "description": "Bundle PDFs and attachments into one portfolio with a cover sheet, embedded file tree and optional AES-256 encryption.",
+        "accept": [".pdf", ".docx", ".xlsx", ".csv", ".txt", ".png", ".jpg", ".jpeg"], "multiple": True, "output": ".pdf", "operation": "pdf_portfolio",
+        "icon": "folder-archive", "popular": False,
+        "options": [
+            {"key": "portfolio_title", "label": "Portfolio title", "type": "text", "default": "Fileora Portfolio"},
+            {"key": "cover_note", "label": "Cover note", "type": "text", "default": "Bundled by Fileora"},
+            {"key": "password", "label": "Encrypt (optional)", "type": "password", "default": ""},
+        ],
+    },
+    {
+        "id": "qr-verify-stamp", "name": "QR Verify Stamp", "category": "security",
+        "description": "Stamp a SHA-256 verification QR into a PDF. Scanning opens a Fileora verify page for the document hash.",
+        "accept": [".pdf"], "multiple": False, "output": ".pdf", "operation": "qr_verify_stamp",
+        "icon": "qr-code", "popular": False,
+        "options": [
+            {"key": "stamp_position", "label": "Stamp position", "type": "select", "default": "bottom-right",
+             "choices": [["bottom-right", "Bottom right"], ["bottom-left", "Bottom left"], ["top-right", "Top right"], ["top-left", "Top left"]]},
+            {"key": "stamp_label", "label": "Stamp label", "type": "text", "default": "Scan to verify"},
+            {"key": "base_url", "label": "Verify base URL", "type": "text", "default": "https://www.filetopdf.in"},
+        ],
+    },
 ]
 
 TOOL_MAP = {tool["id"]: tool for tool in [*TOOLS, *EXTRA_SERVER_TOOLS]}

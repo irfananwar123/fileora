@@ -2181,6 +2181,11 @@ def convert(tool: dict, paths: list[str], options: dict, out_dir: str,
         "einvoice_pdf_xml",
         "resume_ats_check",
         "contract_diff_ledger",
+        "pdf_link_check",
+        "pdf_reader_notes",
+        "create_pdf_form",
+        "pdf_portfolio",
+        "qr_verify_stamp",
     }:
         from .studio_engines import run_studio_engine
 
