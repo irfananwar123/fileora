@@ -261,7 +261,10 @@ class IntegrationJourneyTests(unittest.TestCase):
 
         # Register creates an Argon2id account and an authenticated session.
         self.register_web()
-        self.assertEqual(self.client.get("/dashboard").status_code, 200)
+        dashboard = self.client.get("/dashboard")
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertIn(b"data-orders-empty", dashboard.data)
+        self.assertIn(b"js/dashboard.js?v=8", dashboard.data)
         me = self.client.get("/api/me").get_json()["user"]
         self.assertEqual(me["email"], self.email)
         self.assertEqual(me["name"], "Journey User")
@@ -585,7 +588,7 @@ class IntegrationJourneyTests(unittest.TestCase):
             "Free",
         )
         listed = self.client.get("/api/billing/orders").get_json()["orders"]
-        self.assertEqual([(item["order_id"], item["status"]) for item in listed], [(order_id, "PENDING")])
+        self.assertEqual(listed, [], "pending attempts must not appear in paid history")
         early_receipt = self.client.get(f"/api/billing/orders/{order_id}/receipt")
         self.assertEqual(early_receipt.status_code, 400)
 
@@ -609,6 +612,30 @@ class IntegrationJourneyTests(unittest.TestCase):
         self.assertTrue(status_data["proExpiresAt"])
         self.assertEqual(verified.call_count, 1)
         self.assertNotIn(secret, status.get_data(as_text=True))
+        listed = self.client.get("/api/billing/orders").get_json()["orders"]
+        self.assertEqual([(item["order_id"], item["status"]) for item in listed], [(order_id, "PAID")])
+
+        # A pending attempt and a failed attempt must never mix into paid history.
+        with patch("fileora.billing.urllib.request.urlopen", side_effect=fake_create_order):
+            pending_checkout = self.client.post(
+                "/api/billing/checkout",
+                json={"provider": "cashfree", "planTier": "PLUS_5", "billingCycle": "monthly"},
+                headers={"X-CSRF-Token": csrf},
+            )
+        self.assertEqual(pending_checkout.status_code, 200, pending_checkout.get_data(as_text=True))
+        pending_id = pending_checkout.get_json()["orderId"]
+        failure_body = json.dumps(
+            {
+                "type": "PAYMENT_FAILURE_WEBHOOK",
+                "data": {"order": {"order_id": pending_id, "order_status": "FAILED"}},
+            }
+        ).encode("utf-8")
+        failure_headers = self.cashfree_headers(failure_body, webhook_secret)
+        failure_response = self.client.post("/api/webhooks/billing", data=failure_body, headers=failure_headers)
+        self.assertEqual(failure_response.status_code, 200, failure_response.get_data(as_text=True))
+        self.assertTrue(failure_response.get_json()["updated"])
+        listed = self.client.get("/api/billing/orders").get_json()["orders"]
+        self.assertEqual([item["order_id"] for item in listed], [order_id])
 
         user = self.db_one(
             "SELECT plan,plan_tier,pro_expires_at FROM users WHERE id=?", (user_id,)
@@ -686,6 +713,7 @@ class IntegrationJourneyTests(unittest.TestCase):
             self.db_one("SELECT status FROM billing_orders WHERE order_id=?", (order_id,))["status"],
             "REFUNDED",
         )
+        self.assertEqual(self.client.get("/api/billing/orders").get_json()["orders"], [])
         self.assertEqual(self.client.get(f"/api/billing/orders/{order_id}/receipt").status_code, 400)
         self.assertTrue(self.client.get("/api/ads").get_json()["showAds"])
 
@@ -696,6 +724,50 @@ class IntegrationJourneyTests(unittest.TestCase):
         self.assertEqual(
             self.db_one("SELECT plan FROM users WHERE id=?", (user_id,))["plan"], "Free"
         )
+
+    def test_cashfree_failure_webhook_removes_order_from_paid_history(self):
+        self.register_web()
+        self.enable_cashfree()
+        csrf = self.api_csrf()
+
+        def fake_create_order(req, timeout=0):
+            payload = json.loads(req.data.decode("utf-8"))
+            return FakeResponse(
+                {
+                    "order_id": payload["order_id"],
+                    "payment_session_id": "session_failure_1",
+                    "order_status": "ACTIVE",
+                }
+            )
+
+        with patch("fileora.billing.urllib.request.urlopen", side_effect=fake_create_order):
+            checkout = self.client.post(
+                "/api/billing/checkout",
+                json={"provider": "cashfree", "planTier": "PRO_10", "billingCycle": "monthly"},
+                headers={"X-CSRF-Token": csrf},
+            )
+        self.assertEqual(checkout.status_code, 200, checkout.get_data(as_text=True))
+        order_id = checkout.get_json()["orderId"]
+        self.assertEqual(self.client.get("/api/billing/orders").get_json()["orders"], [])
+
+        body = json.dumps(
+            {
+                "type": "PAYMENT_FAILURE_WEBHOOK",
+                "data": {"order": {"order_id": order_id, "order_status": "FAILED"}},
+            }
+        ).encode("utf-8")
+        headers = self.cashfree_headers(body, self.app.config["CASHFREE_WEBHOOK_SECRET"])
+        webhook = self.client.post("/api/webhooks/billing", data=body, headers=headers)
+        self.assertEqual(webhook.status_code, 200, webhook.get_data(as_text=True))
+        self.assertTrue(webhook.get_json()["updated"])
+        self.assertEqual(
+            self.db_one("SELECT status FROM billing_orders WHERE order_id=?", (order_id,))["status"],
+            "FAILED",
+        )
+        self.assertEqual(self.client.get("/api/billing/orders").get_json()["orders"], [])
+        self.assertEqual(self.client.get(f"/api/billing/orders/{order_id}").get_json()["status"], "FAILED")
+        diagnostics = self.client.get("/api/billing/orders?include_unpaid=1").get_json()["orders"]
+        self.assertEqual([item["status"] for item in diagnostics], ["FAILED"])
 
     # --- key APIs and access boundaries ----------------------------------
     def test_key_api_contracts_and_access_boundaries(self):

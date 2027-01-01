@@ -76,7 +76,8 @@ export default function BillingHub() {
     try {
       const response = await mobileFetch("/api/billing/orders", { cache: "no-store" });
       const data = (await response.json().catch(() => ({}))) as { orders?: BillingOrder[] };
-      setOrders(Array.isArray(data?.orders) ? data.orders : []);
+      const paidOrders = Array.isArray(data?.orders) ? data.orders.filter((order) => order.status === "PAID") : [];
+      setOrders(paidOrders);
     } catch {
       setOrders([]);
     }
@@ -516,13 +517,20 @@ export default function BillingHub() {
       <section className="panel">
         <div className="panel__head">
           <span className="panel__title"><Receipt size={16} /> Payment history &amp; receipts</span>
-          <span className="panel__sub">{account ? "Verified orders for your account" : "Sign in to view"}</span>
+          <span className="panel__sub">{account ? "Verified paid orders only" : "Sign in to view"}</span>
         </div>
         <div className="panel__body">
+          <div className="billing-orders-trust">
+            <ShieldCheck size={15} aria-hidden="true" />
+            <span>Server-verified payments only. Failed attempts are removed automatically.</span>
+          </div>
           {!account ? (
-            <p style={{ color: "#666" }}>Sign in to see your plan, payment history, and receipts.</p>
+            <p>Sign in to see your plan, payment history, and receipts.</p>
           ) : orders.length === 0 ? (
-            <p style={{ color: "#666" }}>No payment orders yet. When a paid order is verified, its receipt will appear here.</p>
+            <div className="billing-orders-empty">
+              <p>No paid receipts yet. When a payment is verified, it appears here.</p>
+              <a className="text-link" href="/pricing">Choose a plan</a>
+            </div>
           ) : (
             <div className="billing-compare__tablewrap billing-orders-wrap">
               <table className="billing-compare__table">
@@ -534,7 +542,7 @@ export default function BillingHub() {
                       <td data-label="Plan">{o.plan}</td>
                       <td data-label="Cycle">{o.billingCycle === "yearly" || (o.duration_days || 0) >= 365 ? "Yearly (365 days)" : "Monthly (30 days)"}</td>
                       <td data-label="Amount">{o.currency} {(o.amount_paise / 100).toFixed(2)}</td>
-                      <td data-label="Status">{o.status}</td>
+                      <td data-label="Status"><span className="badge badge--green">Paid</span></td>
                       <td data-label="Reference"><code style={{ fontSize: 12 }}>{o.order_id}</code></td>
                       <td data-label="Receipt">
                         {o.status === "PAID" ? (

@@ -1871,7 +1871,7 @@ def billing_order_status(order_id: str):
         payload["updated"] = bool(paid)
         return jsonify(payload)
 
-    if provider_status in {"EXPIRED", "TERMINATED"}:
+    if provider_status in {"EXPIRED", "TERMINATED", "CANCELED", "CANCELLED", "ABORTED", "FAILED", "NOT_PAID"}:
         mark_order_failed(conn, order_id)
         refreshed = query_one(
             conn,
@@ -2020,14 +2020,35 @@ def _handle_cashfree_webhook(body: bytes, signature: str, timestamp: str):
     if not isinstance(event, dict):
         return jsonify({"error": "Invalid Cashfree payload."}), 400
 
-    kind = str(event.get("type") or "").strip().upper()
-    if kind not in {"PAYMENT_SUCCESS_WEBHOOK", "REFUND_STATUS_WEBHOOK"}:
-        return jsonify({"received": True, "updated": False})
-
     data = event.get("data")
     if not isinstance(data, dict):
         data = {}
     conn = get_db()
+
+    kind = str(event.get("type") or "").strip().upper()
+    if kind in {
+        "PAYMENT_FAILURE_WEBHOOK",
+        "PAYMENT_FAILED_WEBHOOK",
+        "ORDER_FAILED_WEBHOOK",
+        "ORDER_EXPIRED_WEBHOOK",
+        "ORDER_CANCELLED_WEBHOOK",
+    }:
+        order_payload = data.get("order")
+        if not isinstance(order_payload, dict):
+            order_payload = {}
+        payment = data.get("payment")
+        payment_order_id = payment.get("order_id") if isinstance(payment, dict) else ""
+        order_id = str(
+            order_payload.get("order_id") or data.get("order_id") or payment_order_id or ""
+        ).strip()
+        order = _cashfree_order_row(conn, order_id) if order_id else None
+        if order and order["status"] in {"CREATED", "PENDING"}:
+            mark_order_failed(conn, order_id)
+            return jsonify({"received": True, "updated": True, "failed": True})
+        return jsonify({"received": True, "updated": False})
+
+    if kind not in {"PAYMENT_SUCCESS_WEBHOOK", "REFUND_STATUS_WEBHOOK"}:
+        return jsonify({"received": True, "updated": False})
 
     if kind == "PAYMENT_SUCCESS_WEBHOOK":
         order_payload = data.get("order")
@@ -2261,11 +2282,28 @@ def billing_order_receipt(order_id: str):
 @api_bp.get("/billing/orders")
 @login_required
 def billing_orders():
+    """Return this user's verified paid orders.
+
+    Failed, pending, expired and refunded attempts are intentionally excluded
+    from the profile history. ``include_unpaid=1`` is an opt-in support/diagnostic
+    view; the dashboard and billing pages always request paid-only data.
+    """
     user = current_user()
     conn = get_db()
+    scope = (request.args.get("scope") or "paid").strip().lower()
+    include_unpaid = scope in {"all", "unpaid"} or request.args.get("include_unpaid") in {
+        "1",
+        "true",
+        "yes",
+    }
+    where = "user_id=?"
+    params = [user["id"]]
+    if not include_unpaid:
+        where += " AND status='PAID'"
     rows = conn.execute(
-        "SELECT order_id,plan,amount_paise,currency,duration_days,status,provider,created_at,paid_at,updated_at FROM billing_orders WHERE user_id=? ORDER BY created_at DESC LIMIT 50",
-        (user["id"],),
+        f"SELECT order_id,plan,amount_paise,currency,duration_days,status,provider,created_at,paid_at,updated_at "
+        f"FROM billing_orders WHERE {where} ORDER BY COALESCE(paid_at, created_at) DESC LIMIT 50",
+        tuple(params),
     ).fetchall()
     orders = []
     for row in rows:

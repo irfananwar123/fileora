@@ -3780,6 +3780,34 @@ body.keyboard-open .toasts { bottom: calc(14px + env(safe-area-inset-bottom, 0px
 .billing-compare__group { display: block; font-size: 10px; font-weight: 800; color: #98849f; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
 .billing-orders-wrap .billing-compare__table { min-width: 780px; }
 .billing-orders-wrap code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; word-break: break-all; }
+.billing-orders-trust {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 10px 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.billing-orders-trust svg { flex: none; margin-top: 1px; color: #0f766e; }
+.billing-orders-empty {
+  padding: 28px 18px;
+  border: 1px dashed var(--line-soft);
+  border-radius: 16px;
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+  text-align: center;
+}
+.billing-orders-empty p { margin: 0 0 10px; }
+.billing-orders-wrap .billing-compare__table tbody tr { transition: background 0.15s ease; }
+.billing-orders-wrap .billing-compare__table tbody tr:hover { background: rgba(59, 130, 246, 0.045); }
+.billing-orders-wrap .billing-compare__table td .badge { white-space: nowrap; }
+@media (max-width: 760px) {
+  .billing-orders-trust { align-items: flex-start; }
+  .billing-orders-empty { padding: 24px 14px; }
+}
 .billing-receipt-link { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--green); white-space: nowrap; }
 [data-theme="dark"] .billing-receipt-link { color: var(--lime); }
 .billing-receipt-link:hover { text-decoration: underline; text-underline-offset: 3px; }

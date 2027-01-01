@@ -25,6 +25,7 @@
     PRO_10: { price: "₹999", period: "/ 30 days", note: "One-time 30-day purchase · no auto-renew." },
   };
   const YEARLY_PRICE = { price: "₹1999", period: "/ year", note: "Regular ₹3000/year · save ₹1001 · one-time payment." };
+  const PLAN_TIER_LABELS = { FREE: "Free", STARTER_3: "Starter", PLUS_5: "Plus", PRO_10: "Pro" };
 
   const switchView = (name) => {
     if (!viewTitles[name]) return;
@@ -734,30 +735,40 @@
 
   /* ---------------------------- Payments & orders -------------------------- */
 
+  const setOrdersVisibility = (hasPaid) => {
+    const tableWrap = $("[data-orders-table-wrap]", shell);
+    const empty = $("[data-orders-empty]", shell);
+    if (tableWrap) tableWrap.hidden = !hasPaid;
+    if (empty) empty.hidden = hasPaid;
+  };
+
   const renderOrders = () => {
     const body = $("[data-orders-body]", shell);
     if (!body) return;
-    const orders = state.orders;
-    const paidOrders = orders.filter((order) => order.status === "PAID");
+    const paidOrders = state.orders
+      .filter((order) => order.status === "PAID")
+      .sort((left, right) => {
+        const leftTime = new Date(left.paid_at || left.created_at).getTime();
+        const rightTime = new Date(right.paid_at || right.created_at).getTime();
+        return rightTime - leftTime;
+      });
     const totalPaise = paidOrders.reduce((sum, order) => sum + Number(order.amount_paise || 0), 0);
-    const currency = paidOrders[0]?.currency || orders[0]?.currency || "INR";
+    const currency = paidOrders[0]?.currency || "INR";
     const currencySymbol = currency === "INR" ? "₹" : `${currency} `;
-    setText("[data-orders-total]", String(orders.length));
+    const planTier = effectiveTier();
+    const tierLabel = PLAN_TIER_LABELS[planTier] || planTier.replace(/_/g, " ");
+    const cycle = effectiveCycle();
+    const planLabel = !state.plan ? "—" : tierLabel === "Free" ? "Free" : `${tierLabel} · ${cycle === "yearly" ? "yearly" : "30 days"}`;
+    setText("[data-orders-total]", String(paidOrders.length));
     setText("[data-orders-paid]", paidOrders.length ? `${currencySymbol}${(totalPaise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}` : "—");
     setText("[data-orders-latest]", paidOrders.length ? formatDate(paidOrders[0].paid_at || paidOrders[0].created_at) : "—");
-    setText("[data-orders-sub]", `${paidOrders.length} paid · ${orders.length} total`);
+    setText("[data-orders-plan]", planLabel);
+    setText("[data-orders-sub]", `${paidOrders.length} paid receipt${paidOrders.length === 1 ? "" : "s"}`);
+    setOrdersVisibility(paidOrders.length > 0);
 
     body.replaceChildren();
-    if (!orders.length) {
-      const row = document.createElement("tr");
-      const cell = document.createElement("td");
-      cell.colSpan = 7;
-      cell.className = "text-center muted text-sm";
-      cell.textContent = "No payment orders yet. When a paid order is verified, its receipt appears here.";
-      row.append(cell); body.append(row);
-      return;
-    }
-    orders.forEach((order) => {
+    if (!paidOrders.length) return;
+    paidOrders.forEach((order) => {
       const row = document.createElement("tr");
       const date = document.createElement("td");
       date.textContent = formatDate(order.paid_at || order.created_at);
@@ -789,20 +800,13 @@
 
       const receipt = document.createElement("td");
       receipt.className = "text-right";
-      if (order.status === "PAID") {
-        const link = document.createElement("a");
-        link.className = "btn btn--ghost btn--sm";
-        link.href = `/api/billing/orders/${encodeURIComponent(order.order_id)}/receipt`;
-        link.innerHTML = '<svg aria-hidden="true"><use href="#i-download"/></svg>';
-        link.append(document.createTextNode(" PDF"));
-        link.setAttribute("aria-label", `Download receipt for ${order.order_id}`);
-        receipt.append(link);
-      } else {
-        const muted = document.createElement("span");
-        muted.className = "text-xs subtle";
-        muted.textContent = "—";
-        receipt.append(muted);
-      }
+      const link = document.createElement("a");
+      link.className = "btn btn--ghost btn--sm";
+      link.href = `/api/billing/orders/${encodeURIComponent(order.order_id)}/receipt`;
+      link.innerHTML = '<svg aria-hidden="true"><use href="#i-download"/></svg>';
+      link.append(document.createTextNode(" PDF"));
+      link.setAttribute("aria-label", `Download receipt for ${order.order_id}`);
+      receipt.append(link);
       row.append(receipt);
       body.append(row);
     });
@@ -822,6 +826,10 @@
       state.ordersLoaded = true;
       renderOrders();
     } catch (_error) {
+      const tableWrap = $("[data-orders-table-wrap]", shell);
+      const empty = $("[data-orders-empty]", shell);
+      if (tableWrap) tableWrap.hidden = false;
+      if (empty) empty.hidden = true;
       if (body) {
         body.replaceChildren();
         const row = document.createElement("tr");

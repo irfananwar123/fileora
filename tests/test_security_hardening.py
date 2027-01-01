@@ -684,6 +684,7 @@ class SecurityHardeningTests(unittest.TestCase):
             "FAILED",
         )
         self.assertEqual(self.db_one("SELECT plan FROM users WHERE id=?", (user_id,))["plan"], "Free")
+        self.assertEqual(self.client.get("/api/billing/orders").get_json()["orders"], [])
 
     # --- Cashfree webhook verification and isolation ----------------------
     def test_cashfree_webhook_verifies_with_get_order_and_blocks_replay(self):
