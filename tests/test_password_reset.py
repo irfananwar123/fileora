@@ -249,6 +249,33 @@ class PasswordResetTests(unittest.TestCase):
         self.assertIn("data-rule=\"case\"", register.text)
         self.assertIn("Password strength", register.text)
 
+    def test_reset_pages_disable_caching_and_never_expose_otp(self):
+        self.request_code()
+        otp = self.latest_otp()
+        verify = self.client.get("/forgot-password/verify?sent=1")
+        self.assertEqual(verify.status_code, 200)
+        for header, expected in (
+            ("Cache-Control", "no-store"),
+            ("Pragma", "no-cache"),
+            ("Referrer-Policy", "no-referrer"),
+            ("X-Robots-Tag", "noindex, nofollow"),
+        ):
+            self.assertEqual(verify.headers.get(header), expected)
+        self.assertNotIn(otp, verify.text)
+        self.assertIn("data-resend-form", verify.text)
+        self.assertIn('data-cooldown="60"', verify.text)
+        self.assertIn('data-start-cooldown="true"', verify.text)
+        self.assertIn("data-resend-status", verify.text)
+        self.assertEqual(verify.text.count("data-otp-digit"), 6)
+        call = self.otp_calls()[-1]
+        key = call["headers"].get("Idempotency-Key", "")
+        self.assertTrue(key.startswith("password-reset-"))
+        self.assertNotIn(otp, key)
+        # The request page also never carries the code and disables caching.
+        page = self.client.get("/forgot-password")
+        self.assertEqual(page.headers.get("Cache-Control"), "no-store")
+        self.assertNotIn(otp, page.text)
+
     def test_csrf_required_on_reset_endpoints(self):
         response = self.client.post("/forgot-password", data={"email": self.email})
         self.assertEqual(response.status_code, 403)

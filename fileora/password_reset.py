@@ -151,13 +151,26 @@ def _site_url() -> str:
         return ""
 
 
-def _send_resend_email(to_email: str, subject: str, html: str, text: str) -> bool:
+def _send_resend_email(
+    to_email: str,
+    subject: str,
+    html: str,
+    text: str,
+    idempotency_key: str | None = None,
+) -> bool:
     api_key = str(current_app.config.get("RESEND_API_KEY") or "").strip()
     sender = str(current_app.config.get("FILEORA_EMAIL_FROM") or "").strip()
     if not api_key or not sender:
         current_app.logger.error(
             "Password reset email is not configured (missing RESEND_API_KEY or FILEORA_EMAIL_FROM)."
         )
+        return False
+    # Reject header-injection attempts before handing addresses to the provider.
+    if any(
+        "\r" in str(value) or "\n" in str(value)
+        for value in (sender, to_email, subject)
+    ):
+        current_app.logger.error("Refused to send password reset email with invalid headers.")
         return False
     payload = {
         "from": sender,
@@ -166,13 +179,16 @@ def _send_resend_email(to_email: str, subject: str, html: str, text: str) -> boo
         "html": html,
         "text": text,
     }
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+    }
+    if idempotency_key:
+        headers["Idempotency-Key"] = idempotency_key
     try:
         response = requests.post(
             RESEND_ENDPOINT,
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json",
-            },
+            headers=headers,
             json=payload,
             timeout=RESEND_TIMEOUT_SECONDS,
         )
@@ -197,7 +213,7 @@ def _render_email(template_name: str, context: dict) -> tuple[str, str]:
     return html, text
 
 
-def _send_otp_email(user, otp: str, ttl_seconds: int) -> bool:
+def _send_otp_email(user, otp: str, ttl_seconds: int, otp_id: str = "") -> bool:
     ttl_minutes = max(1, int(ttl_seconds) // 60)
     context = {
         "name": str(user["name"] or "").strip() or "there",
@@ -212,6 +228,7 @@ def _send_otp_email(user, otp: str, ttl_seconds: int) -> bool:
         "Your Fileora password reset code",
         html,
         text,
+        idempotency_key=f"password-reset-{otp_id}" if otp_id else None,
     )
 
 
@@ -291,7 +308,7 @@ def request_password_reset(email: str, ip: str | None) -> bool:
         raise
 
     # Deliver outside the transaction so the email provider holds no DB locks.
-    sent = _send_otp_email(user, otp, ttl)
+    sent = _send_otp_email(user, otp, ttl, otp_id)
     if not sent:
         try:
             conn.execute(
@@ -442,7 +459,14 @@ def _rate_limit(config_key: str, default: int, window_key: str, window_default: 
 def _page_response(template: str, context: dict, status: int = 200, headers: dict | None = None):
     response = current_app.make_response(render_template(template, **context))
     response.status_code = status
-    for key, value in (headers or {}).items():
+    security_headers = {
+        "Cache-Control": "no-store",
+        "Pragma": "no-cache",
+        "Referrer-Policy": "no-referrer",
+        "X-Robots-Tag": "noindex, nofollow",
+    }
+    security_headers.update(headers or {})
+    for key, value in security_headers.items():
         response.headers[key] = value
     return response
 
@@ -579,6 +603,7 @@ def verify_reset():
             "sent": sent,
             "ttl_minutes": max(1, _config_int("PASSWORD_RESET_OTP_TTL", 600) // 60),
             "max_attempts": max(1, min(10, _config_int("PASSWORD_RESET_MAX_ATTEMPTS", 5))),
+            "cooldown_seconds": max(0, _config_int("PASSWORD_RESET_RESEND_COOLDOWN", 60)),
         },
         status,
         headers,

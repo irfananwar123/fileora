@@ -289,6 +289,56 @@
 
   document.querySelectorAll("[data-otp]").forEach(initOtp);
 
+  // Resend cooldown mirrors the server-side cooldown so the button never
+  // encourages rapid repeated requests. No code is ever printed or logged.
+  document.querySelectorAll("[data-resend-form]").forEach(function (form) {
+    var button = form.querySelector("[data-resend-button]");
+    var label = form.querySelector("[data-resend-label]");
+    var status = document.querySelector("[data-resend-status]");
+    var cooldown = parseInt(form.getAttribute("data-cooldown") || "0", 10);
+    if (!button || !label || !(cooldown > 0)) return;
+    var remaining = form.getAttribute("data-start-cooldown") === "true" ? cooldown : 0;
+    var timer = null;
+
+    function render() {
+      if (remaining > 0) {
+        button.disabled = true;
+        button.setAttribute("aria-disabled", "true");
+        label.textContent = "Send a new code in " + remaining + "s";
+        if (status) {
+          status.textContent = "New code sent. You can request another in " + remaining + " seconds.";
+        }
+      } else {
+        button.disabled = false;
+        button.removeAttribute("aria-disabled");
+        label.textContent = "Send a new code";
+        if (status) status.textContent = "";
+      }
+    }
+
+    function tick() {
+      remaining -= 1;
+      render();
+      if (remaining <= 0) {
+        window.clearInterval(timer);
+        timer = null;
+      }
+    }
+
+    form.addEventListener("submit", function (event) {
+      if (button.disabled) {
+        event.preventDefault();
+        return;
+      }
+      remaining = cooldown;
+      render();
+      if (!timer) timer = window.setInterval(tick, 1000);
+    });
+
+    render();
+    if (remaining > 0) timer = window.setInterval(tick, 1000);
+  });
+
   document.querySelectorAll("form[data-loading-on-submit]").forEach(function (form) {
     form.addEventListener("submit", function () {
       if (form.getAttribute("data-loading") === "1") return;

@@ -14,7 +14,7 @@
     payments: "Payments & receipts",
     settings: "Settings",
   };
-  const state = { plan: null, user: null, orders: [], ordersLoaded: false };
+  const state = { plan: null, user: null, orders: [], ordersLoaded: false, activityLoaded: false };
   let busyCheckout = null;
   let ordersLoading = false;
 
@@ -41,18 +41,25 @@
     const title = $("[data-page-title]", shell);
     if (title) title.textContent = viewTitles[name];
     if (window.location.hash !== `#${name}`) window.history.replaceState({}, "", `#${name}`);
-    if (name === "settings") $("#settings", shell)?.scrollIntoView({ behavior: "smooth", block: "start" });
     if (name === "payments" && !state.ordersLoaded) loadOrders();
+  };
+
+  const setSidebarOpen = (open) => {
+    shell.classList.toggle("sidebar-open", open);
+    $("[data-sidebar-toggle]", shell)?.setAttribute("aria-expanded", String(open));
   };
 
   $$("[data-view-target]", shell).forEach((button) => button.addEventListener("click", () => {
     switchView(button.dataset.viewTarget);
-    if (shell.classList.contains("sidebar-open")) shell.classList.remove("sidebar-open");
+    setSidebarOpen(false);
   }));
 
   const toggle = $("[data-sidebar-toggle]", shell);
-  toggle?.addEventListener("click", () => shell.classList.toggle("sidebar-open"));
-  $("[data-sidebar-close]", shell)?.addEventListener("click", () => shell.classList.remove("sidebar-open"));
+  toggle?.addEventListener("click", () => setSidebarOpen(!shell.classList.contains("sidebar-open")));
+  $("[data-sidebar-close]", shell)?.addEventListener("click", () => setSidebarOpen(false));
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") setSidebarOpen(false);
+  });
 
   const formatBytes = (bytes) => {
     if (!bytes) return "0 B";
@@ -66,6 +73,31 @@
   const formatDateLong = (iso) => {
     const date = new Date(iso);
     return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  };
+  const formatNumber = (value) => Number(value || 0).toLocaleString();
+  const relativeTime = (iso) => {
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return "—";
+    const seconds = Math.round((date.getTime() - Date.now()) / 1000);
+    const units = [
+      ["year", 31536000], ["month", 2592000], ["week", 604800],
+      ["day", 86400], ["hour", 3600], ["minute", 60],
+    ];
+    for (const [unit, size] of units) {
+      if (Math.abs(seconds) >= size) {
+        if (typeof Intl !== "undefined" && Intl.RelativeTimeFormat) {
+          return new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(Math.round(seconds / size), unit);
+        }
+        return formatDate(iso);
+      }
+    }
+    return "just now";
+  };
+  const emptyNode = (message) => {
+    const node = document.createElement("div");
+    node.className = "dash-empty";
+    node.textContent = message;
+    return node;
   };
   const statusClass = (status) => ({
     COMPLETED: "success", FAILED: "danger", PROCESSING: "warning", VALIDATING: "warning", CANCELLED: "neutral",
@@ -136,31 +168,219 @@
   };
   const meterPercent = (used, limit) => (limit === null || limit === undefined ? 100 : Math.min(100, Math.round((used / Math.max(1, limit)) * 100)));
 
+  const renderActivityChart = (daily) => {
+    const root = $("[data-activity-chart]", shell);
+    if (!root) return;
+    const days = Array.isArray(daily) ? daily : [];
+    const weekTotal = days.reduce((sum, day) => sum + Number(day.total || 0), 0);
+    setText("[data-week-total]", `${formatNumber(weekTotal)} this week`);
+    root.replaceChildren();
+    if (!days.length) {
+      root.append(emptyNode("No activity data is available yet."));
+      return;
+    }
+    const max = Math.max(1, ...days.map((day) => Number(day.total || 0)));
+    days.forEach((day) => {
+      const total = Math.max(0, Number(day.total || 0));
+      const completed = Math.max(0, Number(day.completed || 0));
+      const failed = Math.max(0, Number(day.failed || 0));
+      const other = Math.max(0, total - completed - failed);
+      const col = document.createElement("div");
+      col.className = "dash-chart__col";
+      const dateValue = String(day.date || "");
+      let label = dateValue.slice(5) || "—";
+      const parsed = new Date(`${dateValue}T00:00:00`);
+      if (!Number.isNaN(parsed.getTime()) && dateValue) {
+        label = parsed.toLocaleDateString(undefined, { weekday: "short" });
+      }
+      col.title = `${dateValue || "Day"}: ${completed} completed, ${failed} failed, ${other} other`;
+      col.setAttribute("aria-label", col.title);
+
+      const track = document.createElement("div");
+      track.className = "dash-chart__track";
+      const stack = document.createElement("div");
+      stack.className = "dash-chart__stack";
+      const addSegment = (className, count) => {
+        if (count <= 0) return;
+        const segment = document.createElement("span");
+        segment.className = `dash-chart__seg ${className}`;
+        segment.style.flexGrow = String(count);
+        stack.append(segment);
+      };
+      addSegment("dash-chart__seg--done", completed);
+      addSegment("dash-chart__seg--failed", failed);
+      addSegment("dash-chart__seg--other", other);
+      if (total > 0 && total < max) {
+        const spacer = document.createElement("span");
+        spacer.style.flexGrow = String(max - total);
+        spacer.setAttribute("aria-hidden", "true");
+        stack.append(spacer);
+      }
+      if (!total) {
+        const baseline = document.createElement("span");
+        baseline.className = "dash-chart__seg dash-chart__seg--other";
+        baseline.style.flexGrow = "0";
+        baseline.style.minHeight = "3px";
+        baseline.style.opacity = "0.45";
+        stack.append(baseline);
+      }
+      track.append(stack);
+      col.append(track);
+
+      const count = document.createElement("span");
+      count.className = "dash-chart__count";
+      count.textContent = String(total);
+      col.append(count);
+
+      const labelNode = document.createElement("span");
+      labelNode.className = "dash-chart__label";
+      labelNode.textContent = label;
+      col.append(labelNode);
+      root.append(col);
+    });
+  };
+
+  const renderTopTools = (tools) => {
+    const root = $("[data-top-tools]", shell);
+    if (!root) return;
+    const items = Array.isArray(tools) ? tools : [];
+    root.replaceChildren();
+    if (!items.length) {
+      root.append(emptyNode("No tools used yet. Run a conversion and your most-used tools will appear here."));
+      return;
+    }
+    const max = Math.max(1, ...items.map((tool) => Number(tool.total || 0)));
+    items.forEach((tool, index) => {
+      const row = document.createElement(tool.toolId ? "a" : "div");
+      row.className = "dash-tool";
+      if (tool.toolId) {
+        row.href = `/tools/${encodeURIComponent(tool.toolId)}`;
+        row.setAttribute("aria-label", `Open ${tool.name || tool.toolId}`);
+      }
+      const rank = document.createElement("span");
+      rank.className = "dash-tool__rank";
+      rank.textContent = `#${index + 1}`;
+      const body = document.createElement("span");
+      body.className = "dash-tool__body";
+      const name = document.createElement("span");
+      name.className = "dash-tool__name";
+      name.textContent = tool.name || tool.toolId || "Unknown tool";
+      const bar = document.createElement("span");
+      bar.className = "dash-tool__bar";
+      const fill = document.createElement("span");
+      fill.style.width = `${Math.max(6, Math.round((Number(tool.total || 0) / max) * 100))}%`;
+      bar.append(fill);
+      body.append(name, bar);
+      const meta = document.createElement("span");
+      meta.className = "dash-tool__meta";
+      const total = document.createElement("strong");
+      total.textContent = formatNumber(tool.total);
+      meta.append(total, document.createTextNode(`${formatNumber(tool.completed)} completed`));
+      row.append(rank, body, meta);
+      root.append(row);
+    });
+  };
+
   const setStats = (data) => {
+    const total = Number(data.total || 0);
+    const completed = Number(data.completed || 0);
+    const failed = Number(data.failed || 0);
+    const active = Number(data.active || 0);
+    const successRate = Number(data.successRate || 0);
     const values = {
-      total: String(data.total || 0),
-      completed: String(data.completed || 0),
-      failed: String(data.failed || 0),
+      total: formatNumber(total),
+      completed: formatNumber(completed),
+      failed: formatNumber(failed),
       output: formatBytes(data.outputBytes || 0),
     };
     Object.entries(values).forEach(([key, value]) => {
       const node = $(`[data-stat="${key}"]`, shell);
       if (node) node.textContent = value;
     });
+    setText("[data-stat-note='total']", `${formatBytes(data.inputBytes || 0)} uploaded all time`);
+    setText("[data-stat-note='completed']", `${successRate}% success rate`);
+    setText("[data-stat-note='failed']", active ? `${formatNumber(active)} in progress` : "No jobs in progress");
+    setText("[data-stat-note='output']", `${formatNumber(failed)} failed · ${formatNumber(completed)} completed`);
+    setText("[data-success-rate]", `${successRate}%`);
+    renderActivityChart(data.daily);
+    renderTopTools(data.byTool);
     if (!state.plan) {
       setText("[data-plan]", `${data.plan || "Free"} plan`);
-      setText("[data-usage-count]", `${data.completed || 0} completed`);
-      setWidth("[data-usage-bar]", Math.min(100, (data.total || 0) * 2));
+      setText("[data-usage-count]", `${formatNumber(completed)} completed`);
+      setWidth("[data-usage-bar]", Math.min(100, total * 2));
     }
   };
 
   const loadStats = async () => {
     try {
-      const response = await fetch("/api/me/stats", { headers: { Accept: "application/json" } });
+      const response = await fetch("/api/me/stats", { headers: { Accept: "application/json" }, cache: "no-store" });
       if (!response.ok) throw new Error("Stats unavailable");
       setStats(await response.json());
     } catch (_error) {
+      const chart = $("[data-activity-chart]", shell);
+      const tools = $("[data-top-tools]", shell);
+      if (chart) chart.replaceChildren(emptyNode("Activity insights are temporarily unavailable."));
+      if (tools) tools.replaceChildren(emptyNode("Tool insights are temporarily unavailable."));
       window.Fileora?.toast("Could not load your statistics.", "error", "Dashboard");
+    }
+  };
+
+  const renderActivity = (events) => {
+    const root = $("[data-activity-list]", shell);
+    if (!root) return;
+    const items = Array.isArray(events) ? events : [];
+    root.replaceChildren();
+    if (!items.length) {
+      root.append(emptyNode("No account activity yet. Security events will appear here."));
+      setText("[data-last-password-change]", "No password change recorded");
+      return;
+    }
+    items.forEach((item) => {
+      const type = String(item.type || "event");
+      const row = document.createElement("div");
+      row.className = "dash-activity__item";
+      const dot = document.createElement("span");
+      dot.className = "dash-activity__dot";
+      if (/^(password|sessions|profile|login|logout|security|mfa)/.test(type)) dot.classList.add("is-security");
+      else if (/(fail|error|ban|revok|warn|block)/.test(type)) dot.classList.add("is-warning");
+      const body = document.createElement("div");
+      body.className = "dash-activity__body";
+      const title = document.createElement("div");
+      title.className = "dash-activity__title";
+      title.textContent = item.message || type.replace(/_/g, " ");
+      const meta = document.createElement("div");
+      meta.className = "dash-activity__meta";
+      const typeLabel = document.createElement("span");
+      typeLabel.textContent = type.replace(/_/g, " ");
+      const time = document.createElement("time");
+      if (item.createdAt) time.dateTime = String(item.createdAt);
+      time.title = formatDateLong(item.createdAt);
+      time.textContent = relativeTime(item.createdAt);
+      meta.append(typeLabel, document.createTextNode("·"), time);
+      if (item.ip) {
+        const ip = document.createElement("code");
+        ip.textContent = item.ip;
+        meta.append(document.createTextNode("·"), ip);
+      }
+      body.append(title, meta);
+      row.append(dot, body);
+      root.append(row);
+    });
+    const changed = items.find((item) => item.type === "password_changed" || item.type === "password_reset");
+    setText("[data-last-password-change]", changed ? formatDateLong(changed.createdAt) : "No password change recorded");
+  };
+
+  const loadActivity = async (silent = false) => {
+    try {
+      const response = await fetch("/api/me/activity", { headers: { Accept: "application/json" }, cache: "no-store" });
+      if (!response.ok) throw new Error("Activity unavailable");
+      const data = await response.json();
+      state.activityLoaded = true;
+      renderActivity(data.events);
+    } catch (_error) {
+      const root = $("[data-activity-list]", shell);
+      if (root) root.replaceChildren(emptyNode("Account activity is temporarily unavailable."));
+      if (!silent) window.Fileora?.toast("Could not load account activity.", "error", "Dashboard");
     }
   };
 
@@ -224,13 +444,70 @@
     }
   };
 
+  const csvCell = (value) => `"${String(value ?? "").replace(/"/g, '""').replace(/\r?\n/g, " ")}"`;
+  const downloadBlob = (blob, filename) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const exportHistoryCsv = async () => {
+    const button = $("[data-history-export]", shell);
+    if (!button || button.disabled) return;
+    button.disabled = true;
+    button.classList.add("is-loading");
+    try {
+      const jobs = [];
+      let cursor = null;
+      let pages = 0;
+      const params = new URLSearchParams({ per_page: "100", status: history.status });
+      if (history.query) params.set("q", history.query);
+      do {
+        if (cursor) params.set("cursor", cursor);
+        else params.delete("cursor");
+        const response = await fetch(`/api/me/jobs?${params}`, { headers: { Accept: "application/json" } });
+        if (!response.ok) throw new Error("Export unavailable");
+        const data = await response.json();
+        if (Array.isArray(data.jobs)) jobs.push(...data.jobs);
+        cursor = data.nextCursor || null;
+        pages += 1;
+      } while (cursor && pages < 20);
+      const header = ["Created", "Tool", "Status", "Source files", "Input bytes", "Output bytes", "Output name", "Download URL"];
+      const rows = jobs.map((job) => [
+        job.created_at || "",
+        job.tool_name || job.tool || "",
+        job.status || "",
+        (job.source_names || []).join("; "),
+        Number(job.total_bytes || 0),
+        Number(job.output_bytes || 0),
+        job.output_name || "",
+        job.download_url || "",
+      ]);
+      const csv = [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
+      const stamp = new Date().toISOString().slice(0, 10);
+      downloadBlob(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }), `fileora-conversions-${stamp}.csv`);
+      window.Fileora?.toast(`Exported ${jobs.length} conversion${jobs.length === 1 ? "" : "s"}.`, "success", "Export");
+    } catch (_error) {
+      window.Fileora?.toast("Could not export conversion history.", "error", "Export");
+    } finally {
+      button.disabled = false;
+      button.classList.remove("is-loading");
+    }
+  };
+
   let searchTimer;
   $("[data-history-search]", shell)?.addEventListener("input", (event) => {
     window.clearTimeout(searchTimer);
     searchTimer = window.setTimeout(() => { history.query = event.target.value.trim(); history.page = 1; loadHistory(); }, 250);
   });
   $("[data-history-status]", shell)?.addEventListener("change", (event) => { history.status = event.target.value; history.page = 1; loadHistory(); });
-  $("[data-history-refresh]", shell)?.addEventListener("click", () => { loadStats(); loadRecent(); loadHistory(); });
+  $("[data-history-refresh]", shell)?.addEventListener("click", () => { loadStats(); loadRecent(); loadHistory(); loadActivity(true); });
+  $("[data-history-export]", shell)?.addEventListener("click", () => void exportHistoryCsv());
   $("[data-history-prev]", shell)?.addEventListener("click", () => { if (history.page > 1) { history.page -= 1; loadHistory(); } });
   $("[data-history-next]", shell)?.addEventListener("click", () => { history.page += 1; loadHistory(); });
 
@@ -591,6 +868,26 @@
     return data;
   };
 
+  const revokeButton = $("[data-revoke-sessions]", shell);
+  revokeButton?.addEventListener("click", async () => {
+    if (revokeButton.disabled) return;
+    if (typeof window.confirm === "function" && !window.confirm("Sign out every other browser and mobile app? Your current browser will stay signed in.")) return;
+    const status = $("[data-revoke-status]", shell);
+    if (status) status.textContent = "Signing out other sessions…";
+    revokeButton.classList.add("is-loading");
+    try {
+      const data = await submitJson("/api/account/sessions/revoke", {});
+      if (status) status.textContent = `Other sessions signed out ${formatDate(data.revokedAt || new Date().toISOString())}`;
+      window.Fileora?.toast("All other sessions were signed out.", "success", "Security");
+      await loadActivity(true);
+    } catch (error) {
+      if (status) status.textContent = error instanceof Error ? error.message : "Could not sign out other sessions.";
+      window.Fileora?.toast(error instanceof Error ? error.message : "Could not sign out other sessions.", "error", "Security");
+    } finally {
+      revokeButton.classList.remove("is-loading");
+    }
+  });
+
   const profileForm = $("[data-profile-form]", shell);
   profileForm?.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -612,6 +909,7 @@
       setText("[data-plan-email]", data.user.email);
       $$("[data-avatar], [data-avatar-large]", shell).forEach((node) => { node.textContent = data.user.name.slice(0, 1).toUpperCase(); });
       window.Fileora?.toast("Profile updated.", "success", "Saved");
+      loadActivity(true);
     } catch (err) {
       error.textContent = err.message; error.hidden = false;
     } finally { button.classList.remove("is-loading"); }
@@ -630,9 +928,38 @@
       });
       passwordForm.reset();
       window.Fileora?.toast("Password updated.", "success", "Saved");
+      loadActivity(true);
     } catch (err) {
       error.textContent = err.message; error.hidden = false;
     } finally { button.classList.remove("is-loading"); }
+  });
+
+  const refreshAll = () => Promise.allSettled([
+    loadSession(),
+    loadStats(),
+    loadRecent(),
+    loadHistory(),
+    loadActivity(true),
+    state.ordersLoaded ? loadOrders(true) : Promise.resolve(),
+  ]);
+
+  const refreshButton = $("[data-dashboard-refresh]", shell);
+  refreshButton?.addEventListener("click", async () => {
+    if (refreshButton.disabled) return;
+    refreshButton.disabled = true;
+    refreshButton.classList.add("is-loading");
+    try {
+      await refreshAll();
+      window.Fileora?.toast("Dashboard refreshed.", "success", "Dashboard");
+    } finally {
+      refreshButton.disabled = false;
+      refreshButton.classList.remove("is-loading");
+    }
+  });
+
+  window.addEventListener("hashchange", () => {
+    const next = window.location.hash.replace("#", "");
+    if (viewTitles[next]) switchView(next);
   });
 
   const initial = window.location.hash.replace("#", "");
@@ -641,4 +968,5 @@
   loadStats();
   loadRecent();
   loadHistory();
+  loadActivity();
 })();

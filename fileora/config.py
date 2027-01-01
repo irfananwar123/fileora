@@ -104,6 +104,8 @@ class Config:
     BILLING_STATUS_RATE_WINDOW = max(1, int(os.environ.get("FILEORA_BILLING_STATUS_RATE_WINDOW", "60")))
     PASSWORD_CHANGE_RATE_LIMIT = max(1, int(os.environ.get("FILEORA_PASSWORD_CHANGE_RATE_LIMIT", "10")))
     PASSWORD_CHANGE_RATE_WINDOW = max(1, int(os.environ.get("FILEORA_PASSWORD_CHANGE_RATE_WINDOW", "300")))
+    SESSION_REVOKE_RATE_LIMIT = max(1, int(os.environ.get("FILEORA_SESSION_REVOKE_RATE_LIMIT", "5")))
+    SESSION_REVOKE_RATE_WINDOW = max(1, int(os.environ.get("FILEORA_SESSION_REVOKE_RATE_WINDOW", "300")))
     # Forgot-password OTP delivery through Resend. Secrets come from the
     # environment and are never logged; expires/cooldown/attempts are enforced
     # server-side and can be tuned without a code change.

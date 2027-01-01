@@ -9,7 +9,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, current_app, jsonify, request, session
 
 from .billing import (
     BillingConfigError,
@@ -66,7 +66,7 @@ from .security import (
     validate_password,
     verify_password,
 )
-from .tools import CATEGORIES, GUEST_TOOL_IDS, public_tools
+from .tools import CATEGORIES, GUEST_TOOL_IDS, TOOL_MAP, public_tools
 
 api_bp = Blueprint("api", __name__)
 
@@ -273,18 +273,149 @@ def my_stats():
         """SELECT COUNT(*) AS total,
            SUM(CASE WHEN status='COMPLETED' THEN 1 ELSE 0 END) AS completed,
            SUM(CASE WHEN status='FAILED' THEN 1 ELSE 0 END) AS failed,
-           SUM(CASE WHEN status IN ('VALIDATING','PROCESSING') THEN 1 ELSE 0 END) AS active,
+           SUM(CASE WHEN status IN ('QUEUED','VALIDATING','PROCESSING','FINALIZING') THEN 1 ELSE 0 END) AS active,
            COALESCE(SUM(total_bytes),0) AS input_bytes,
            COALESCE(SUM(output_bytes),0) AS output_bytes
            FROM jobs WHERE user_id=?""",
         (user["id"],),
     )
+    total = _int(row["total"])
+    completed = _int(row["completed"])
+    failed = _int(row["failed"])
+    finished = completed + failed
+    success_rate = round((completed / finished) * 100) if finished else 0
+
+    tool_rows = query_all(
+        conn,
+        """SELECT tool_id, COUNT(*) AS total,
+                  SUM(CASE WHEN status='COMPLETED' THEN 1 ELSE 0 END) AS completed
+           FROM jobs WHERE user_id=?
+           GROUP BY tool_id ORDER BY total DESC, tool_id ASC LIMIT 5""",
+        (user["id"],),
+    )
+    by_tool = []
+    for item in tool_rows:
+        tool_id = str(item["tool_id"] or "")
+        info = TOOL_MAP.get(tool_id) or {}
+        by_tool.append({
+            "toolId": tool_id,
+            "name": str(info.get("name") or tool_id or "Unknown tool"),
+            "total": _int(item["total"]),
+            "completed": _int(item["completed"]),
+        })
+
+    today = datetime.now(timezone.utc).date()
+    start_date = today - timedelta(days=6)
+    start_iso = datetime.combine(
+        start_date, datetime.min.time(), tzinfo=timezone.utc
+    ).isoformat(timespec="seconds")
+    day_rows = query_all(
+        conn,
+        "SELECT substr(created_at, 1, 10) AS day, status FROM jobs "
+        "WHERE user_id=? AND created_at>=?",
+        (user["id"], start_iso),
+    )
+    buckets = {
+        (start_date + timedelta(days=offset)).isoformat(): {
+            "total": 0, "completed": 0, "failed": 0,
+        }
+        for offset in range(7)
+    }
+    for item in day_rows:
+        bucket = buckets.get(str(item["day"] or "")[:10])
+        if bucket is None:
+            continue
+        bucket["total"] += 1
+        if item["status"] == "COMPLETED":
+            bucket["completed"] += 1
+        elif item["status"] == "FAILED":
+            bucket["failed"] += 1
+    daily = [{"date": day, **values} for day, values in buckets.items()]
+
     return jsonify({
-        "total": row["total"], "completed": row["completed"] or 0,
-        "failed": row["failed"] or 0, "active": row["active"] or 0,
+        "total": total, "completed": completed,
+        "failed": failed, "active": _int(row["active"]),
         "inputBytes": _int(row["input_bytes"]), "outputBytes": _int(row["output_bytes"]),
         "plan": user["plan"],
+        "successRate": success_rate,
+        "byTool": by_tool,
+        "daily": daily,
     })
+
+
+def _masked_ip(value) -> str:
+    """Return a privacy-preserving display form of an IP address."""
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    if ":" in text:
+        groups = text.split(":")
+        return ":".join(groups[:2] + ["*"]) if len(groups) > 2 else "*"
+    parts = text.split(".")
+    if len(parts) == 4:
+        return f"{parts[0]}.{parts[1]}.{parts[2]}.*"
+    return "*"
+
+
+@api_bp.get("/me/activity")
+@login_required
+def my_activity():
+    """Recent account security activity for the signed-in user only."""
+    user = current_user()
+    rows = query_all(
+        get_db(),
+        "SELECT type,message,ip,created_at FROM events "
+        "WHERE user_id=? ORDER BY created_at DESC, id DESC LIMIT 15",
+        (user["id"],),
+    )
+    return jsonify({
+        "events": [
+            {
+                "type": item["type"],
+                "message": item["message"],
+                "ip": _masked_ip(item["ip"]),
+                "createdAt": item["created_at"],
+            }
+            for item in rows
+        ]
+    })
+
+
+@api_bp.post("/account/sessions/revoke")
+@login_required
+def revoke_other_sessions():
+    """Sign out every other browser and mobile session, keeping this one."""
+    user = current_user()
+    retry = user_retry_after(
+        current_app.config,
+        "session-revoke",
+        user["id"],
+        int(current_app.config.get("SESSION_REVOKE_RATE_LIMIT", 5)),
+        int(current_app.config.get("SESSION_REVOKE_RATE_WINDOW", 300)),
+    )
+    if retry is not None:
+        return _too_many_requests(
+            retry,
+            "Too many session changes. Please wait a few minutes and try again.",
+        )
+    conn = get_db()
+    now = utcnow()
+    conn.execute(
+        "UPDATE users SET session_version=COALESCE(session_version, 0) + 1 WHERE id=?",
+        (user["id"],),
+    )
+    row = query_one(conn, "SELECT session_version FROM users WHERE id=?", (user["id"],))
+    new_version = int(row["session_version"] or 0) if row else 0
+    conn.execute(
+        "UPDATE mobile_sessions SET revoked_at=?, revoked_reason='sessions_revoked' "
+        "WHERE user_id=? AND revoked_at IS NULL",
+        (now, user["id"]),
+    )
+    log_event(conn, "sessions_revoked", "Signed out all other sessions", user["id"], request.remote_addr)
+    conn.commit()
+    # Keep the current browser signed in while every other cookie becomes stale.
+    session["sv"] = new_version
+    return jsonify({"ok": True, "revokedAt": now})
 
 
 @api_bp.get("/me/jobs")
