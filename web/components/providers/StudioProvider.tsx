@@ -31,6 +31,7 @@ import {
 } from "@/lib/client/serverJobs";
 import { mobileLogin, mobileLogout, mobileRegister } from "@/lib/client/mobileAuth";
 import { isNativeApp, navigateTo } from "@/lib/client/runtime";
+import { adBlockDetector } from "@/lib/client/adblockDetector";
 import type { ResultFile } from "@/lib/types";
 
 export type QueueStatus = "queued" | "processing" | "done" | "error";
@@ -293,7 +294,11 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     form.submit();
   }, [csrfToken, nativeApp, toast]);
 
-  const openAuth = useCallback(() => setAuthOpen(true), []);
+  const openAuth = useCallback(() => {
+    // The non-dismissible ad-block gate owns the screen while a blocker is on.
+    if (adBlockDetector.getSnapshot().blocked) return;
+    setAuthOpen(true);
+  }, []);
   const closeAuth = useCallback(() => setAuthOpen(false), []);
   const openSignInGate = useCallback((request: SignInGateRequest) => {
     setSignInGate({ ...request, fileNames: request.files.map((file) => file.name) });
@@ -303,6 +308,11 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     setSignInGate(null);
   }, []);
   const signIn = useCallback(async (email: string, password: string) => {
+    // Ad-block gate: free/guest sessions cannot authenticate while a blocker
+    // is active. Paid sessions have the detector disarmed and pass through.
+    if (!(await adBlockDetector.ensureAllowed())) {
+      throw new Error("Ad blocker detected. Disable it for this site, then try again.");
+    }
     const user = await mobileLogin(email, password);
     clearServerSessionCache();
     setAccount(user);
@@ -312,6 +322,9 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     setAuthOpen(false);
   }, []);
   const signUp = useCallback(async (name: string, email: string, password: string) => {
+    if (!(await adBlockDetector.ensureAllowed())) {
+      throw new Error("Ad blocker detected. Disable it for this site, then try again.");
+    }
     const user = await mobileRegister(name, email, password);
     clearServerSessionCache();
     setAccount(user);

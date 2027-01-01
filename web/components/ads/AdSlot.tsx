@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ArrowRight, Sparkles } from "lucide-react";
 import { useStudio } from "@/components/providers/StudioProvider";
 import { mobileFetch } from "@/lib/client/mobileAuth";
+import { ADSENSE_CLIENT } from "@/lib/client/adblockDetector";
 
 type AdConfig = {
   showAds: boolean;
@@ -21,6 +22,12 @@ type AdSlotProps = {
 let configPromise: Promise<AdConfig | null> | null = null;
 let adsenseLoaded = false;
 
+declare global {
+  interface Window {
+    __fileoraAdsenseLoaded?: boolean;
+  }
+}
+
 function loadConfig(): Promise<AdConfig | null> {
   if (!configPromise) {
     configPromise = mobileFetch("/api/ads", { cache: "no-store" }, { authenticated: false })
@@ -32,11 +39,29 @@ function loadConfig(): Promise<AdConfig | null> {
 
 function loadAdsense(client: string): void {
   if (adsenseLoaded || typeof document === "undefined") return;
+  // AutoAds or another slot may already have injected the exact loader. Never
+  // append a second adsbygoogle.js script.
+  const existing = document.querySelector<HTMLScriptElement>(
+    `script[src^="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"]`,
+  );
+  if (existing || window.__fileoraAdsenseLoaded) {
+    adsenseLoaded = true;
+    window.__fileoraAdsenseLoaded = true;
+    return;
+  }
   adsenseLoaded = true;
+  window.__fileoraAdsenseLoaded = true;
   const script = document.createElement("script");
   script.async = true;
   script.crossOrigin = "anonymous";
-  script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(client)}`;
+  script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(client || ADSENSE_CLIENT)}`;
+  script.onload = () => window.dispatchEvent(new Event("fileora:adsense-load"));
+  script.onerror = () => {
+    adsenseLoaded = false;
+    window.__fileoraAdsenseLoaded = false;
+    window.dispatchEvent(new Event("fileora:adsense-error"));
+    script.remove();
+  };
   document.head.appendChild(script);
 }
 
@@ -64,7 +89,7 @@ export default function AdSlot({ placement, format = "leaderboard" }: AdSlotProp
 
   const slotId =
     placement === "home-banner" || placement === "native" ? config?.slots.home : config?.slots.tool;
-  const adsenseClient = config?.adsenseClient ?? "";
+  const adsenseClient = config?.adsenseClient || ADSENSE_CLIENT;
   const useAdsense = Boolean(adsenseClient && slotId);
 
   useEffect(() => {

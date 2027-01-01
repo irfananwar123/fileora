@@ -295,14 +295,21 @@ def create_app(config_object=None) -> Flask:
 
     @app.context_processor
     def inject_globals():
+        from .ads import ad_context
         from .security import current_user
         from .tools import CATEGORIES, TOOLS
 
+        user = current_user()
+        ads = ad_context(user)
         return {
-            "current_user": current_user(),
+            "current_user": user,
             "csrf_token_value": csrf_token(),
             "all_tools": TOOLS,
             "all_categories": CATEGORIES,
+            "ad_free": ads["ad_free"],
+            "show_ads": ads["show_ads"],
+            "adsense_client": ads["adsense_client"],
+            "adsense_src": ads["adsense_src"],
         }
 
     @app.after_request

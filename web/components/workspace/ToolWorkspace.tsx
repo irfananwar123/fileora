@@ -47,6 +47,7 @@ import {
   type Tool,
 } from "@/lib/tools";
 import { fetchSampleFile, stashPendingFiles } from "@/lib/client/fileStore";
+import { adBlockDetector } from "@/lib/client/adblockDetector";
 import { getPdfPageCount, getPdfPreview } from "@/lib/pdf/pdfjs";
 import {
   compressPdf,
@@ -263,6 +264,9 @@ export default function ToolWorkspace({
   const addFiles = useCallback(
     (incoming: File[]) => {
       if (!incoming.length) return;
+      // Ad-block gate owns the screen while a blocker is active; do not stage
+      // files or open the sign-in gate underneath it.
+      if (adBlockDetector.getSnapshot().blocked) return;
       if (phaseRef.current === "processing") {
         toast("Hold on - let this run finish first.", "error");
         return;
@@ -332,6 +336,9 @@ export default function ToolWorkspace({
 
   const run = useCallback(async () => {
     if (phaseRef.current === "processing") return;
+    // Block tool execution for free/guest sessions with an active blocker.
+    // Paid sessions have the detector disarmed and resolve immediately.
+    if (!(await adBlockDetector.ensureAllowed())) return;
     if (!files.length) {
       toast("Add a file first.", "error");
       return;

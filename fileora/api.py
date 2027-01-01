@@ -38,6 +38,7 @@ from .billing import (
     YEARLY_DURATION_DAYS,
 )
 from .db import get_db, log_event, query_all, query_one, setting, utcnow
+from .ads import DEFAULT_ADSENSE_CLIENT
 from .entitlements import (
     MANUAL_SUBSCRIPTION_SOURCES,
     PAYMENT_PROVIDER_SOURCES,
@@ -156,7 +157,10 @@ def ads():
         {
             "showAds": True,
             "reason": "free",
-            "adsenseClient": values.get("ad_adsense_client", ""),
+            # Always expose a usable publisher ID; the operator setting wins
+            # when present, otherwise the canonical Fileora account is used.
+            "adsenseClient": (values.get("ad_adsense_client") or "").strip()
+            or DEFAULT_ADSENSE_CLIENT,
             "slots": {
                 "home": values.get("ad_adsense_slot_home", ""),
                 "tool": values.get("ad_adsense_slot_tool", ""),

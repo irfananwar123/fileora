@@ -112,7 +112,7 @@ export default function MobileAuthDialog() {
         if (event.target === event.currentTarget && !busy) closeAuth();
       }}
     >
-      <form className="upgrade-modal mobile-auth" onSubmit={submit} noValidate>
+      <form className="upgrade-modal mobile-auth" onSubmit={submit} noValidate data-adblock-protect="true">
         <button
           type="button"
           className="icon-btn upgrade-modal__close"

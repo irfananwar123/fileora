@@ -290,6 +290,11 @@
   };
 
   const startJob = async () => {
+    // Ad-block gate: never start a server job while a blocker is active.
+    if (window.FileoraGuard && typeof window.FileoraGuard.ensure === "function") {
+      const allowed = await window.FileoraGuard.ensure();
+      if (!allowed) return;
+    }
     if (!state.files.length || state.submitting || ACTIVE_PHASES.has(state.phase)) return;
     if (state.files.some((record) => !record.info)) return;
     state.submitting = true;

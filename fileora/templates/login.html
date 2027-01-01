@@ -72,7 +72,7 @@
         <div class="notice notice--error auth-error" role="alert">{{ icon('alert') }}<span>{{ error }}</span></div>
       {% endif %}
 
-      <div class="auth-social" data-google-auth
+      <div class="auth-social" data-google-auth data-adblock-protect
            data-google-client-id="{{ google_client_id }}"
            data-google-nonce="{{ google_nonce }}"
            data-google-next="{{ next }}"
@@ -84,7 +84,7 @@
       </div>
       <div class="auth-divider" aria-hidden="true"><span>or continue with email</span></div>
 
-      <form class="auth-card__form" method="post" action="{{ url_for('routes.login') }}" data-loading-on-submit>
+      <form class="auth-card__form" method="post" action="{{ url_for('routes.login') }}" data-loading-on-submit data-adblock-protect>
         <input type="hidden" name="csrf_token" value="{{ csrf_token_value }}">
         <input type="hidden" name="next" value="{{ next }}">
 

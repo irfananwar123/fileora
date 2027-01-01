@@ -6,6 +6,7 @@ import "./globals.css";
 import { StudioProvider } from "@/components/providers/StudioProvider";
 import StudioShell from "@/components/ui/StudioShell";
 import AutoAds from "@/components/ads/AutoAds";
+import AdBlockGate from "@/components/ads/AdBlockGate";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.filetopdf.in";
 
@@ -73,6 +74,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <StudioProvider>
           <AutoAds />
+          <AdBlockGate />
           <StudioShell>{children}</StudioShell>
         </StudioProvider>
       </body>

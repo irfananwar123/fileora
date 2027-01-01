@@ -12,6 +12,15 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css', v=4) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css', v=9) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/bento.css', v=4) }}">
+  {% if show_ads %}
+  {# Free/guest sessions only: Auto Ads + the advanced ad-block guard.
+     Paid/admin sessions render none of this (see fileora/ads.py). #}
+  <meta name="fileora-show-ads" content="1">
+  <meta name="fileora-adsense-client" content="{{ adsense_client }}">
+  <script type="application/json" id="fileora-ad-config">{{ {"showAds": true, "adFree": false, "client": adsense_client}|tojson }}</script>
+  <script async src="{{ adsense_src }}" crossorigin="anonymous"></script>
+  <script src="{{ url_for('static', filename='js/fileora-guard.js', v=1) }}"></script>
+  {% endif %}
   {% block head %}{% endblock %}
 </head>
 <body data-authenticated="{{ 'true' if current_user else 'false' }}" data-section="{{ section|default('') }}">
@@ -99,6 +108,37 @@
   <button class="back-to-top" type="button" data-back-to-top aria-label="Back to top" hidden>
     <svg aria-hidden="true"><use href="#i-chevron-down"/></svg>
   </button>
+
+  {% if show_ads %}
+  {# Non-dismissible ad-block warning; fileora-guard.js reveals and wires it. #}
+  <div class="fg-overlay" id="fileora-access-gate" data-access-gate role="dialog"
+       aria-modal="true" aria-labelledby="fg-title" hidden>
+    <div class="fg-card" data-guard-card>
+      <div class="fg-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 10v4"/><path d="M12 17.5h.01"/></svg>
+      </div>
+      <span class="fg-kicker">Ad blocker detected</span>
+      <h2 class="fg-title" id="fg-title">Please turn off your ad blocker to continue</h2>
+      <p class="fg-text">Fileora keeps every tool free by showing a few unobtrusive ads. Ad blockers can stop sign-in and file processing from working. Disable the blocker for this site, then recheck.</p>
+      <ol class="fg-steps">
+        <li>Click your ad blocker&rsquo;s icon in the browser toolbar.</li>
+        <li>Choose to disable or pause it on this site (or on all sites).</li>
+        <li>Select <strong>Recheck</strong> below. The page reloads automatically once ads are allowed.</li>
+      </ol>
+      <div class="fg-browser">
+        <span class="fg-browser-label" data-guard-browser-label>Browser instructions</span>
+        <p class="fg-browser-tip" data-guard-browser-tip>Open your ad blocker&rsquo;s menu and disable it for this site.</p>
+      </div>
+      <p class="fg-status" data-guard-status role="status" aria-live="assertive"></p>
+      <div class="fg-actions">
+        <button type="button" class="fg-btn" data-guard-recheck>
+          <span data-guard-recheck-label>I&rsquo;ve disabled it — Recheck</span>
+        </button>
+      </div>
+      <p class="fg-note">Still stuck? Whitelist <strong>filetopdf.in</strong> in your blocker, then reload. Signed-in Pro and admin accounts never see ads.</p>
+    </div>
+  </div>
+  {% endif %}
 
   <script src="{{ url_for('static', filename='js/app.js', v=4) }}" defer></script>
   {% block scripts %}{% endblock %}

@@ -1,5 +1,5 @@
 :HL["/static/studio_app/_next/static/chunks/2ckm4rs6gogdn.css","style"]
-:HL["/static/studio_app/_next/static/chunks/1o0j3umtxjv11.css","style"]
+:HL["/static/studio_app/_next/static/chunks/3akovgsx30iqs.css","style"]
 :HL["/static/studio_app/_next/static/chunks/1bykcz1v728yo.css","style"]
 :HC["/",""]
 :HL["/static/studio_app/_next/static/chunks/1wbknchu7-zzi.css","style"]
@@ -8,4 +8,4 @@
 3:[["children",{"s":"__PAGE__","h":160}]]
 2:[["children",{"s":{"n":"slug","t":"d","k":"translate-pdf-english-to-hindi","s":[]},"h":131168,"c":"$Q3"}]]
 1:[["children",{"s":"tools","h":262240,"c":"$Q2"}]]
-0:{"b":"ugvpBvbLs1yF9hJn7YVay","t":{"t":{"s":"","h":262224,"c":"$Q1"}}}
+0:{"b":"qXNU-gVEj4Bls8Z1DAf2q","t":{"t":{"s":"","h":262224,"c":"$Q1"}}}

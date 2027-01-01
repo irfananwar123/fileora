@@ -72,6 +72,9 @@ export default function AutoAds() {
       );
       if (existing) {
         window.__fileoraAdsenseLoaded = true;
+        // The detector may be waiting on loader events; re-emit for a script
+        // that was injected by another surface (e.g. an AdSlot).
+        existing.dispatchEvent(new Event("load"));
         return;
       }
 
@@ -79,9 +82,14 @@ export default function AutoAds() {
       script.async = true;
       script.src = ADSENSE_SRC;
       script.crossOrigin = "anonymous";
+      script.onload = () => {
+        window.dispatchEvent(new Event("fileora:adsense-load"));
+      };
       script.onerror = () => {
-        // Allow a future retry if the script fails to load.
+        // Allow a future retry if the script fails to load. The ad-block
+        // detector uses this failure as one of its network signals.
         window.__fileoraAdsenseLoaded = false;
+        window.dispatchEvent(new Event("fileora:adsense-error"));
         script.remove();
       };
       document.head.appendChild(script);

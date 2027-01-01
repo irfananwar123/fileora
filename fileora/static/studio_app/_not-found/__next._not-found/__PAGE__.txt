@@ -1,45 +1,47 @@
 1:"$Sreact.fragment"
-2:"/static/studio_app/_next/static/chunks/2fei7qkv9iaum.js"
-3:"/static/studio_app/_next/static/chunks/2k3hn7yl2o-uo.js"
-4:"/static/studio_app/_next/static/chunks/1k3o2gae0rhgy.js"
-5:"/static/studio_app/_next/static/chunks/44d31nlbhtsnm.js"
-6:"/static/studio_app/_next/static/chunks/2_1awxdb25ov7.js"
+2:"/static/studio_app/_next/static/chunks/28e783aun9i34.js"
+3:"/static/studio_app/_next/static/chunks/2csfvekxjakjw.js"
+4:"/static/studio_app/_next/static/chunks/2zny8e0vqguq9.js"
+5:"/static/studio_app/_next/static/chunks/1k3o2gae0rhgy.js"
+6:"/static/studio_app/_next/static/chunks/3smujpwzmh5sv.js"
 7:I[93288,["$2","$3","$4","$5","$6"],"StudioProvider"]
 8:I[30431,["$2","$3","$4","$5","$6"],"default"]
-9:I[7885,["$2","$3","$4","$5","$6"],"default"]
-a:I[39756,["$2","$3","$4","$5","$6"],"default"]
-b:I[37457,["$2","$3","$4","$5","$6"],"default"]
-c:I[5014,["$2","$3","$4","$5","$6"],"default"]
-13:I[97367,["$2","$3","$4","$5","$6"],"OutletBoundary"]
-14:"$Sreact.suspense"
-17:"ViewportBoundary"
-18:I[97367,["$2","$3","$4","$5","$6"],"$17"]
-19:"MetadataBoundary"
-1a:I[97367,["$2","$3","$4","$5","$6"],"$19"]
+9:I[98804,["$2","$3","$4","$5","$6"],"default"]
+a:I[7885,["$2","$3","$4","$5","$6"],"default"]
+b:I[39756,["$2","$3","$4","$5","$6"],"default"]
+c:I[37457,["$2","$3","$4","$5","$6"],"default"]
+d:I[5014,["$2","$3","$4","$5","$6"],"default"]
+14:I[97367,["$2","$3","$4","$5","$6"],"OutletBoundary"]
+15:"$Sreact.suspense"
+18:"ViewportBoundary"
+19:I[97367,["$2","$3","$4","$5","$6"],"$18"]
+1a:"MetadataBoundary"
+1b:I[97367,["$2","$3","$4","$5","$6"],"$1a"]
 :HL["/static/studio_app/_next/static/chunks/2ckm4rs6gogdn.css","style"]
-:HL["/static/studio_app/_next/static/chunks/1o0j3umtxjv11.css","style"]
+:HL["/static/studio_app/_next/static/chunks/3akovgsx30iqs.css","style"]
 :HL["/static/studio_app/_next/static/chunks/1bykcz1v728yo.css","style"]
-e:X
-11:X
-11:C
-12:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$1","c",{"children":[["$","section",null,{"className":"section","children":["$","div",null,{"className":"shell","style":{"display":"grid","justifyItems":"center","textAlign":"center","gap":16},"children":[["$","span",null,{"className":"eyebrow eyebrow--lime","children":"404 · lost page"}],["$","$Lc",null,{"icon":"$0:t:t:d:r:props:children:1:props:children:1:props:children:props:children:1:props:children:props:notFound:0:props:children:props:children:1:props:icon","size":54,"aria-hidden":"true"}],["$","h1",null,{"className":"section-title","children":"This page wandered off."}],["$","p",null,{"className":"section-sub","children":"The tool or page you are looking for does not exist. The crew can help you find another."}],["$","div",null,{"style":{"display":"flex","gap":10,"flexWrap":"wrap","justifyContent":"center"},"children":[["$","a",null,{"className":"btn btn--primary","href":"/tools","children":"Browse all tools"}],["$","a",null,{"className":"btn","href":"/","children":"Back home"}]]}]]}]}],null,["$","$L13",null,{"children":["$","$14",null,{"name":"Next.MetadataOutlet","children":"$@15"}]}]]}],"p":"$@16","v":null,"s":"$e"}}]]
-f:[["children",{"s":"/_not-found","h":96,"d":{"r":["$","$1","c",{"children":[null,["$","$La",null,{"parallelRouterKey":"children","template":["$","$Lb",null,{}]}]]}],"p":"$@10","v":"$11","s":"$e"},"c":"$Q12"}]]
-0:{"t":{"t":{"s":"","h":80,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/static/studio_app/_next/static/chunks/2ckm4rs6gogdn.css","precedence":"next"}],["$","link","1",{"rel":"stylesheet","href":"/static/studio_app/_next/static/chunks/1o0j3umtxjv11.css","precedence":"next"}],["$","link","2",{"rel":"stylesheet","href":"/static/studio_app/_next/static/chunks/1bykcz1v728yo.css","precedence":"next"}],["$","script","script-0",{"src":"/static/studio_app/_next/static/chunks/2fei7qkv9iaum.js","async":true}],["$","script","script-1",{"src":"/static/studio_app/_next/static/chunks/2k3hn7yl2o-uo.js","async":true}],["$","script","script-2",{"src":"/static/studio_app/_next/static/chunks/1k3o2gae0rhgy.js","async":true}],["$","script","script-3",{"src":"/static/studio_app/_next/static/chunks/44d31nlbhtsnm.js","async":true}],["$","script","script-4",{"src":"/static/studio_app/_next/static/chunks/2_1awxdb25ov7.js","async":true}]],["$","html",null,{"lang":"en","suppressHydrationWarning":true,"children":[["$","head",null,{"children":[["$","meta",null,{"name":"google-adsense-account","content":"ca-pub-9399625968173273"}],["$","script",null,{"dangerouslySetInnerHTML":{"__html":"(function(){try{var t=localStorage.getItem(\"fileora-studio-theme\");if(t===\"dark\"||t===\"light\"){document.documentElement.dataset.theme=t;}}catch(e){}})();"}}]]}],["$","body",null,{"children":["$","$L7",null,{"children":[["$","$L8",null,{}],["$","$L9",null,{"children":["$","$La",null,{"parallelRouterKey":"children","template":["$","$Lb",null,{}],"notFound":[["$","section",null,{"className":"section","children":["$","div",null,{"className":"shell","style":{"display":"grid","justifyItems":"center","textAlign":"center","gap":16},"children":[["$","span",null,{"className":"eyebrow eyebrow--lime","children":"404 · lost page"}],["$","$Lc",null,{"icon":{"name":"file-question-mark","size":24,"node":[["path",{"d":"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z","key":"1oefj6"}],["path",{"d":"M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5","key":"1k8m61"}],["path",{"d":"M12 17h.01","key":"p32p05"}]],"aliases":["file-question"]},"size":54,"aria-hidden":"true"}],["$","h1",null,{"className":"section-title","children":"This page wandered off."}],["$","p",null,{"className":"section-sub","children":"The tool or page you are looking for does not exist. The crew can help you find another."}],["$","div",null,{"style":{"display":"flex","gap":10,"flexWrap":"wrap","justifyContent":"center"},"children":[["$","a",null,{"className":"btn btn--primary","href":"/tools","children":"Browse all tools"}],["$","a",null,{"className":"btn","href":"/","children":"Back home"}]]}]]}]}],[]]}]}]]}]}]]}]]}],"p":"$@d","v":null,"s":"$e"},"c":"$Qf"},"h":{"r":["$","$1","h",{"children":[["$","meta",null,{"name":"robots","content":"noindex"}],["$","$L18",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1, viewport-fit=cover"}],["$","meta","2",{"name":"theme-color","content":"#E9E4E6"}]]}],["$","$L1a",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$14",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"File to PDF - Free Online PDF Tools"}],["$","meta","1",{"name":"description","content":"Free online PDF tools on File to PDF. Merge, split, compress, convert, OCR, edit, protect, and summarize PDFs with fast, secure workflows."}],["$","meta","2",{"name":"application-name","content":"File to PDF"}],["$","link","3",{"rel":"manifest","href":"/manifest.json"}],["$","meta","4",{"name":"robots","content":"index, follow"}],["$","meta","5",{"name":"googlebot","content":"index, follow, max-video-preview:-1, max-image-preview:large, max-snippet:-1"}],["$","link","6",{"rel":"canonical","href":"https://www.filetopdf.in"}],["$","link","7",{"rel":"alternate","hrefLang":"en-IN","href":"https://www.filetopdf.in/en-IN"}],["$","link","8",{"rel":"alternate","hrefLang":"en","href":"https://www.filetopdf.in/en"}],["$","link","9",{"rel":"alternate","hrefLang":"x-default","href":"https://www.filetopdf.in/en"}],["$","meta","10",{"property":"og:title","content":"File to PDF - Free Online PDF Tools"}],["$","meta","11",{"property":"og:description","content":"Merge, split, compress, convert, OCR, edit, and secure PDFs online with File to PDF."}],["$","meta","12",{"property":"og:url","content":"https://www.filetopdf.in"}],["$","meta","13",{"property":"og:site_name","content":"File to PDF"}],"$L1b","$L1c","$L1d","$L1e","$L1f","$L20","$L21","$L22"]}]}],null]}],"$L23"]}],"p":"$@24","v":null,"s":"$e"}},"u":"$@25","b":"ugvpBvbLs1yF9hJn7YVay"}
-26:I[27201,["$2","$3","$4","$5","$6"],"IconMark"]
-15:null
-1b:["$","meta","14",{"property":"og:locale","content":"en_IN"}]
-1c:["$","meta","15",{"property":"og:type","content":"website"}]
-1d:["$","meta","16",{"name":"twitter:card","content":"summary_large_image"}]
-1e:["$","meta","17",{"name":"twitter:title","content":"File to PDF - Free Online PDF Tools"}]
-1f:["$","meta","18",{"name":"twitter:description","content":"Fast, secure PDF tools for merge, compress, convert, OCR, and more."}]
-20:["$","link","19",{"rel":"icon","href":"/brand/favicon.svg","type":"image/svg+xml"}]
-21:["$","link","20",{"rel":"apple-touch-icon","href":"/brand/app-icon.svg"}]
-22:["$","$L26","21",{}]
-23:["$","meta",null,{"name":"next-size-adjust","content":""}]
-e:300
-25:true
-e:C
-10:"$undefined"
-d:"$undefined"
-24:"$undefined"
-16:"$undefined"
+f:X
+12:X
+12:C
+13:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$1","c",{"children":[["$","section",null,{"className":"section","children":["$","div",null,{"className":"shell","style":{"display":"grid","justifyItems":"center","textAlign":"center","gap":16},"children":[["$","span",null,{"className":"eyebrow eyebrow--lime","children":"404 · lost page"}],["$","$Ld",null,{"icon":"$0:t:t:d:r:props:children:1:props:children:1:props:children:props:children:2:props:children:props:notFound:0:props:children:props:children:1:props:icon","size":54,"aria-hidden":"true"}],["$","h1",null,{"className":"section-title","children":"This page wandered off."}],["$","p",null,{"className":"section-sub","children":"The tool or page you are looking for does not exist. The crew can help you find another."}],["$","div",null,{"style":{"display":"flex","gap":10,"flexWrap":"wrap","justifyContent":"center"},"children":[["$","a",null,{"className":"btn btn--primary","href":"/tools","children":"Browse all tools"}],["$","a",null,{"className":"btn","href":"/","children":"Back home"}]]}]]}]}],null,["$","$L14",null,{"children":["$","$15",null,{"name":"Next.MetadataOutlet","children":"$@16"}]}]]}],"p":"$@17","v":null,"s":"$f"}}]]
+10:[["children",{"s":"/_not-found","h":96,"d":{"r":["$","$1","c",{"children":[null,["$","$Lb",null,{"parallelRouterKey":"children","template":["$","$Lc",null,{}]}]]}],"p":"$@11","v":"$12","s":"$f"},"c":"$Q13"}]]
+0:{"t":{"t":{"s":"","h":80,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/static/studio_app/_next/static/chunks/2ckm4rs6gogdn.css","precedence":"next"}],["$","link","1",{"rel":"stylesheet","href":"/static/studio_app/_next/static/chunks/3akovgsx30iqs.css","precedence":"next"}],["$","link","2",{"rel":"stylesheet","href":"/static/studio_app/_next/static/chunks/1bykcz1v728yo.css","precedence":"next"}],["$","script","script-0",{"src":"/static/studio_app/_next/static/chunks/28e783aun9i34.js","async":true}],["$","script","script-1",{"src":"/static/studio_app/_next/static/chunks/2csfvekxjakjw.js","async":true}],["$","script","script-2",{"src":"/static/studio_app/_next/static/chunks/2zny8e0vqguq9.js","async":true}],["$","script","script-3",{"src":"/static/studio_app/_next/static/chunks/1k3o2gae0rhgy.js","async":true}],["$","script","script-4",{"src":"/static/studio_app/_next/static/chunks/3smujpwzmh5sv.js","async":true}]],["$","html",null,{"lang":"en","suppressHydrationWarning":true,"children":[["$","head",null,{"children":[["$","meta",null,{"name":"google-adsense-account","content":"ca-pub-9399625968173273"}],["$","script",null,{"dangerouslySetInnerHTML":{"__html":"(function(){try{var t=localStorage.getItem(\"fileora-studio-theme\");if(t===\"dark\"||t===\"light\"){document.documentElement.dataset.theme=t;}}catch(e){}})();"}}]]}],["$","body",null,{"children":["$","$L7",null,{"children":[["$","$L8",null,{}],["$","$L9",null,{}],["$","$La",null,{"children":["$","$Lb",null,{"parallelRouterKey":"children","template":["$","$Lc",null,{}],"notFound":[["$","section",null,{"className":"section","children":["$","div",null,{"className":"shell","style":{"display":"grid","justifyItems":"center","textAlign":"center","gap":16},"children":[["$","span",null,{"className":"eyebrow eyebrow--lime","children":"404 · lost page"}],["$","$Ld",null,{"icon":{"name":"file-question-mark","size":24,"node":[["path",{"d":"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z","key":"1oefj6"}],["path",{"d":"M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5","key":"1k8m61"}],["path",{"d":"M12 17h.01","key":"p32p05"}]],"aliases":["file-question"]},"size":54,"aria-hidden":"true"}],["$","h1",null,{"className":"section-title","children":"This page wandered off."}],["$","p",null,{"className":"section-sub","children":"The tool or page you are looking for does not exist. The crew can help you find another."}],["$","div",null,{"style":{"display":"flex","gap":10,"flexWrap":"wrap","justifyContent":"center"},"children":[["$","a",null,{"className":"btn btn--primary","href":"/tools","children":"Browse all tools"}],["$","a",null,{"className":"btn","href":"/","children":"Back home"}]]}]]}]}],[]]}]}]]}]}]]}]]}],"p":"$@e","v":null,"s":"$f"},"c":"$Q10"},"h":{"r":["$","$1","h",{"children":[["$","meta",null,{"name":"robots","content":"noindex"}],["$","$L19",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1, viewport-fit=cover"}],["$","meta","2",{"name":"theme-color","content":"#E9E4E6"}]]}],["$","$L1b",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$15",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"File to PDF - Free Online PDF Tools"}],["$","meta","1",{"name":"description","content":"Free online PDF tools on File to PDF. Merge, split, compress, convert, OCR, edit, protect, and summarize PDFs with fast, secure workflows."}],["$","meta","2",{"name":"application-name","content":"File to PDF"}],["$","link","3",{"rel":"manifest","href":"/manifest.json"}],["$","meta","4",{"name":"robots","content":"index, follow"}],["$","meta","5",{"name":"googlebot","content":"index, follow, max-video-preview:-1, max-image-preview:large, max-snippet:-1"}],["$","link","6",{"rel":"canonical","href":"https://www.filetopdf.in"}],["$","link","7",{"rel":"alternate","hrefLang":"en-IN","href":"https://www.filetopdf.in/en-IN"}],["$","link","8",{"rel":"alternate","hrefLang":"en","href":"https://www.filetopdf.in/en"}],["$","link","9",{"rel":"alternate","hrefLang":"x-default","href":"https://www.filetopdf.in/en"}],["$","meta","10",{"property":"og:title","content":"File to PDF - Free Online PDF Tools"}],["$","meta","11",{"property":"og:description","content":"Merge, split, compress, convert, OCR, edit, and secure PDFs online with File to PDF."}],["$","meta","12",{"property":"og:url","content":"https://www.filetopdf.in"}],"$L1c","$L1d","$L1e","$L1f","$L20","$L21","$L22","$L23","$L24"]}]}],null]}],"$L25"]}],"p":"$@26","v":null,"s":"$f"}},"u":"$@27","b":"qXNU-gVEj4Bls8Z1DAf2q"}
+28:I[27201,["$2","$3","$4","$5","$6"],"IconMark"]
+16:null
+1c:["$","meta","13",{"property":"og:site_name","content":"File to PDF"}]
+1d:["$","meta","14",{"property":"og:locale","content":"en_IN"}]
+1e:["$","meta","15",{"property":"og:type","content":"website"}]
+1f:["$","meta","16",{"name":"twitter:card","content":"summary_large_image"}]
+20:["$","meta","17",{"name":"twitter:title","content":"File to PDF - Free Online PDF Tools"}]
+21:["$","meta","18",{"name":"twitter:description","content":"Fast, secure PDF tools for merge, compress, convert, OCR, and more."}]
+22:["$","link","19",{"rel":"icon","href":"/brand/favicon.svg","type":"image/svg+xml"}]
+23:["$","link","20",{"rel":"apple-touch-icon","href":"/brand/app-icon.svg"}]
+24:["$","$L28","21",{}]
+25:["$","meta",null,{"name":"next-size-adjust","content":""}]
+f:300
+27:true
+f:C
+11:"$undefined"
+e:"$undefined"
+26:"$undefined"
+17:"$undefined"
