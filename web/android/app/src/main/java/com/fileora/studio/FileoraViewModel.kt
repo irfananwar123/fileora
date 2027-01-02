@@ -18,7 +18,12 @@ sealed interface Route {
     data object Login : Route
     data object Lock : Route
     data object Main : Route
-    data class Tool(val toolId: String, val presetUris: List<String> = emptyList()) : Route
+    data object History : Route
+    data class Tool(
+        val toolId: String,
+        val presetUris: List<String> = emptyList(),
+        val presetPaths: List<String> = emptyList(),
+    ) : Route
 }
 
 enum class AppTab(val label: String) {
@@ -93,13 +98,31 @@ class FileoraViewModel(application: Application) : AndroidViewModel(application)
         route = next
     }
 
-    fun openTool(toolId: String, presetUris: List<String> = emptyList()) {
+    fun openTool(
+        toolId: String,
+        presetUris: List<String> = emptyList(),
+        presetPaths: List<String> = emptyList(),
+    ) {
         repository.rememberTool(toolId)
         allToolsOpen = false
-        route = Route.Tool(toolId, presetUris)
+        route = Route.Tool(toolId, presetUris, presetPaths)
+    }
+
+    /** Opens a follow-up tool with the finished output pre-selected (tool chaining). */
+    fun continueWithTool(toolId: String, outputPath: String) {
+        openTool(toolId, presetPaths = listOf(outputPath))
     }
 
     fun backFromTool() {
+        route = Route.Main
+    }
+
+    fun openHistory() {
+        allToolsOpen = false
+        route = Route.History
+    }
+
+    fun closeHistory() {
         route = Route.Main
     }
 

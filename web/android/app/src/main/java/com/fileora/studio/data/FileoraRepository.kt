@@ -36,6 +36,7 @@ data class AppState(
     val jobs: List<ServerJob> = emptyList(),
     val vault: List<VaultEntry> = emptyList(),
     val inbox: List<ImportedFile> = emptyList(),
+    val activity: List<ActivityEntry> = emptyList(),
     val localUsedBytes: Long = 0L,
     val fileCount: Int = 0,
     val storageTotalBytes: Long = 0L,
@@ -98,6 +99,7 @@ class FileoraRepository(val context: Context) {
                 files = files,
                 jobs = jobs,
                 vault = vault,
+                activity = readActivity(),
                 tasksToday = if (date == todayKey()) tasks else 0,
                 usageDate = todayKey(),
             )
@@ -598,6 +600,70 @@ class FileoraRepository(val context: Context) {
         persistVault(next)
         update { it.copy(vault = next) }
         refreshStorage()
+    }
+
+    // ---------------------------------------------------------------- Activity
+
+    private fun readActivity(): List<ActivityEntry> {
+        val raw = prefs.getString("activity_log", null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i ->
+                val j = arr.optJSONObject(i) ?: return@mapNotNull null
+                val names = j.optJSONArray("inputNames")
+                ActivityEntry(
+                    id = j.optString("id"),
+                    toolId = j.optString("toolId"),
+                    toolName = j.optString("toolName"),
+                    mode = j.optString("mode", "local"),
+                    status = j.optString("status", "done"),
+                    inputNames = buildList {
+                        if (names != null) for (n in 0 until names.length()) add(names.optString(n))
+                    },
+                    outputName = j.optString("outputName").takeIf { it.isNotBlank() && it != "null" },
+                    outputPath = j.optString("outputPath").takeIf { it.isNotBlank() && it != "null" },
+                    outputBytes = j.optLong("outputBytes"),
+                    durationMs = j.optLong("durationMs"),
+                    message = j.optString("message"),
+                    timestamp = j.optLong("timestamp"),
+                )
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun persistActivity(entries: List<ActivityEntry>) {
+        val arr = JSONArray()
+        entries.forEach { e ->
+            arr.put(
+                JSONObject()
+                    .put("id", e.id)
+                    .put("toolId", e.toolId)
+                    .put("toolName", e.toolName)
+                    .put("mode", e.mode)
+                    .put("status", e.status)
+                    .put("inputNames", JSONArray(e.inputNames))
+                    .put("outputName", e.outputName ?: JSONObject.NULL)
+                    .put("outputPath", e.outputPath ?: JSONObject.NULL)
+                    .put("outputBytes", e.outputBytes)
+                    .put("durationMs", e.durationMs)
+                    .put("message", e.message)
+                    .put("timestamp", e.timestamp)
+            )
+        }
+        prefs.edit().putString("activity_log", arr.toString()).apply()
+    }
+
+    fun logActivity(entry: ActivityEntry) {
+        val next = (listOf(entry) + _state.value.activity).take(150)
+        persistActivity(next)
+        update { it.copy(activity = next) }
+    }
+
+    fun clearActivity() {
+        persistActivity(emptyList())
+        update { it.copy(activity = emptyList()) }
     }
 
     fun sanitizeName(raw: String): String {

@@ -392,6 +392,33 @@ fun ProfileScreen(vm: FileoraViewModel, state: AppState) {
             }
         }
 
+        item(key = "activity") {
+            SettingsCard(title = "Activity & insights", icon = Icons.Outlined.Refresh) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "${state.activity.size} recorded run${if (state.activity.size == 1) "" else "s"}",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.ink,
+                        )
+                        Text(
+                            "Weekly run chart, success rate, on-device vs cloud split and output timeline.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.muted,
+                        )
+                    }
+                }
+                GlassPill(
+                    text = "Open activity hub",
+                    leading = { Icon(Icons.Outlined.ChevronRight, null, tint = palette.inkSoft, modifier = Modifier.size(15.dp)) },
+                    onClick = {
+                        haptics.tap()
+                        vm.openHistory()
+                    },
+                )
+            }
+        }
+
         item(key = "storage") {
             SettingsCard(title = "Storage on this device", icon = Icons.Outlined.DeleteOutline) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

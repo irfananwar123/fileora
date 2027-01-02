@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Shield
@@ -60,6 +61,8 @@ import com.fileora.studio.data.ServerJob
 import com.fileora.studio.data.ToolCatalog
 import com.fileora.studio.ui.components.CheckBadge
 import com.fileora.studio.ui.components.CircleIconButton
+import com.fileora.studio.ui.components.FilePreviewDialog
+import com.fileora.studio.ui.components.FilePreviewThumb
 import com.fileora.studio.ui.components.FileTypeBadge
 import com.fileora.studio.ui.components.ScreenHeader
 import com.fileora.studio.ui.components.formatBytes
@@ -84,6 +87,7 @@ fun FilesScreen(vm: FileoraViewModel, state: AppState) {
     var purgingJobId by remember { mutableStateOf<String?>(null) }
     var purgeError by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<LocalFile?>(null) }
+    var previewTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val hasUnpurged = state.jobs.any { !it.purged && it.serverBytes > 0L }
 
@@ -198,6 +202,10 @@ fun FilesScreen(vm: FileoraViewModel, state: AppState) {
                 items(state.files, key = { it.path }) { file ->
                     LocalFileRow(
                         file = file,
+                        onPreview = {
+                            haptics.tap()
+                            previewTarget = file.path to file.name
+                        },
                         onOpen = {
                             haptics.tap()
                             if (!FileSharing.open(context, File(file.path), file.mime)) {
@@ -270,6 +278,13 @@ fun FilesScreen(vm: FileoraViewModel, state: AppState) {
                                 if (!outcome.verifiedClean) purgeError = outcome.message
                             }
                         },
+                        onPreview = {
+                            val path = job.localPath
+                            if (path != null) {
+                                haptics.tap()
+                                previewTarget = path to (job.remoteName ?: File(path).name)
+                            }
+                        },
                         onOpen = {
                             val path = job.localPath
                             if (path != null) {
@@ -293,6 +308,31 @@ fun FilesScreen(vm: FileoraViewModel, state: AppState) {
                     )
                 }
             }
+        }
+    }
+
+    previewTarget?.let { (path, name) ->
+        val previewFile = File(path)
+        if (previewFile.isFile) {
+            FilePreviewDialog(
+                path = path,
+                name = name,
+                onDismiss = { previewTarget = null },
+                onShare = {
+                    haptics.tap()
+                    if (!FileSharing.share(context, previewFile, null)) {
+                        haptics.reject()
+                        vm.message = "Couldn't open the share sheet for $name."
+                    }
+                },
+                onOpenWith = {
+                    haptics.tap()
+                    if (!FileSharing.open(context, previewFile, null)) {
+                        haptics.reject()
+                        vm.message = "No app on this phone can open $name."
+                    }
+                },
+            )
         }
     }
 
@@ -445,6 +485,7 @@ private fun EmptyLibraryCard(title: String, body: String, action: String, onActi
 @Composable
 private fun LocalFileRow(
     file: LocalFile,
+    onPreview: () -> Unit,
     onOpen: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit,
@@ -455,11 +496,20 @@ private fun LocalFileRow(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         contentPadding = PaddingValues(12.dp),
-        onClick = onOpen,
-        onClickLabel = "Open ${file.name}",
+        onClick = onPreview,
+        onClickLabel = "Preview ${file.name}",
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FileTypeBadge(file.name, size = 44)
+            if (File(file.path).isFile) {
+                FilePreviewThumb(
+                    path = file.path,
+                    name = file.name,
+                    modifier = Modifier.size(50.dp),
+                    maxWidth = 180,
+                )
+            } else {
+                FileTypeBadge(file.name, size = 44)
+            }
             Column(Modifier.weight(1f)) {
                 Text(file.name, style = MaterialTheme.typography.titleSmall, color = palette.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(2.dp))
@@ -472,8 +522,10 @@ private fun LocalFileRow(
                 Text("Made with $sourceName", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = palette.muted, maxLines = 1)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
+                CircleIconButton(Icons.Outlined.Visibility, "Preview ${file.name}", onPreview, size = 34)
+                Spacer(Modifier.width(2.dp))
                 CircleIconButton(Icons.Outlined.Share, "Share ${file.name}", onShare, size = 34)
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(2.dp))
                 CircleIconButton(Icons.Outlined.DeleteOutline, "Delete ${file.name}", onDelete, size = 34, tint = palette.danger)
             }
         }
@@ -485,6 +537,7 @@ private fun ServerJobCard(
     job: ServerJob,
     purging: Boolean,
     onPurge: () -> Unit,
+    onPreview: () -> Unit,
     onOpen: () -> Unit,
     onShare: () -> Unit,
 ) {
@@ -597,16 +650,16 @@ private fun ServerJobCard(
             if (completed && job.localPath != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     GlassPill(
-                        text = "Share result",
-                        leading = { Icon(Icons.Outlined.Share, null, tint = palette.inkSoft, modifier = Modifier.size(14.dp)) },
-                        onClick = onShare,
+                        text = "Preview result",
+                        leading = { Icon(Icons.Outlined.Visibility, null, tint = palette.inkSoft, modifier = Modifier.size(14.dp)) },
+                        onClick = onPreview,
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
                     )
                     GlassPill(
-                        text = "Open result",
-                        leading = { Icon(Icons.Outlined.FolderOpen, null, tint = palette.inkSoft, modifier = Modifier.size(14.dp)) },
-                        onClick = onOpen,
+                        text = "Share result",
+                        leading = { Icon(Icons.Outlined.Share, null, tint = palette.inkSoft, modifier = Modifier.size(14.dp)) },
+                        onClick = onShare,
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
                     )

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fileora.studio.FileoraViewModel
+import com.fileora.studio.data.ActivityEntry
 import com.fileora.studio.data.AppState
 import com.fileora.studio.data.ImportedFile
 import com.fileora.studio.data.ToolCatalog
@@ -148,6 +150,7 @@ fun ToolsHomeScreen(vm: FileoraViewModel, state: AppState) {
                 state = state,
                 onSearch = { vm.openAllTools(focusSearch = true) },
                 onAllTools = { vm.openAllTools() },
+                onHistory = { vm.openHistory() },
                 onPlan = { vm.openPricing() },
                 onPurgeShield = {
                     if (state.serverClean) {
@@ -173,6 +176,15 @@ fun ToolsHomeScreen(vm: FileoraViewModel, state: AppState) {
                 InboxSection(
                     vm = vm,
                     items = state.inbox,
+                )
+            }
+        }
+
+        if (state.activity.isNotEmpty()) {
+            item(key = "recent-activity") {
+                RecentActivityStrip(
+                    activity = state.activity,
+                    onOpenAll = { vm.openHistory() },
                 )
             }
         }
@@ -283,6 +295,7 @@ private fun HomeHeader(
     state: AppState,
     onSearch: () -> Unit,
     onAllTools: () -> Unit,
+    onHistory: () -> Unit,
     onPlan: () -> Unit,
     onPurgeShield: () -> Unit,
 ) {
@@ -319,6 +332,7 @@ private fun HomeHeader(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                CircleIconButton(Icons.Outlined.History, "Activity and insights", onHistory, size = 40)
                 CircleIconButton(Icons.Outlined.Search, "Search tools", onSearch, size = 40)
                 CircleIconButton(Icons.Outlined.GridView, "All tools", onAllTools, size = 40)
             }
@@ -526,6 +540,89 @@ private fun InboxSection(vm: FileoraViewModel, items: List<ImportedFile>) {
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentActivityStrip(activity: List<ActivityEntry>, onOpenAll: () -> Unit) {
+    val palette = FileoraTheme.colors
+    val localCount = activity.count { !it.isCloud && !it.failed }
+    val cloudCount = activity.count { it.isCloud && !it.failed }
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        tint = palette.lilac.copy(alpha = 0.08f),
+        contentPadding = PaddingValues(15.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(palette.lilac.copy(alpha = 0.26f))
+                        .border(1.dp, palette.rim.copy(alpha = 0.55f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.History, null, tint = palette.ink, modifier = Modifier.size(18.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("Recent activity", style = MaterialTheme.typography.titleMedium, color = palette.ink)
+                    Text(
+                        "$localCount on-device · $cloudCount cloud run${if (cloudCount == 1) "" else "s"}",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                        color = palette.muted,
+                    )
+                }
+                GlassPill(
+                    text = "Insights",
+                    onClick = onOpenAll,
+                    leading = { Icon(Icons.Outlined.ArrowForward, null, tint = palette.inkSoft, modifier = Modifier.size(13.dp)) },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+            activity.take(2).forEach { entry ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(palette.glassStrong.copy(alpha = if (palette.dark) 0.18f else 0.42f))
+                        .border(1.dp, palette.rim.copy(alpha = 0.42f), RoundedCornerShape(18.dp))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    FileTypeBadge(entry.outputName ?: entry.toolName, size = 32)
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            entry.toolName,
+                            style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp),
+                            color = palette.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            buildString {
+                                append(com.fileora.studio.ui.components.formatDate(entry.timestamp))
+                                if (!entry.failed && entry.outputBytes > 0) append(" · ${formatBytes(entry.outputBytes)}")
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                            color = palette.muted,
+                            maxLines = 1,
+                        )
+                    }
+                    Text(
+                        if (entry.failed) "Failed" else if (entry.isCloud) "Cloud" else "Local",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                        color = when {
+                            entry.failed -> palette.danger
+                            entry.isCloud -> palette.warning
+                            else -> palette.positive
+                        },
+                    )
                 }
             }
         }

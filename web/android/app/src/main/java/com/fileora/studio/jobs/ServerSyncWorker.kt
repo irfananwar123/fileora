@@ -30,6 +30,8 @@ class ServerSyncWorker(appContext: Context, params: WorkerParameters) : Coroutin
         val filePaths = inputData.getStringArray("filePaths")?.toList().orEmpty()
         val inputBytes = inputData.getLong("inputBytes", 0L)
         val placeholderId = inputData.getString("placeholderId") ?: id.toString()
+        val startedAt = System.currentTimeMillis()
+        val inputNames = filePaths.map { File(it).name.replace(Regex("^\\d{12,14}-"), "") }
         val files = filePaths.map { File(it) }.filter { it.isFile }
         if (files.isEmpty()) {
             repo.upsertJob(
@@ -99,6 +101,21 @@ class ServerSyncWorker(appContext: Context, params: WorkerParameters) : Coroutin
                 )
             )
             FileoraNotifications.complete(applicationContext, remoteId, "$toolName finished", "${local.name} is ready. Tap to share or purge the server copy.")
+            repo.logActivity(
+                com.fileora.studio.data.ActivityEntry(
+                    id = java.util.UUID.randomUUID().toString(),
+                    toolId = toolId,
+                    toolName = toolName,
+                    mode = "cloud",
+                    status = "done",
+                    inputNames = inputNames,
+                    outputName = local.name,
+                    outputPath = local.path,
+                    outputBytes = local.sizeBytes,
+                    durationMs = System.currentTimeMillis() - startedAt,
+                    message = "Secure cloud job completed. Server copy awaits purge.",
+                )
+            )
             setProgress(Data.Builder().putInt("progress", 100).putString("message", "Finished").putString("localPath", local.path).build())
             Result.success()
         } catch (e: Exception) {
@@ -112,6 +129,18 @@ class ServerSyncWorker(appContext: Context, params: WorkerParameters) : Coroutin
                     message = e.message ?: "The cloud job failed.",
                     serverBytes = 0,
                     purged = false,
+                )
+            )
+            repo.logActivity(
+                com.fileora.studio.data.ActivityEntry(
+                    id = java.util.UUID.randomUUID().toString(),
+                    toolId = toolId,
+                    toolName = toolName,
+                    mode = "cloud",
+                    status = "failed",
+                    inputNames = inputNames,
+                    durationMs = System.currentTimeMillis() - startedAt,
+                    message = e.message ?: "The cloud job failed.",
                 )
             )
             FileoraNotifications.complete(applicationContext, placeholderId, "$toolName failed", e.message ?: "Try again in a moment.")

@@ -25,8 +25,14 @@ import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission
 import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
+import com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionURI
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotation
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink
+import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDDocumentOutline
+import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.tom_roush.pdfbox.text.TextPosition
+import java.util.zip.CRC32
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
@@ -112,6 +118,17 @@ object PdfEngine {
             "add-text" -> addTextOverlay(inputs.first(), output, options, onProgress)
             "flatten-pdf" -> flattenPdf(inputs.first(), output, onProgress)
             "clean-pdf" -> cleanPdf(inputs.first(), output, onProgress)
+            "annotate-pdf" -> annotatePdf(inputs.first(), output, options, onProgress)
+            "bookmarks-pdf" -> bookmarksPdf(inputs.first(), output, onProgress)
+            "header-footer" -> headerFooterPdf(inputs.first(), output, options, onProgress)
+            "permissions-pdf" -> permissionsPdf(inputs.first(), output, options, onProgress)
+            "crop-pages" -> cropPages(inputs.first(), output, options, onProgress)
+            "organize-pdf" -> organizePdf(inputs.first(), output, options, onProgress)
+            "repair-pdfa" -> repairPdfa(inputs.first(), output, onProgress)
+            "pdf-to-epub" -> pdfToEpub(inputs.first(), output, options, onProgress)
+            "pdf-to-social" -> pdfToSocial(context, inputs.first(), output, options, onProgress)
+            "resume-ats-check" -> resumeAtsCheck(inputs.first(), output, options, onProgress)
+            "pdf-link-checker" -> pdfLinkChecker(inputs.first(), output, onProgress)
             "pdf-to-html" -> pdfToHtml(inputs.first(), output, onProgress)
             "compare-pdf" -> comparePdf(inputs, output, onProgress)
             "extract-form-data" -> extractFormData(inputs.first(), output, onProgress)
@@ -958,6 +975,683 @@ object PdfEngine {
             return EngineResult("Stripped metadata and $stripped annotation(s).", doc.numberOfPages)
         }
     }
+
+    private fun headerFooterPdf(
+        input: File,
+        output: File,
+        options: Map<String, String>,
+        report: (Int, String) -> Unit,
+    ): EngineResult {
+        val header = options["header"].orEmpty().trim()
+        val footer = options["footer"].orEmpty().trim()
+        if (header.isBlank() && footer.isBlank()) throw EngineException("Enter a header or footer line first.")
+        val drawRule = options["rule"] != "no"
+        PDDocument.load(input).use { doc ->
+            val font = PDType1Font.HELVETICA
+            val bold = PDType1Font.HELVETICA_BOLD
+            val count = doc.numberOfPages
+            for (i in 0 until count) {
+                val page = doc.getPage(i)
+                val box = page.cropBox
+                val pageNo = i + 1
+                fun expand(raw: String): String = raw
+                    .replace("{page}", pageNo.toString())
+                    .replace("{pages}", count.toString())
+                    .replace("{title}", input.nameWithoutExtension)
+                PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { stream ->
+                    stream.setNonStrokingColor(0.31f, 0.35f, 0.33f)
+                    stream.setStrokingColor(0.72f, 0.77f, 0.74f)
+                    if (header.isNotBlank()) {
+                        val text = safePdfText(expand(header))
+                        val size = 9f
+                        val width = bold.getStringWidth(text) / 1000f * size
+                        stream.beginText()
+                        stream.setFont(bold, size)
+                        stream.newLineAtOffset(box.lowerLeftX + (box.width - width) / 2f, box.upperRightY - 26f)
+                        stream.showText(text)
+                        stream.endText()
+                        if (drawRule) {
+                            stream.setLineWidth(0.6f)
+                            stream.moveTo(box.lowerLeftX + 36f, box.upperRightY - 32f)
+                            stream.lineTo(box.upperRightX - 36f, box.upperRightY - 32f)
+                            stream.stroke()
+                        }
+                    }
+                    if (footer.isNotBlank()) {
+                        val text = safePdfText(expand(footer))
+                        val size = 9f
+                        val width = font.getStringWidth(text) / 1000f * size
+                        stream.beginText()
+                        stream.setFont(font, size)
+                        stream.newLineAtOffset(box.lowerLeftX + (box.width - width) / 2f, box.lowerLeftY + 24f)
+                        stream.showText(text)
+                        stream.endText()
+                        if (drawRule) {
+                            stream.setLineWidth(0.6f)
+                            stream.moveTo(box.lowerLeftX + 36f, box.lowerLeftY + 32f)
+                            stream.lineTo(box.upperRightX - 36f, box.lowerLeftY + 32f)
+                            stream.stroke()
+                        }
+                    }
+                }
+                report(10 + (i * 70 / max(1, count)), "Branding page ${i + 1}")
+            }
+            doc.save(output)
+            return EngineResult("Added header/footer to $count page(s).", count)
+        }
+    }
+
+    private fun permissionsPdf(
+        input: File,
+        output: File,
+        options: Map<String, String>,
+        report: (Int, String) -> Unit,
+    ): EngineResult {
+        val userPassword = options["password"].orEmpty().ifBlank { throw EngineException("Enter a password to lock this PDF.") }
+        val ownerPassword = options["owner_password"].orEmpty().ifBlank { userPassword }
+        val allowPrint = options["allow_print"] != "no"
+        val allowCopy = options["allow_copy"] != "no"
+        val allowEdit = options["allow_edit"] != "no"
+        val allowAnnotate = options["allow_annotate"] != "no"
+        PDDocument.load(input).use { doc ->
+            val permissions = AccessPermission().apply {
+                setCanPrint(allowPrint)
+                setCanPrintFaithful(allowPrint)
+                setCanPrintDegraded(allowPrint)
+                setCanExtractContent(allowCopy)
+                setCanExtractForAccessibility(allowCopy)
+                setCanModify(allowEdit)
+                setCanAssembleDocument(allowEdit)
+                setCanFillInForm(allowEdit)
+                setCanModifyAnnotations(allowAnnotate)
+            }
+            val policy = StandardProtectionPolicy(ownerPassword, userPassword, permissions).apply {
+                encryptionKeyLength = 256
+            }
+            doc.protect(policy)
+            report(70, "Applying AES-256 permissions")
+            doc.save(output)
+            val allowed = buildList {
+                if (allowPrint) add("print")
+                if (allowCopy) add("copy")
+                if (allowEdit) add("edit")
+                if (allowAnnotate) add("annotate")
+            }.joinToString(", ").ifBlank { "view only" }
+            return EngineResult("Locked ${doc.numberOfPages} page(s) with permissions: $allowed.", doc.numberOfPages)
+        }
+    }
+
+    private fun cropPages(
+        input: File,
+        output: File,
+        options: Map<String, String>,
+        report: (Int, String) -> Unit,
+    ): EngineResult {
+        val margin = (options["margin"]?.toFloatOrNull() ?: 18f).coerceIn(0f, 180f)
+        if (margin <= 0f) throw EngineException("Margin must be greater than 0 points.")
+        val trimMedia = options["trim_media"] == "yes"
+        PDDocument.load(input).use { doc ->
+            val count = doc.numberOfPages
+            val pagesSpec = options["pages"].orEmpty().trim()
+            val targets = if (pagesSpec.isBlank()) (0 until count).toList() else parsePageSet(pagesSpec, count)
+            if (targets.isEmpty()) throw EngineException("Enter page numbers like 1-3 or leave blank for all pages.")
+            targets.forEachIndexed { idx, pageIndex ->
+                val page = doc.getPage(pageIndex)
+                val base = page.cropBox
+                if (base.width <= margin * 2f + 18f || base.height <= margin * 2f + 18f) {
+                    throw EngineException("A $margin pt margin is too large for page ${pageIndex + 1}.")
+                }
+                val trimmed = PDRectangle(
+                    base.lowerLeftX + margin,
+                    base.lowerLeftY + margin,
+                    base.width - margin * 2f,
+                    base.height - margin * 2f,
+                )
+                if (trimMedia) {
+                    page.mediaBox = trimmed
+                    page.cropBox = trimmed
+                } else {
+                    page.cropBox = trimmed
+                }
+                report(10 + (idx * 70 / max(1, targets.size)), "Cropping page ${pageIndex + 1}")
+            }
+            doc.save(output)
+            return EngineResult(
+                "Trimmed $margin pt margins from ${targets.size} page(s) (${if (trimMedia) "physical media box" else "visual crop box"}).",
+                count,
+            )
+        }
+    }
+
+    private fun organizePdf(
+        input: File,
+        output: File,
+        options: Map<String, String>,
+        report: (Int, String) -> Unit,
+    ): EngineResult {
+        PDDocument.load(input).use { doc ->
+            val count = doc.numberOfPages
+            if (count == 0) throw EngineException("This PDF has no pages.")
+            val orderSpec = options["order"].orEmpty().trim()
+            val order = if (orderSpec.isBlank()) {
+                (1..count).toList()
+            } else {
+                orderSpec.split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..count }
+            }
+            if (order.isEmpty()) throw EngineException("Keep at least one page in the organizer.")
+            val rotations = options["rotations"].orEmpty().split(',').mapNotNull { part ->
+                val bits = part.split(':', limit = 2)
+                val pageNo = bits.getOrNull(0)?.trim()?.toIntOrNull()
+                val delta = bits.getOrNull(1)?.trim()?.toIntOrNull()
+                if (pageNo != null && delta != null) pageNo to delta else null
+            }.toMap()
+            PDDocument().use { out ->
+                order.forEachIndexed { index, pageNo ->
+                    out.importPage(doc.getPage(pageNo - 1))
+                    val imported = out.getPage(index)
+                    val delta = (rotations[pageNo] ?: 0) % 360
+                    if (delta != 0) {
+                        imported.rotation = ((imported.rotation + delta) % 360 + 360) % 360
+                    }
+                    report(10 + (index * 70 / max(1, order.size)), "Placing source page $pageNo at position ${index + 1}")
+                }
+                out.save(output)
+                val rotatedCount = order.count { (rotations[it] ?: 0) % 360 != 0 }
+                val note = if (rotatedCount > 0) " · $rotatedCount rotated" else ""
+                return EngineResult("Organized ${order.size} page(s) in the visual order$note.", order.size)
+            }
+        }
+    }
+
+    private fun bookmarksPdf(input: File, output: File, report: (Int, String) -> Unit): EngineResult {
+        PDDocument.load(input).use { doc ->
+            val count = doc.numberOfPages
+            if (count == 0) throw EngineException("This PDF has no pages.")
+            val outline = PDDocumentOutline()
+            doc.documentCatalog.documentOutline = outline
+            for (i in 0 until count) {
+                val stripper = PDFTextStripper().apply {
+                    startPage = i + 1
+                    endPage = i + 1
+                    sortByPosition = true
+                }
+                val pageText = runCatching { stripper.getText(doc) }.getOrDefault("")
+                val title = pageText.lines()
+                    .map { it.trim().replace(Regex("\\s+"), " ") }
+                    .firstOrNull { it.length >= 3 }
+                    ?.take(72)
+                    ?: "Page ${i + 1}"
+                val item = PDOutlineItem()
+                item.setTitle("${i + 1}. $title")
+                item.setDestination(doc.getPage(i))
+                outline.addLast(item)
+                report(10 + (i * 70 / max(1, count)), "Indexing page ${i + 1}")
+            }
+            outline.openNode()
+            doc.save(output)
+            return EngineResult("Built $count clickable bookmark(s) from page text.", count)
+        }
+    }
+
+    private fun annotatePdf(
+        input: File,
+        output: File,
+        options: Map<String, String>,
+        report: (Int, String) -> Unit,
+    ): EngineResult {
+        val query = options["text"].orEmpty().trim()
+        if (query.isBlank()) throw EngineException("Enter the word or phrase to mark.")
+        val style = options["style"].orEmpty().ifBlank { "highlight" }.lowercase()
+        PDDocument.load(input).use { doc ->
+            val count = doc.numberOfPages
+            var hits = 0
+            for (pageIndex in 0 until count) {
+                val page = doc.getPage(pageIndex)
+                val boxes = mutableListOf<FloatArray>()
+                val stripper = object : PDFTextStripper() {
+                    override fun writeString(text: String, textPositions: MutableList<TextPosition>) {
+                        val joined = textPositions.joinToString("") { it.unicode.orEmpty() }
+                        if (joined.isBlank()) return
+                        var from = 0
+                        while (true) {
+                            val at = joined.indexOf(query, from, ignoreCase = true)
+                            if (at < 0) break
+                            var pos = 0
+                            var startTp: TextPosition? = null
+                            var endTp: TextPosition? = null
+                            for (tp in textPositions) {
+                                val part = tp.unicode.orEmpty()
+                                val start = pos
+                                val end = pos + part.length
+                                pos = end
+                                if (part.isEmpty()) continue
+                                if (end > at && start < at + query.length) {
+                                    if (startTp == null) startTp = tp
+                                    endTp = tp
+                                }
+                            }
+                            val first = startTp
+                            val last = endTp
+                            if (first != null && last != null) {
+                                val x1 = first.xDirAdj
+                                val x2 = last.xDirAdj + last.widthDirAdj
+                                val top = min(first.yDirAdj, last.yDirAdj)
+                                val bottom = max(first.yDirAdj + first.heightDir, last.yDirAdj + last.heightDir)
+                                val boxHeight = (bottom - top).coerceAtLeast(6f)
+                                boxes += floatArrayOf(x1, top, (x2 - x1).coerceAtLeast(4f), boxHeight)
+                            }
+                            from = at + query.length
+                        }
+                    }
+                }
+                stripper.startPage = pageIndex + 1
+                stripper.endPage = pageIndex + 1
+                stripper.sortByPosition = true
+                stripper.getText(doc)
+                if (boxes.isNotEmpty()) {
+                    val pageHeight = page.cropBox.height
+                    PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { stream ->
+                        boxes.forEach { b ->
+                            val x = b[0]
+                            val w = b[2]
+                            val rectY = pageHeight - b[1] - b[3]
+                            val h = b[3]
+                            when (style) {
+                                "underline" -> {
+                                    stream.setStrokingColor(0.96f, 0.55f, 0.20f)
+                                    stream.setLineWidth(1.3f)
+                                    stream.moveTo(x, rectY - 1.5f)
+                                    stream.lineTo(x + w, rectY - 1.5f)
+                                    stream.stroke()
+                                }
+                                "strikethrough", "strike" -> {
+                                    stream.setStrokingColor(0.84f, 0.28f, 0.30f)
+                                    stream.setLineWidth(1.2f)
+                                    val midY = rectY + h * 0.42f
+                                    stream.moveTo(x, midY)
+                                    stream.lineTo(x + w, midY)
+                                    stream.stroke()
+                                }
+                                else -> {
+                                    stream.saveGraphicsState()
+                                    stream.setGraphicsStateParameters(
+                                        com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState().apply {
+                                            nonStrokingAlphaConstant = 0.40f
+                                        }
+                                    )
+                                    stream.setNonStrokingColor(1f, 0.87f, 0.22f)
+                                    stream.addRect(x - 1f, rectY - 1f, w + 2f, h + 2f)
+                                    stream.fill()
+                                    stream.restoreGraphicsState()
+                                }
+                            }
+                        }
+                    }
+                    hits += boxes.size
+                }
+                report(10 + (pageIndex * 65 / max(1, count)), "Marking page ${pageIndex + 1}")
+            }
+            if (hits == 0) throw EngineException("No matches for \"$query\" were found in this PDF.")
+            doc.save(output)
+            return EngineResult("Marked $hits match(es) with $style across $count page(s).", count)
+        }
+    }
+
+    private fun repairPdfa(input: File, output: File, report: (Int, String) -> Unit): EngineResult {
+        return try {
+            PDDocument.load(input).use { doc ->
+                val count = doc.numberOfPages
+                if (count == 0) throw EngineException("This PDF has no pages to rebuild.")
+                val info = doc.documentInformation
+                val keptTitle = info.title?.trim().orEmpty()
+                info.title = keptTitle.ifBlank { input.nameWithoutExtension }
+                info.author = ""
+                info.subject = ""
+                info.keywords = ""
+                info.creator = ""
+                info.producer = "Fileora Studio"
+                report(55, "Rebuilding document structure")
+                doc.save(output)
+                EngineResult("Rebuilt $count-page PDF with clean metadata and structure.", count)
+            }
+        } catch (e: EngineException) {
+            throw e
+        } catch (e: Exception) {
+            throw EngineException("This PDF is too damaged to rebuild on-device. Try the secure cloud repair engine.")
+        }
+    }
+
+    private fun pdfToEpub(
+        input: File,
+        output: File,
+        options: Map<String, String>,
+        report: (Int, String) -> Unit,
+    ): EngineResult {
+        val title = options["title"].orEmpty().ifBlank { input.nameWithoutExtension }
+        val author = options["author"].orEmpty().ifBlank { "Fileora Studio" }
+        PDDocument.load(input).use { doc ->
+            val count = doc.numberOfPages
+            if (count == 0) throw EngineException("This PDF has no pages.")
+            val chapterTexts = (0 until count).map { i ->
+                val stripper = PDFTextStripper().apply {
+                    startPage = i + 1
+                    endPage = i + 1
+                    sortByPosition = true
+                }
+                runCatching { stripper.getText(doc).trim() }.getOrDefault("")
+            }
+            if (chapterTexts.all { it.isBlank() }) {
+                throw EngineException("No selectable text was found. Run OCR PDF first, then convert to EPUB.")
+            }
+            val chapters = chapterTexts.mapIndexed { index, text ->
+                val paragraphs = text.split(Regex("\\n\\s*\\n|\\n")).map { it.trim() }.filter { it.isNotEmpty() }
+                    .joinToString("\n") { "<p>${escapeXml(it)}</p>" }
+                    .ifBlank { "<p><em>This page has no selectable text.</em></p>" }
+                Triple(index + 1, "Page ${index + 1}", paragraphs)
+            }
+            val bookId = "urn:uuid:${java.util.UUID.nameUUIDFromBytes((title + input.length()).toByteArray())}"
+            val modified = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+                timeZone = java.util.TimeZone.getTimeZone("UTC")
+            }.format(Date())
+            val manifestChapters = chapters.joinToString("\n") { (n, _, _) ->
+                """    <item id="chap$n" href="chapter-$n.xhtml" media-type="application/xhtml+xml"/>"""
+            }
+            val spine = chapters.joinToString("\n") { (n, _, _) -> """    <itemref idref="chap$n"/>""" }
+            val navItems = chapters.joinToString("\n") { (n, label, _) ->
+                """      <li><a href="chapter-$n.xhtml">$label</a></li>"""
+            }
+            val contentOpf = """<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid" xml:lang="en">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="bookid">$bookId</dc:identifier>
+    <dc:title>${escapeXml(title)}</dc:title>
+    <dc:creator>${escapeXml(author)}</dc:creator>
+    <dc:language>en</dc:language>
+    <meta property="dcterms:modified">$modified</meta>
+  </metadata>
+  <manifest>
+    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+    <item id="css" href="style.css" media-type="text/css"/>
+$manifestChapters
+  </manifest>
+  <spine>
+$spine
+  </spine>
+</package>"""
+            val navXhtml = """<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en">
+<head><meta charset="utf-8"/><title>Contents</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+<body><nav epub:type="toc" id="toc"><h1>Contents</h1><ol>
+$navItems
+</ol></nav></body></html>"""
+            val css = """body{font-family:Georgia,"Times New Roman",serif;line-height:1.65;margin:0 auto;padding:24px;max-width:38em;color:#1c241e}h1{font-family:system-ui,sans-serif;font-size:1.5em;margin:0 0 1.2em;color:#3a5644}p{margin:0 0 1.05em}"""
+            val container = """<?xml version="1.0" encoding="utf-8"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+</container>"""
+            ZipOutputStream(FileOutputStream(output)).use { zip ->
+                val mimeBytes = "application/epub+zip".toByteArray(Charsets.US_ASCII)
+                val mimeEntry = ZipEntry("mimetype").apply {
+                    method = ZipEntry.STORED
+                    size = mimeBytes.size.toLong()
+                    compressedSize = mimeBytes.size.toLong()
+                    crc = CRC32().apply { update(mimeBytes) }.value
+                }
+                zip.putNextEntry(mimeEntry)
+                zip.write(mimeBytes)
+                zip.closeEntry()
+                fun put(name: String, body: String) {
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(body.toByteArray(Charsets.UTF_8))
+                    zip.closeEntry()
+                }
+                put("META-INF/container.xml", container)
+                put("OEBPS/content.opf", contentOpf)
+                put("OEBPS/nav.xhtml", navXhtml)
+                put("OEBPS/style.css", css)
+                chapters.forEach { (n, label, body) ->
+                    val chapterXhtml = """<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en">
+<head><meta charset="utf-8"/><title>${escapeXml(label)}</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+<body><h1>${escapeXml(label)}</h1>
+$body
+</body></html>"""
+                    put("OEBPS/chapter-$n.xhtml", chapterXhtml)
+                    report(20 + (n * 60 / max(1, chapters.size)), "Packing chapter $n")
+                }
+            }
+            return EngineResult("Created a reflowable EPUB with ${chapters.size} chapter(s).", count)
+        }
+    }
+
+    private fun pdfToSocial(
+        context: Context,
+        input: File,
+        output: File,
+        options: Map<String, String>,
+        report: (Int, String) -> Unit,
+    ): EngineResult {
+        val format = options["format"].orEmpty().ifBlank { "post" }.lowercase()
+        val (targetWidth, targetHeight, label) = when (format) {
+            "story" -> Triple(1080, 1920, "story")
+            "banner" -> Triple(1200, 628, "banner")
+            else -> Triple(1080, 1080, "post")
+        }
+        val maxPages = 12
+        val tmpDir = File(output.parentFile, "social-${System.currentTimeMillis()}").apply { mkdirs() }
+        val files = mutableListOf<File>()
+        val total = min(pageCount(input), maxPages)
+        renderPages(context, input, maxWidth = max(targetWidth, targetHeight), quality = Bitmap.CompressFormat.JPEG, maxPages = maxPages) { index, bitmap, _ ->
+            val canvas = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
+            val c = Canvas(canvas)
+            c.drawColor(Color.rgb(14, 18, 15))
+            val pad = min(targetWidth, targetHeight) * 0.055f
+            val availableW = targetWidth - pad * 2f
+            val availableH = targetHeight - pad * 2f - targetHeight * 0.035f
+            val scale = min(availableW / bitmap.width, availableH / bitmap.height)
+            val drawW = bitmap.width * scale
+            val drawH = bitmap.height * scale
+            val left = (targetWidth - drawW) / 2f
+            val top = pad + (availableH - drawH) / 2f
+            val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(90, 0, 0, 0) }
+            c.drawRoundRect(RectF(left + 10f, top + 14f, left + drawW + 10f, top + drawH + 14f), 22f, 22f, shadow)
+            c.drawBitmap(bitmap, null, RectF(left, top, left + drawW, top + drawH), Paint(Paint.FILTER_BITMAP_FLAG))
+            val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(205, 235, 240, 236)
+                textSize = targetWidth * 0.026f
+                letterSpacing = 0.14f
+                isFakeBoldText = true
+            }
+            c.drawText("FILEORA · ${label.uppercase(Locale.US)}", pad, targetHeight - pad * 0.55f, labelPaint)
+            val pagePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(170, 235, 240, 236)
+                textSize = targetWidth * 0.024f
+                letterSpacing = 0.08f
+                textAlign = Paint.Align.RIGHT
+            }
+            c.drawText("${index + 1} / $total", targetWidth - pad, targetHeight - pad * 0.55f, pagePaint)
+            val file = File(tmpDir, "${output.nameWithoutExtension}-${label}-${String.format(Locale.US, "%03d", index + 1)}.jpg")
+            FileOutputStream(file).use { canvas.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            canvas.recycle()
+            bitmap.recycle()
+            files += file
+            report(10 + (index * 70 / max(1, total)), "Composing ${label} image ${index + 1}")
+        }
+        if (files.isEmpty()) throw EngineException("This PDF could not be rendered for social export.")
+        zipFiles(files, output)
+        tmpDir.deleteRecursively()
+        return EngineResult("Exported ${files.size} $label image(s) at ${targetWidth}×${targetHeight}.", files.size)
+    }
+
+    private fun resumeAtsCheck(
+        input: File,
+        output: File,
+        options: Map<String, String>,
+        report: (Int, String) -> Unit,
+    ): EngineResult {
+        val isDocx = input.extension.equals("docx", true)
+        val text = if (isDocx) extractDocxText(input) else extractPdfText(input)
+        if (text.isBlank()) throw EngineException("No selectable text found. Export a text-based resume or run OCR first.")
+        val docxXml = if (isDocx) readZipEntry(input, "word/document.xml").orEmpty() else ""
+        val lower = text.lowercase()
+        val emailRegex = Regex("[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}")
+        val phoneRegex = Regex("(?<!\\d)(?:\\+?\\d[\\d\\s().\\-]{7,}\\d)(?!\\d)")
+        val urlRegex = Regex("(?i)(linkedin\\.com|github\\.com|portfolio|behance\\.net|dribbble\\.com)")
+        val dateRegex = Regex("(?i)(?:\\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s+)?\\b(?:19|20)\\d{2}\\b")
+        val metricRegex = Regex("(?:\\d+\\s?%|\\$\\s?\\d[\\d,.]*|\\b\\d[\\d,.]*\\+?\\s+(?:users|clients|projects|people|hours|days|weeks|months|sales|revenue|records|tickets))", RegexOption.IGNORE_CASE)
+        val actionVerbs = listOf(
+            "led", "managed", "built", "designed", "developed", "launched", "improved", "reduced", "increased",
+            "delivered", "created", "automated", "optimized", "streamlined", "coordinated", "implemented", "owned",
+        )
+        val words = Regex("[A-Za-z][A-Za-z'\\-]+").findAll(text).map { it.value }.toList()
+        val wordCount = words.size
+        val sectionAliases = linkedMapOf(
+            "Summary" to listOf("summary", "profile", "objective", "about me"),
+            "Experience" to listOf("experience", "employment", "work history", "professional background"),
+            "Education" to listOf("education", "academic background", "qualifications"),
+            "Skills" to listOf("skills", "technical skills", "core competencies", "tools"),
+            "Projects" to listOf("projects", "portfolio", "selected work"),
+        )
+        val foundSections = sectionAliases.filterValues { aliases -> aliases.any { lower.contains(it) } }.keys.toList()
+        val hasEmail = emailRegex.containsMatchIn(text)
+        val hasPhone = phoneRegex.findAll(text).any { match ->
+            val digits = match.value.count { it.isDigit() }
+            digits in 10..15 || (match.value.trimStart().startsWith("+") && digits in 8..15)
+        }
+        val hasLink = urlRegex.containsMatchIn(text)
+        val hasDates = dateRegex.findAll(text).count() >= 2
+        val hasMetrics = metricRegex.findAll(text).count() >= 2
+        val hasActionVerbs = actionVerbs.count { Regex("\\b${Regex.escape(it)}\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) } >= 4
+        val goodLength = wordCount in 220..1100
+        val hasTable = docxXml.contains("<w:tbl")
+        val checks = listOf(
+            Triple("Contact email", hasEmail, "Add a professional email near the top."),
+            Triple("Phone number", hasPhone, "Add a phone number with country code."),
+            Triple("Portfolio / LinkedIn link", hasLink, "Add a LinkedIn, GitHub or portfolio URL."),
+            Triple("Summary section", "Summary" in foundSections, "Add a 2–3 line professional summary."),
+            Triple("Experience section", "Experience" in foundSections, "Add a clearly titled Experience section."),
+            Triple("Education section", "Education" in foundSections, "Add an Education section."),
+            Triple("Skills section", "Skills" in foundSections, "Add a searchable Skills section."),
+            Triple("Chronology dates", hasDates, "Include start/end years for roles and education."),
+            Triple("Quantified achievements", hasMetrics, "Add 2+ measurable results (%, $, counts)."),
+            Triple("Strong action verbs", hasActionVerbs, "Start bullets with verbs like Led, Built or Reduced."),
+            Triple("Readable length", goodLength, "Aim for roughly 1–2 pages (220–1100 words)."),
+            Triple("Simple layout (no tables)", !hasTable, "Tables can confuse older ATS parsers — use plain paragraphs."),
+        )
+        val passed = checks.count { it.second }
+        val score = (passed * 100f / checks.size).roundToInt()
+        val requestedKeywords = options["keywords"].orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val keywordRows = requestedKeywords.map { kw -> kw to Regex("(?i)\\b${Regex.escape(kw)}\\b").containsMatchIn(text) }
+        val stopwords = setOf("the", "and", "for", "with", "that", "this", "from", "your", "have", "has", "was", "were", "are", "you", "our", "their", "they", "will", "into", "over", "than", "then", "also", "using", "used", "per", "across", "within", "role", "work", "team", "years", "year", "including", "more", "most", "such")
+        val topTerms = words.map { it.lowercase() }.filter { it.length >= 4 && it !in stopwords }
+            .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(12)
+        val htmlRows = checks.joinToString("\n") { (label, ok, hint) ->
+            """<tr><td>${escapeXml(label)}</td><td class="${if (ok) "pass" else "fail"}">${if (ok) "PASS" else "MISSING"}</td><td>${escapeXml(if (ok) "Detected in your resume." else hint)}</td></tr>"""
+        }
+        val keywordHtml = if (keywordRows.isEmpty()) "<p>No target keywords supplied. Add comma-separated keywords for coverage analysis.</p>"
+        else keywordRows.joinToString("") { (kw, found) ->
+            """<li class="${if (found) "pass" else "fail"}">${escapeXml(kw)} — ${if (found) "found" else "missing"}</li>"""
+        }.let { "<ul>$it</ul>" }
+        val html = """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ATS report — ${escapeXml(input.name)}</title><style>body{font-family:system-ui,sans-serif;max-width:820px;margin:32px auto;padding:0 18px;color:#17201a;background:#f6f8f4}h1{margin:0 0 4px;font-size:26px}.score{font-size:52px;font-weight:700;color:#3a5644;margin:18px 0 4px}table{width:100%;border-collapse:collapse;margin:18px 0}td,th{padding:10px 8px;border-bottom:1px solid #d9e0d7;text-align:left;font-size:14px}.pass{color:#2f7d4f;font-weight:600}.fail{color:#b3432f;font-weight:600}ul{columns:2;padding-left:20px}small{color:#5c6a61}</style></head><body><h1>ATS readiness report</h1><small>${escapeXml(input.name)} · $wordCount words · generated on-device by Fileora</small><div class="score">$score%</div><p>$passed of ${checks.size} checks passed. This is an explainable heuristic check, not a guarantee of any specific ATS result.</p><h2>Checks</h2><table><tr><th>Check</th><th>Result</th><th>Detail</th></tr>$htmlRows</table><h2>Target keyword coverage</h2>$keywordHtml<h2>Most frequent resume terms</h2><p>${topTerms.joinToString(", ") { "${escapeXml(it.key)} (${it.value})" }}</p></body></html>"""
+        val json = buildString {
+            append("{")
+            append("\"file\":\"${jsonEscape(input.name)}\",")
+            append("\"score\":$score,")
+            append("\"passed\":$passed,\"total\":${checks.size},")
+            append("\"wordCount\":$wordCount,")
+            append("\"checks\":[")
+            append(checks.joinToString(",") { (label, ok, hint) ->
+                "{\"name\":\"${jsonEscape(label)}\",\"passed\":$ok,\"hint\":\"${jsonEscape(hint)}\"}"
+            })
+            append("],\"keywords\":[")
+            append(keywordRows.joinToString(",") { (kw, found) ->
+                "{\"keyword\":\"${jsonEscape(kw)}\",\"found\":$found}"
+            })
+            append("]}")
+        }
+        val tmpDir = File(output.parentFile, "ats-${System.currentTimeMillis()}").apply { mkdirs() }
+        val reportFile = File(tmpDir, "ats-report.html").apply { writeText(html) }
+        val jsonFile = File(tmpDir, "ats-report.json").apply { writeText(json) }
+        val textFile = File(tmpDir, "resume-text.txt").apply { writeText(text) }
+        zipFiles(listOf(reportFile, jsonFile, textFile), output)
+        tmpDir.deleteRecursively()
+        report(85, "Writing ATS report")
+        return EngineResult("ATS check: $passed/${checks.size} checks passed ($score%).", null)
+    }
+
+    private fun pdfLinkChecker(input: File, output: File, report: (Int, String) -> Unit): EngineResult {
+        val rows = mutableListOf(listOf("Page", "Link type", "Target", "Status", "Label"))
+        val seen = mutableSetOf<String>()
+        PDDocument.load(input).use { doc ->
+            val count = doc.numberOfPages
+            for (i in 0 until count) {
+                val page = doc.getPage(i)
+                runCatching { page.annotations }.getOrDefault(emptyList()).forEach { ann ->
+                    if (ann is PDAnnotationLink) {
+                        val action = ann.action
+                        val uri = (action as? PDActionURI)?.uri
+                        val target = uri ?: runCatching { ann.destination?.toString() }.getOrNull() ?: "(internal link)"
+                        val status = when {
+                            uri != null && !Regex("^(https?://|mailto:|tel:)", RegexOption.IGNORE_CASE).containsMatchIn(uri) -> "Check URL scheme"
+                            uri != null && !seen.add(uri) -> "Duplicate link"
+                            uri != null -> { seen.add(uri); "Valid format" }
+                            else -> "Internal destination"
+                        }
+                        val label = runCatching { ann.contents }.getOrNull()?.take(60).orEmpty()
+                        rows += listOf((i + 1).toString(), if (uri != null) "Web / URI" else "Internal", target, status, label)
+                    }
+                }
+                report(10 + (i * 65 / max(1, count)), "Reading links on page ${i + 1}")
+            }
+        }
+        if (rows.size == 1) {
+            rows += listOf("—", "No hyperlinks", "No clickable link annotations found in this PDF.", "—", "—")
+        }
+        writeXlsx(rows, output, "PDF links")
+        val links = rows.size - 1
+        return EngineResult("Inventoried $links link(s) with format and duplicate checks.", null)
+    }
+
+    private fun writeXlsx(rows: List<List<String>>, output: File, sheetName: String) {
+        val sheet = buildString {
+            append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>""")
+            rows.forEachIndexed { r, row ->
+                append("<row r=\"${r + 1}\">")
+                row.forEachIndexed { c, cell ->
+                    val ref = "${columnName(c)}${r + 1}"
+                    append("<c r=\"$ref\" t=\"inlineStr\"><is><t xml:space=\"preserve\">${escapeXml(cell)}</t></is></c>")
+                }
+                append("</row>")
+            }
+            append("</sheetData></worksheet>")
+        }
+        val safeSheet = escapeXml(sheetName.ifBlank { "Sheet1" }).take(28)
+        val workbook = """<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="$safeSheet" sheetId="1" r:id="rId1"/></sheets></workbook>"""
+        val contentTypes = """<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>"""
+        val rootRels = """<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>"""
+        val wbRels = """<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"""
+        ZipOutputStream(FileOutputStream(output)).use { zip ->
+            zip.putNextEntry(ZipEntry("[Content_Types].xml")); zip.write(contentTypes.toByteArray())
+            zip.putNextEntry(ZipEntry("_rels/.rels")); zip.write(rootRels.toByteArray())
+            zip.putNextEntry(ZipEntry("xl/workbook.xml")); zip.write(workbook.toByteArray())
+            zip.putNextEntry(ZipEntry("xl/_rels/workbook.xml.rels")); zip.write(wbRels.toByteArray())
+            zip.putNextEntry(ZipEntry("xl/worksheets/sheet1.xml")); zip.write(sheet.toByteArray())
+            zip.closeEntry()
+        }
+    }
+
+    private fun safePdfText(raw: String): String = raw.map { ch ->
+        if (ch.code in 32..255) ch else '?'
+    }.joinToString("")
+
+    private fun jsonEscape(text: String): String = text
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
+        .replace("\t", "\\t")
 
     private fun pdfToHtml(input: File, output: File, report: (Int, String) -> Unit): EngineResult {
         val text = extractPdfText(input)

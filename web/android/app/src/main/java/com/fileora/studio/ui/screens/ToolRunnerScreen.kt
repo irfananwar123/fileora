@@ -39,6 +39,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.CloudDone
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -96,17 +98,23 @@ import com.fileora.studio.jobs.ServerSyncWorker
 import com.fileora.studio.pdf.PdfEngine
 import com.fileora.studio.ui.components.CircleIconButton
 import com.fileora.studio.ui.components.ErrorNotice
+import com.fileora.studio.ui.components.FilePreviewDialog
+import com.fileora.studio.ui.components.FilePreviewThumb
 import com.fileora.studio.ui.components.FileTypeBadge
 import com.fileora.studio.ui.components.InfoNotice
+import com.fileora.studio.ui.components.PdfPageOrganizer
+import com.fileora.studio.ui.components.PdfPagePicker
 import com.fileora.studio.ui.components.SheetHandle
 import com.fileora.studio.ui.components.TierBadge
 import com.fileora.studio.ui.components.ToolVisualization
+import com.fileora.studio.ui.components.extensionOf
 import com.fileora.studio.ui.components.formatBytes
 import com.fileora.studio.ui.components.mimeForExtensions
 import com.fileora.studio.ui.components.toolAcceptsExt
 import com.fileora.studio.ui.components.vizAccent
 import com.fileora.studio.ui.theme.AtmosphericBackground
 import com.fileora.studio.ui.theme.FileoraTheme
+import com.fileora.studio.ui.theme.SpecularDivider
 import com.fileora.studio.ui.theme.rememberHaptics
 import com.fileora.studio.ui.theme.AccentButton
 import com.fileora.studio.ui.theme.GlassCard
@@ -120,7 +128,7 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
-private enum class OptionKind { TEXT, NUMBER, DECIMAL, PASSWORD, MULTILINE }
+private enum class OptionKind { TEXT, NUMBER, DECIMAL, PASSWORD, MULTILINE, TOGGLE, CHOICE }
 
 private data class OptionSpec(
     val key: String,
@@ -129,7 +137,49 @@ private data class OptionSpec(
     val defaultValue: String = "",
     val kind: OptionKind = OptionKind.TEXT,
     val hint: String? = null,
+    val choices: List<String> = emptyList(),
 )
+
+private val PAGE_PICKER_TOOLS = setOf("extract-pdf-pages", "delete-pages", "duplicate-pages", "rotate-pdf", "crop-pages")
+
+private fun parsePageSelection(spec: String): Set<Int> {
+    val out = linkedSetOf<Int>()
+    spec.split(',').forEach { rawPart ->
+        val part = rawPart.trim()
+        if (part.isEmpty()) return@forEach
+        if (part.contains('-')) {
+            val pieces = part.split('-', limit = 2)
+            val start = pieces[0].trim().toIntOrNull()
+            val end = pieces.getOrNull(1)?.trim()?.toIntOrNull() ?: start
+            if (start != null && end != null) {
+                for (n in minOf(start, end)..maxOf(start, end)) if (n in 1..5000) out += n
+            }
+        } else {
+            part.toIntOrNull()?.let { if (it in 1..5000) out += it }
+        }
+    }
+    return out
+}
+
+private fun formatPageSelection(pages: Set<Int>): String {
+    val sorted = pages.filter { it > 0 }.sorted()
+    if (sorted.isEmpty()) return ""
+    val parts = mutableListOf<String>()
+    var start = sorted.first()
+    var prev = start
+    for (i in 1 until sorted.size) {
+        val cur = sorted[i]
+        if (cur == prev + 1) {
+            prev = cur
+        } else {
+            parts += if (start == prev) "$start" else "$start-$prev"
+            start = cur
+            prev = cur
+        }
+    }
+    parts += if (start == prev) "$start" else "$start-$prev"
+    return parts.joinToString(", ")
+}
 
 private fun optionsFor(toolId: String): List<OptionSpec> = when (toolId) {
     "split-pdf-by-size" -> listOf(OptionSpec("max_mb", "Maximum part size (MB)", "2", "2", OptionKind.DECIMAL, "Parts are packed under this size when possible."))
@@ -171,6 +221,38 @@ private fun optionsFor(toolId: String): List<OptionSpec> = when (toolId) {
         OptionSpec("width", "Resize width in px (optional)", "Original", "", OptionKind.NUMBER),
         OptionSpec("quality", "Quality for JPG/WebP (optional)", "85", "", OptionKind.NUMBER),
     )
+    "header-footer" -> listOf(
+        OptionSpec("header", "Header text", "Confidential · {title}", "Confidential · {title}", OptionKind.TEXT, "Placeholders: {page}, {pages}, {title}."),
+        OptionSpec("footer", "Footer text", "{page} / {pages}", "{page} / {pages}", OptionKind.TEXT, "Placeholders: {page}, {pages}, {title}."),
+        OptionSpec("rule", "Thin rule under header and above footer", "yes", "yes", OptionKind.TOGGLE),
+    )
+    "permissions-pdf" -> listOf(
+        OptionSpec("password", "User password", "Enter a strong password", "", OptionKind.PASSWORD),
+        OptionSpec("owner_password", "Owner password (optional)", "Defaults to user password", "", OptionKind.PASSWORD),
+        OptionSpec("allow_print", "Allow printing", "yes", "yes", OptionKind.TOGGLE),
+        OptionSpec("allow_copy", "Allow text and image copying", "yes", "yes", OptionKind.TOGGLE),
+        OptionSpec("allow_edit", "Allow editing and form filling", "no", "no", OptionKind.TOGGLE),
+        OptionSpec("allow_annotate", "Allow annotations", "no", "no", OptionKind.TOGGLE),
+    )
+    "crop-pages" -> listOf(
+        OptionSpec("margin", "Trim each side by (pt)", "18", "18", OptionKind.NUMBER, "18 pt ≈ 6 mm · 36 pt = 12.7 mm."),
+        OptionSpec("pages", "Pages (optional)", "Leave blank for all", "", OptionKind.TEXT, "Use commas and ranges, e.g. 1-3, 5."),
+        OptionSpec("trim_media", "Trim the physical media box", "no", "no", OptionKind.TOGGLE),
+    )
+    "annotate-pdf" -> listOf(
+        OptionSpec("text", "Text to mark", "confidential", "confidential", OptionKind.TEXT),
+        OptionSpec("style", "Mark style", "highlight", "highlight", OptionKind.CHOICE, choices = listOf("highlight", "underline", "strikethrough")),
+    )
+    "pdf-to-epub" -> listOf(
+        OptionSpec("title", "Book title (optional)", "Defaults to file name", "", OptionKind.TEXT),
+        OptionSpec("author", "Author (optional)", "Fileora Studio", "", OptionKind.TEXT),
+    )
+    "pdf-to-social" -> listOf(
+        OptionSpec("format", "Social image format", "post", "post", OptionKind.CHOICE, choices = listOf("post", "story", "banner")),
+    )
+    "resume-ats-check" -> listOf(
+        OptionSpec("keywords", "Target keywords (optional)", "leadership, sql, figma", "", OptionKind.TEXT, "Comma-separated keywords to check keyword coverage."),
+    )
     else -> emptyList()
 }
 
@@ -180,6 +262,7 @@ fun ToolRunnerScreen(
     state: AppState,
     toolId: String,
     presetUris: List<String> = emptyList(),
+    presetPaths: List<String> = emptyList(),
 ) {
     val palette = FileoraTheme.colors
     val context = LocalContext.current
@@ -215,11 +298,22 @@ fun ToolRunnerScreen(
         }
     }
 
-    val initialSelection = remember(tool.id, presetUris) {
-        if (presetUris.isEmpty()) emptyList()
-        else state.inbox.filter { it.uri in presetUris }
+    val initialSelection = remember(tool.id, presetUris, presetPaths) {
+        val fromInbox = if (presetUris.isEmpty()) emptyList() else state.inbox.filter { it.uri in presetUris }
+        val fromPaths = presetPaths.mapNotNull { path ->
+            val file = File(path)
+            if (!file.isFile) null
+            else ImportedFile(
+                uri = Uri.fromFile(file).toString(),
+                name = file.name,
+                sizeBytes = file.length(),
+                mime = FileoraViewModel.guessMimeForName(file.name),
+            )
+        }
+        (fromPaths + fromInbox).distinctBy { it.uri }.take(if (tool.multiple) maxOf(1, effectiveTier.batch) else 1)
     }
-    var selected by remember(tool.id, presetUris) { mutableStateOf(initialSelection) }
+    var selected by remember(tool.id, presetUris, presetPaths) { mutableStateOf(initialSelection) }
+    var previewFile by remember { mutableStateOf<ImportedFile?>(null) }
     var useCloud by remember(tool.id) {
         mutableStateOf(!tool.offline || (tool.serverOnly && signedIn))
     }
@@ -299,6 +393,8 @@ fun ToolRunnerScreen(
         progress = 1
         progressText = "Starting ${tool.name}"
         error = null
+        val startedAt = System.currentTimeMillis()
+        val allInputNames = selected.map { it.name }
         val mainHandler = Handler(Looper.getMainLooper())
         scope.launch {
             var outputFile: File? = null
@@ -321,12 +417,39 @@ fun ToolRunnerScreen(
                 }
                 val local = vm.repository.registerOutput(outputFile, tool.id)
                 vm.repository.cleanupImportedFiles(selected)
+                vm.repository.logActivity(
+                    com.fileora.studio.data.ActivityEntry(
+                        id = java.util.UUID.randomUUID().toString(),
+                        toolId = tool.id,
+                        toolName = tool.name,
+                        mode = "local",
+                        status = "done",
+                        inputNames = allInputNames,
+                        outputName = local.name,
+                        outputPath = local.path,
+                        outputBytes = local.sizeBytes,
+                        durationMs = System.currentTimeMillis() - startedAt,
+                        message = engineResult.summary,
+                    )
+                )
                 progress = 100
                 progressText = "Finished"
                 result = OutputResult(file = local, pages = engineResult.pages, summary = engineResult.summary)
                 haptics.confirm()
             } catch (e: Exception) {
                 runCatching { outputFile?.delete() }
+                vm.repository.logActivity(
+                    com.fileora.studio.data.ActivityEntry(
+                        id = java.util.UUID.randomUUID().toString(),
+                        toolId = tool.id,
+                        toolName = tool.name,
+                        mode = "local",
+                        status = "failed",
+                        inputNames = allInputNames,
+                        durationMs = System.currentTimeMillis() - startedAt,
+                        message = e.message?.takeIf { it.isNotBlank() } ?: "This tool couldn't finish.",
+                    )
+                )
                 haptics.reject()
                 error = e.message?.takeIf { it.isNotBlank() } ?: "This tool couldn't finish. Check the file and try again."
             } finally {
@@ -497,6 +620,10 @@ fun ToolRunnerScreen(
                             selected.forEach { item ->
                                 SelectedFileRow(
                                     item = item,
+                                    onPreview = {
+                                        haptics.tick()
+                                        previewFile = item
+                                    },
                                     onRemove = {
                                         haptics.tick()
                                         selected = selected.filter { it.uri != item.uri }
@@ -563,7 +690,7 @@ fun ToolRunnerScreen(
                     }
 
                     // Options
-                    if (specs.isNotEmpty()) {
+                    if (specs.isNotEmpty() || tool.id == "organize-pdf") {
                         GlassCard(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(26.dp),
@@ -595,31 +722,114 @@ fun ToolRunnerScreen(
                                 }
                                 specs.forEach { spec ->
                                     val value = optionValues[spec.key].orEmpty()
-                                    GlassTextField(
-                                        value = value,
-                                        onValueChange = { optionValues[spec.key] = it; error = null },
-                                        label = spec.label,
-                                        placeholder = spec.placeholder,
-                                        keyboardOptions = KeyboardOptions(
-                                            keyboardType = when (spec.kind) {
-                                                OptionKind.NUMBER -> KeyboardType.Number
-                                                OptionKind.DECIMAL -> KeyboardType.Decimal
-                                                OptionKind.PASSWORD -> KeyboardType.Password
-                                                else -> KeyboardType.Text
+                                    when (spec.kind) {
+                                        OptionKind.TOGGLE -> {
+                                            val isOn = value != "no" && value.isNotBlank()
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            ) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(spec.label, style = MaterialTheme.typography.bodyMedium, color = palette.ink, fontWeight = FontWeight.Medium)
+                                                    if (spec.hint != null) {
+                                                        Text(spec.hint, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp), color = palette.muted)
+                                                    }
+                                                }
+                                                GlassPill(
+                                                    text = if (isOn) "On" else "Off",
+                                                    selected = isOn,
+                                                    onClick = {
+                                                        optionValues[spec.key] = if (isOn) "no" else "yes"
+                                                        error = null
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
+                                                )
                                             }
-                                        ),
-                                        visualTransformation = if (spec.kind == OptionKind.PASSWORD) PasswordVisualTransformation() else VisualTransformation.None,
-                                        singleLine = spec.kind != OptionKind.MULTILINE,
+                                        }
+                                        OptionKind.CHOICE -> {
+                                            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                                Text(spec.label, style = MaterialTheme.typography.bodyMedium, color = palette.ink, fontWeight = FontWeight.Medium)
+                                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    items(spec.choices, key = { it }) { choice ->
+                                                        GlassPill(
+                                                            text = choice.replaceFirstChar { it.uppercase() },
+                                                            selected = value.equals(choice, ignoreCase = true),
+                                                            onClick = {
+                                                                optionValues[spec.key] = choice
+                                                                error = null
+                                                            },
+                                                        )
+                                                    }
+                                                }
+                                                if (spec.hint != null) {
+                                                    Text(spec.hint, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp), color = palette.muted)
+                                                }
+                                            }
+                                        }
+                                        else -> {
+                                            GlassTextField(
+                                                value = value,
+                                                onValueChange = { optionValues[spec.key] = it; error = null },
+                                                label = spec.label,
+                                                placeholder = spec.placeholder,
+                                                keyboardOptions = KeyboardOptions(
+                                                    keyboardType = when (spec.kind) {
+                                                        OptionKind.NUMBER -> KeyboardType.Number
+                                                        OptionKind.DECIMAL -> KeyboardType.Decimal
+                                                        OptionKind.PASSWORD -> KeyboardType.Password
+                                                        else -> KeyboardType.Text
+                                                    }
+                                                ),
+                                                visualTransformation = if (spec.kind == OptionKind.PASSWORD) PasswordVisualTransformation() else VisualTransformation.None,
+                                                singleLine = spec.kind != OptionKind.MULTILINE,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                            if (spec.hint != null) {
+                                                Text(
+                                                    spec.hint,
+                                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                                                    color = palette.muted,
+                                                    modifier = Modifier.padding(start = 6.dp, top = (-6).dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                val selectedPdfPath = selected.firstOrNull()?.let { item ->
+                                    Uri.parse(item.uri).path?.takeIf { it.endsWith(".pdf", ignoreCase = true) && File(it).isFile }
+                                }
+                                if (selectedPdfPath != null && tool.id in PAGE_PICKER_TOOLS) {
+                                    SpecularDivider()
+                                    val pagesSpec = optionValues["pages"].orEmpty()
+                                    val chosenPages = remember(pagesSpec) { parsePageSelection(pagesSpec) }
+                                    PdfPagePicker(
+                                        pdfPath = selectedPdfPath,
+                                        selected = chosenPages,
+                                        onSelectionChange = { newPages ->
+                                            optionValues["pages"] = formatPageSelection(newPages)
+                                            error = null
+                                        },
                                         modifier = Modifier.fillMaxWidth(),
                                     )
-                                    if (spec.hint != null) {
-                                        Text(
-                                            spec.hint,
-                                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                                            color = palette.muted,
-                                            modifier = Modifier.padding(start = 6.dp, top = (-6).dp),
-                                        )
-                                    }
+                                }
+                                if (selectedPdfPath != null && tool.id == "organize-pdf") {
+                                    if (specs.isNotEmpty()) SpecularDivider()
+                                    PdfPageOrganizer(
+                                        pdfPath = selectedPdfPath,
+                                        orderSpec = optionValues["order"].orEmpty(),
+                                        rotationsSpec = optionValues["rotations"].orEmpty(),
+                                        onOrderChange = {
+                                            optionValues["order"] = it
+                                            error = null
+                                        },
+                                        onRotationsChange = {
+                                            optionValues["rotations"] = it
+                                            error = null
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
                                 }
                             }
                         }
@@ -633,7 +843,7 @@ fun ToolRunnerScreen(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                StepNumber(if (specs.isEmpty()) 2 else 3)
+                                StepNumber(if (specs.isEmpty() && tool.id != "organize-pdf") 2 else 3)
                                 Text("Processing", style = MaterialTheme.typography.titleMedium, color = palette.ink)
                             }
                             if (tool.offline && !tool.serverOnly) {
@@ -784,10 +994,36 @@ fun ToolRunnerScreen(
         }
     }
 
+    previewFile?.let { item ->
+        val path = runCatching { Uri.parse(item.uri).path }.getOrNull()
+        if (path != null && File(path).isFile) {
+            FilePreviewDialog(
+                path = path,
+                name = item.name,
+                onDismiss = { previewFile = null },
+                onShare = {
+                    haptics.tap()
+                    if (!FileSharing.share(context, File(path), item.mime)) {
+                        haptics.reject()
+                        error = "Couldn't open the share sheet for ${item.name}."
+                    }
+                },
+                onOpenWith = {
+                    haptics.tap()
+                    if (!FileSharing.open(context, File(path), item.mime)) {
+                        haptics.reject()
+                        error = "No app on this phone can open ${item.name}."
+                    }
+                },
+            )
+        }
+    }
+
     if (result != null) {
         ResultSheet(
             result = result!!,
             tool = tool,
+            effectiveTier = effectiveTier,
             onDismiss = {
                 result = null
                 vm.backFromTool()
@@ -796,6 +1032,10 @@ fun ToolRunnerScreen(
                 result = null
                 selected = emptyList()
                 error = null
+            },
+            onContinue = { nextToolId, path ->
+                result = null
+                vm.continueWithTool(nextToolId, path)
             },
         )
     }
@@ -817,7 +1057,7 @@ private fun StepNumber(number: Int) {
 }
 
 @Composable
-private fun SelectedFileRow(item: ImportedFile, onRemove: () -> Unit) {
+private fun SelectedFileRow(item: ImportedFile, onPreview: () -> Unit, onRemove: () -> Unit) {
     val palette = FileoraTheme.colors
     Row(
         modifier = Modifier
@@ -829,11 +1069,22 @@ private fun SelectedFileRow(item: ImportedFile, onRemove: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
-        FileTypeBadge(item.name, size = 34)
+        val path = runCatching { Uri.parse(item.uri).path }.getOrNull()
+        if (path != null && File(path).isFile) {
+            FilePreviewThumb(
+                path = path,
+                name = item.name,
+                modifier = Modifier.size(42.dp),
+                maxWidth = 160,
+            )
+        } else {
+            FileTypeBadge(item.name, size = 38)
+        }
         Column(Modifier.weight(1f)) {
             Text(item.name, style = MaterialTheme.typography.titleSmall, color = palette.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(formatBytes(item.sizeBytes), style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp), color = palette.muted)
         }
+        CircleIconButton(Icons.Outlined.Visibility, "Preview ${item.name}", onPreview, size = 30)
         CircleIconButton(Icons.Outlined.Cancel, "Remove ${item.name}", onRemove, size = 30)
     }
 }
@@ -896,14 +1147,24 @@ private fun UpgradeGateCard(tool: ToolSpec, effectiveTier: PlanTier, onUpgrade: 
 private fun ResultSheet(
     result: OutputResult,
     tool: ToolSpec,
+    effectiveTier: PlanTier,
     onDismiss: () -> Unit,
     onRunAgain: () -> Unit,
+    onContinue: (String, String) -> Unit,
 ) {
     val palette = FileoraTheme.colors
     val context = LocalContext.current
     val haptics = rememberHaptics()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val file = remember(result.file.path) { File(result.file.path) }
+    var showPreview by remember { mutableStateOf(false) }
+    val suggestions = remember(result.file.name, effectiveTier, tool.id) {
+        val ext = "." + extensionOf(result.file.name)
+        ToolCatalog.suggestForExtensions(setOf(ext))
+            .filter { it.id != tool.id && it.tier.rank <= effectiveTier.rank }
+            .sortedWith(compareBy<ToolSpec> { it.multiple }.thenByDescending { it.popular })
+            .take(4)
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -946,13 +1207,27 @@ private fun ResultSheet(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(22.dp),
                     contentPadding = PaddingValues(13.dp),
+                    onClick = {
+                        haptics.tap()
+                        showPreview = true
+                    },
+                    onClickLabel = "Preview ${result.file.name}",
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-                        FileTypeBadge(result.file.name, size = 42)
+                        if (file.isFile) {
+                            FilePreviewThumb(
+                                path = file.absolutePath,
+                                name = result.file.name,
+                                modifier = Modifier.size(48.dp),
+                                maxWidth = 180,
+                            )
+                        } else {
+                            FileTypeBadge(result.file.name, size = 42)
+                        }
                         Column(Modifier.weight(1f)) {
                             Text(result.file.name, style = MaterialTheme.typography.titleSmall, color = palette.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(
-                                "${formatBytes(result.file.sizeBytes)} · saved in Fileora library",
+                                "${formatBytes(result.file.sizeBytes)} · tap to preview",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.muted,
                             )
@@ -972,22 +1247,67 @@ private fun ResultSheet(
                         textAlign = TextAlign.Center,
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                if (suggestions.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            "CONTINUE WITH THIS FILE",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.muted,
+                            letterSpacing = 1.sp,
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(suggestions, key = { it.id }) { next ->
+                                GlassPill(
+                                    text = next.name,
+                                    leading = {
+                                        Icon(Icons.Outlined.ArrowForward, null, tint = palette.inkSoft, modifier = Modifier.size(13.dp))
+                                    },
+                                    onClick = {
+                                        haptics.tap()
+                                        onContinue(next.id, result.file.path)
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp),
+                                )
+                            }
+                        }
+                        Text(
+                            "The finished file is pre-selected in the next tool — no re-upload needed.",
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp),
+                            color = palette.muted,
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     AccentButton(
-                        text = "Share",
+                        text = "Preview",
+                        onClick = {
+                            haptics.tap()
+                            showPreview = true
+                        },
+                        leading = { Icon(Icons.Outlined.Visibility, null, tint = palette.onPrimary, modifier = Modifier.size(18.dp)) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    GlassCard(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(22.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 15.dp),
                         onClick = {
                             haptics.tap()
                             if (!FileSharing.share(context, file, result.file.mime)) {
                                 haptics.reject()
                             }
                         },
-                        leading = { Icon(Icons.Outlined.Share, null, tint = palette.onPrimary, modifier = Modifier.size(18.dp)) },
-                        modifier = Modifier.weight(1f),
-                    )
+                    ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.Share, null, tint = palette.ink, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Share", style = MaterialTheme.typography.titleSmall, color = palette.ink)
+                        }
+                    }
                     GlassCard(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(22.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 15.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 15.dp),
                         onClick = {
                             haptics.tap()
                             if (!FileSharing.open(context, file, result.file.mime)) {
@@ -996,8 +1316,8 @@ private fun ResultSheet(
                         },
                     ) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.OpenInNew, null, tint = palette.ink, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(7.dp))
+                            Icon(Icons.Rounded.OpenInNew, null, tint = palette.ink, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(5.dp))
                             Text("Open", style = MaterialTheme.typography.titleSmall, color = palette.ink)
                         }
                     }
@@ -1014,5 +1334,21 @@ private fun ResultSheet(
                 }
             }
         }
+    }
+
+    if (showPreview && file.isFile) {
+        FilePreviewDialog(
+            path = file.absolutePath,
+            name = result.file.name,
+            onDismiss = { showPreview = false },
+            onShare = {
+                haptics.tap()
+                if (!FileSharing.share(context, file, result.file.mime)) haptics.reject()
+            },
+            onOpenWith = {
+                haptics.tap()
+                if (!FileSharing.open(context, file, result.file.mime)) haptics.reject()
+            },
+        )
     }
 }

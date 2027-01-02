@@ -127,6 +127,25 @@ data class ImportedFile(
     fun toUri(): Uri = Uri.parse(uri)
 }
 
+/** One recorded tool run shown on the Activity & Insights screen. */
+data class ActivityEntry(
+    val id: String,
+    val toolId: String,
+    val toolName: String,
+    val mode: String = "local",
+    val status: String = "done",
+    val inputNames: List<String> = emptyList(),
+    val outputName: String? = null,
+    val outputPath: String? = null,
+    val outputBytes: Long = 0L,
+    val durationMs: Long = 0L,
+    val message: String = "",
+    val timestamp: Long = System.currentTimeMillis(),
+) {
+    val isCloud: Boolean get() = mode == "cloud"
+    val failed: Boolean get() = status == "failed"
+}
+
 data class AppSettings(
     val biometricUnlock: Boolean = true,
     val darkMode: Boolean = false,

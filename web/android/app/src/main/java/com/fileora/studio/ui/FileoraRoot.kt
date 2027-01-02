@@ -53,6 +53,7 @@ import com.fileora.studio.ui.components.FreeUserAdBanner
 import com.fileora.studio.ui.screens.AllToolsBottomSheet
 import com.fileora.studio.ui.screens.BiometricLockScreen
 import com.fileora.studio.ui.screens.FilesScreen
+import com.fileora.studio.ui.screens.HistoryScreen
 import com.fileora.studio.ui.screens.LoginScreen
 import com.fileora.studio.ui.screens.PricingScreen
 import com.fileora.studio.ui.screens.ProfileScreen
@@ -126,6 +127,10 @@ fun FileoraRoot(vm: FileoraViewModel) {
                 Route.Main -> {
                     MainTabs(vm, state)
                 }
+                Route.History -> {
+                    BackHandler(enabled = true) { vm.closeHistory() }
+                    HistoryScreen(vm, state, onBack = { vm.closeHistory() })
+                }
                 is Route.Tool -> {
                     val toolRoute = route
                     BackHandler(enabled = true) {
@@ -136,6 +141,7 @@ fun FileoraRoot(vm: FileoraViewModel) {
                         state = state,
                         toolId = toolRoute.toolId,
                         presetUris = toolRoute.presetUris,
+                        presetPaths = toolRoute.presetPaths,
                     )
                 }
             }

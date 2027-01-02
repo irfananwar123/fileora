@@ -14,10 +14,22 @@ assets: every screen, gesture, transition, card and visualization is native.
 - **Visualizations** - `ui/components/Visualizations.kt` draws distinct Canvas
   gauges, waveforms, spline curves, stacked sheets and scan matrices per tool.
 - **Navigation** - `FileoraViewModel` holds the route and tab state
-  (`Boot`, `Login`, `Lock`, `Main`, `Tool`), the bottom glass pill tab bar
-  (`Home`, `Files`, `Vault`, `Plans`, `Profile`) and the full-screen
+  (`Boot`, `Login`, `Lock`, `Main`, `History`, `Tool`), the bottom glass pill
+  tab bar (`Home`, `Files`, `Vault`, `Plans`, `Profile`) and the full-screen
   `AllToolsBottomSheet` (search, pinned, recent, all 88 tools A-Z, tier pills,
   pin toggles).
+- **Activity & insights** - `ui/screens/HistoryScreen.kt` shows real recorded
+  runs in a 7-day bar chart, success rate, total runs, output bytes saved,
+  local-vs-cloud split and a filterable timeline with preview, share, open and
+  run-again actions. Every local and cloud run is persisted as an
+  `ActivityEntry` (last 150), and recent activity also appears on Home.
+- **Native previews & page UX** - `ui/components/Preview.kt` renders real
+  PDF pages (`PdfRenderer` with swipe paging and page navigation), images and
+  text in a native glass preview dialog with share/open actions. The same
+  thumbnails power file rows, the `PdfPagePicker` page selector for page-based
+  tools and the visual `PdfPageOrganizer` (reorder, 90° rotate, remove) used
+  by Organize PDF. Result sheets suggest accessible follow-up tools and pass
+  the finished local file straight into the next tool without re-uploading.
 - **Auth** - `LoginScreen` offers Google One-Tap via Credential Manager,
   Email/Phone OTP bottom sheet, and real email/password sign-in/registration
   fallback. Returning users unlock with BiometricPrompt (`Route.Lock`), and
@@ -25,9 +37,12 @@ assets: every screen, gesture, transition, card and visualization is native.
 - **Data** - `data/FileoraRepository.kt` is the single state source; bearer
   tokens live in encrypted storage (`network/TokenStore.kt`, Keystore-backed).
   The API client is `network/FileoraApi.kt`.
-- **Offline engine** - `pdf/PdfEngine.kt` runs 48 PDF/image/text tools on-device
-  with PDFBox Android, `PdfRenderer`/`PdfDocument` and ML Kit OCR. Files never
-  leave the phone in local mode.
+- **Offline engine** - `pdf/PdfEngine.kt` runs 59 PDF/image/text/office tools
+  on-device with PDFBox Android, `PdfRenderer`/`PdfDocument` and ML Kit OCR,
+  including Annotate, Bookmarks, Header & Footer, Permissions, Crop Pages,
+  Organize PDF (visual page organizer), Repair & Archive, PDF to EPUB, PDF to
+  Social Images, Resume ATS Check (explainable HTML/JSON/TXT report) and PDF
+  Link Checker (XLSX). Files never leave the phone in local mode.
 - **Hybrid cloud** - server-only tools (and the optional "Secure cloud" mode)
   run through WorkManager (`jobs/ServerSyncWorker.kt`) with multipart upload to
   `/api/jobs`, polling, download, and notification progress. Server copies stay
@@ -118,6 +133,14 @@ keytool -genkeypair -v -keystore fileora-release.keystore -alias fileora -keyalg
 - Scan a multi-page document and confirm a local PDF appears in Files.
 - Open/share a PDF and image into Fileora from another app (`VIEW`/`SEND`).
 - Run offline tools from Home, All Tools and pinned/recent lists.
+- Preview PDF/image/text files from the library, picker and result sheet; page
+  through a multi-page PDF and exit back to the same screen.
+- Use the page picker on Extract/Delete/Duplicate/Rotate/Crop and reorder,
+  rotate and remove pages in Organize PDF, then open the result preview.
+- Continue a finished output into a suggested next tool and confirm the file
+  is pre-selected without picking it again.
+- Open Activity & insights from Home or Profile and confirm charts, filters,
+  clear history and run-again all reflect real recorded runs.
 - Run a secure cloud job: upload progress notification, download, share, then
   purge the server copy and confirm the verified 0-byte state.
 - Encrypt a file in Vault, background the app, return and confirm it re-locks.
