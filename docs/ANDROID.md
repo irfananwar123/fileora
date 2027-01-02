@@ -1,108 +1,125 @@
-# Fileora Android app (Capacitor)
+# Fileora Android app (native Jetpack Compose)
 
-Status of the Android conversion in this repository.
+The Android client in `web/android` is a 100% native Kotlin/Jetpack Compose app
+(`com.fileora.studio`). It contains no WebView, no Capacitor runtime and no web
+assets: every screen, gesture, transition, card and visualization is native.
 
-## What is ready
+## Architecture
 
-- Capacitor 9 packages installed: `@capacitor/core`, `@capacitor/cli`, `@capacitor/android`.
-- Android SDK present (`ANDROID_HOME`) and Android Studio installed on the build machine.
-- `web/next.config.mjs` already uses `output: "export"`, so `web/out` is a static bundle.
-- `web/capacitor.config.ts` with `appId: com.fileora.studio`, `appName: Fileora`, `webDir: out`.
+- **UI** - Jetpack Compose (Material 3) with the RunAway liquid-glass design
+  system in `ui/theme/Theme.kt`: adaptive light (`#EBF0EC`/`#E9ECF2`) and dark
+  (`#0A0B0E`) radial mesh backgrounds, blurred organic orbs, translucent glass
+  cards with a 1dp specular rim, Space Grotesk / Plus Jakarta Sans typography,
+  `tabular-nums` focal numbers and haptic feedback on every interaction.
+- **Visualizations** - `ui/components/Visualizations.kt` draws distinct Canvas
+  gauges, waveforms, spline curves, stacked sheets and scan matrices per tool.
+- **Navigation** - `FileoraViewModel` holds the route and tab state
+  (`Boot`, `Login`, `Lock`, `Main`, `Tool`), the bottom glass pill tab bar
+  (`Home`, `Files`, `Vault`, `Plans`, `Profile`) and the full-screen
+  `AllToolsBottomSheet` (search, pinned, recent, all 88 tools A-Z, tier pills,
+  pin toggles).
+- **Auth** - `LoginScreen` offers Google One-Tap via Credential Manager,
+  Email/Phone OTP bottom sheet, and real email/password sign-in/registration
+  fallback. Returning users unlock with BiometricPrompt (`Route.Lock`), and
+  guest access uses "Skip / Continue Free".
+- **Data** - `data/FileoraRepository.kt` is the single state source; bearer
+  tokens live in encrypted storage (`network/TokenStore.kt`, Keystore-backed).
+  The API client is `network/FileoraApi.kt`.
+- **Offline engine** - `pdf/PdfEngine.kt` runs 48 PDF/image/text tools on-device
+  with PDFBox Android, `PdfRenderer`/`PdfDocument` and ML Kit OCR. Files never
+  leave the phone in local mode.
+- **Hybrid cloud** - server-only tools (and the optional "Secure cloud" mode)
+  run through WorkManager (`jobs/ServerSyncWorker.kt`) with multipart upload to
+  `/api/jobs`, polling, download, and notification progress. Server copies stay
+  until the user taps purge. Purge calls
+  `DELETE /api/files/{jobId}/purge` (falling back to `/api/jobs/{jobId}/purge`)
+  and verifies the job list shows no remaining copy; `Purge all` calls
+  `/api/jobs/purge-all` and re-reads `/api/me/jobs`.
+- **Scanner** - `ui/components/ScannerSupport.kt` uses the ML Kit document
+  scanner (CameraX capture, edge detection, multi-page, dewarp, filters, PDF
+  output) for the `Scan Document` flow and `PdfEngine`'s `scan-enhance` tool.
+- **File intents** - `MainActivity` handles `VIEW`, `SEND` and `SEND_MULTIPLE`
+  for `application/pdf` and `image/*`, copying shared content into Fileora's
+  private inbox and suggesting matching tools.
+- **Sharing** - results are exported through a scoped `FileProvider`
+  (`${applicationId}.fileprovider`) via the native share sheet / open-with.
+- **Private vault** - `vault/VaultCrypto.kt` encrypts files with AES-256-GCM
+  using an Android Keystore key; the vault re-locks on backgrounding and uses
+  BiometricPrompt to unlock.
+- **Ads and plans** - plans are Free $0, Starter $3, Plus $5, Pro $10 and
+  Pro Yearly $24 (Admin inherits Pro). Paid/admin accounts are ad-free; free
+  users see a non-intrusive AdMob banner above the bottom tab bar. Native
+  checkout opens the web pricing page in the system browser (billing is
+  server-side), then "Refresh account" syncs the plan via `/api/mobile/auth/me`.
 
-## What is NOT ready yet (must be done before an APK is usable)
+## Build configuration
 
-1. **API base URL.** The Studio calls `/api/...` and `/login` with relative URLs.
-   Inside the WebView the origin is `https://localhost`, so those calls never
-   reach Render. Add an `NEXT_PUBLIC_API_BASE` (e.g. `https://<your-render-host>`)
-   and route every `fetch`/link through it, or serve the WebView from the Render
-   origin (not recommended - the app would need the network for everything).
-2. **Cookies / auth in the WebView.** The Flask session cookie is `SameSite=Lax`.
-   Cross-origin requests from `https://localhost` to Render need
-   `SameSite=None; Secure`, CORS with credentials, and
-   `capacitor://localhost`/`https://localhost` in the allowed origins.
-   `web/lib/client/serverJobs.ts` and the `/login` flow must use `credentials:
-   "include"` against the API host.
-3. **Bundled static assets.** `web/out` only contains the Next bundle. The app
-   also fetches `/static/assets/...`, `/static/samples/...`, `/static/studio/...`
-   (PDF.js worker, Tesseract worker/core/tessdata, pdfjs standard fonts) and the
-   WebView has no Flask static server. Copy `fileora/static/{assets,samples,studio}`
-   into `web/public/static` before the Android build so they end up in `out/`.
-4. **Downloads.** `downloadBlob` uses an `<a download>` click. Android WebView
-   does not implement downloads; use `@capacitor/filesystem` + `@capacitor/share`
-   (or a download listener in the native shell) for saved results.
-5. **File picker.** `<input type="file">` works in modern Android WebView, but
-   camera capture needs `@capacitor/camera` and permissions in
-   `AndroidManifest.xml` (`READ_MEDIA_IMAGES`, `CAMERA` only when used).
-6. **Native plugins.** Splash screen, status bar, keyboard, network detection,
-   share and push are not installed yet. Add:
-   `npm i @capacitor/splash-screen @capacitor/status-bar @capacitor/keyboard @capacitor/network @capacitor/share @capacitor/filesystem @capacitor/app @capacitor/push-notifications`
-   then configure them in `capacitor.config.ts` and `npx cap sync android`.
-7. **Android back button / deep links.** Handle with `@capacitor/app`
-   (`backButton`, `appUrlOpen`).
-8. **Safe areas.** Enable edge-to-edge handling and CSS `env(safe-area-inset-*)`
-   (the Studio layout already has mobile breakpoints).
+`web/android/app/build.gradle` reads:
+
+| Property / env var | Purpose | Default |
+| --- | --- | --- |
+| `FILEORA_API_BASE` | Flask API origin | `https://fileora-backend-4sw7.onrender.com` |
+| `FILEORA_GOOGLE_CLIENT_ID` | Google Web client ID for Credential Manager | blank (falls back to email/password) |
+| `FILEORA_ADMOB_BANNER_UNIT` | Production AdMob banner unit | blank (Google test unit) |
+
+Toolchain: AGP 9.4.1, Kotlin / Compose compiler 2.4.21, Compose BOM
+2026.12.00, compileSdk 37 (minor 1), targetSdk 37, minSdk 26.
 
 ## Commands
 
 ```powershell
-cd C:\fileora\web
+cd C:\fileora\web\android
 
-# Render production export (asset prefix stays /static/studio_app)
-npm run build
+# Compile Kotlin only
+.\gradlew.bat :app:compileDebugKotlin
 
-# Android export (must NOT use the /static/studio_app asset prefix)
-$env:ANDROID_BUILD="1"; npm run build
+# Debug APK
+.\gradlew.bat :app:assembleDebug
+# app\build\outputs\apk\debug\app-debug.apk
 
-npx cap add android          # once - creates web/android
-npx cap sync android
-npx cap open android         # opens Android Studio
-
-# Debug APK from the CLI
-cd android
-.\gradlew.bat assembleDebug
-# web/android/app/build/outputs/apk/debug/app-debug.apk
+# Release AAB (after signing config)
+.\gradlew.bat :app:bundleRelease
+# app\build\outputs\bundle\release\app-release.aab
 ```
 
-The Android build needs `assetPrefix` disabled in `next.config.mjs`. Add a flag:
-
-```js
-assetPrefix: process.env.ANDROID_BUILD === "1"
-  ? undefined
-  : process.env.NODE_ENV === "production" ? "/static/studio_app" : undefined,
-```
-
-and set `NEXT_PUBLIC_API_BASE` for the Android build. Do not change Render's
-environment variables.
-
-## Release build
+If Gradle's daemon was started under a different JDK, stop it first and set
+`JAVA_HOME` to Android Studio's JBR (which includes `jlink`) before building:
 
 ```powershell
-cd C:\fileora\web\android
-.\gradlew.bat bundleRelease     # AAB after signing config
+$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+.\gradlew.bat --stop
+.\gradlew.bat :app:assembleDebug
 ```
 
-Signing (keystore never committed):
+Release signing (keystore never committed):
 
 ```powershell
 keytool -genkeypair -v -keystore fileora-release.keystore -alias fileora -keyalg RSA -keysize 2048 -validity 10000
 ```
 
-Put the keystore path and passwords in `android/keystore.properties` (gitignored)
-and reference it from `android/app/build.gradle`. Output:
-`android/app/build/outputs/bundle/release/app-release.aab`.
+## Backend endpoints used by the native app
 
-## Testing checklist (must be run on a real phone)
+- `POST /api/mobile/auth/login`, `/register`, `/refresh`, `/logout`, `GET /me`
+  with Bearer access tokens (already implemented).
+- `POST /api/mobile/auth/google` and `/api/mobile/auth/otp/request` +
+  `/otp/verify` are planned; when unavailable the app falls back to real
+  email/password sign-in and tells the user.
+- `POST /api/jobs`, `GET /api/jobs/{id}`, `GET /api/jobs/{id}/download`,
+  `DELETE /api/files/{id}/purge` (alias of `/api/jobs/{id}/purge`),
+  `POST /api/jobs/purge-all`, `POST /api/files/inspect`, `GET /api/me/jobs`
+  and `GET /api/me/stats`, all accepted with the mobile Bearer token.
 
-- Open the app offline: shell, fonts and tool pages render.
-- Add a PDF from Files, run Merge, Split, Extract, Compress, PDF→image,
-  Image→PDF, OCR and the AI tools.
-- Sign in, upload a secure-server job, download the result.
-- Rotate, background/resume, hardware back button, keyboard on option inputs.
-- Airplane mode: friendly network error, no crash.
+## Testing checklist (real device)
 
-## Not supported in the WebView without native work
-
-- Blob `<a download>` saving (needs Filesystem/Share).
-- Cross-origin session cookies unless the backend CORS/SameSite changes are made.
-- Server-side tools until the API base is configured and reachable.
-- Push notifications until a push provider and plugin are configured.
+- Cold start: welcome screen, Skip/Continue Free, instant transition to Home.
+- Google One-Tap / OTP sheet / email+password sign-in; returning user sees the
+  biometric lock and can unlock or disable biometrics.
+- Scan a multi-page document and confirm a local PDF appears in Files.
+- Open/share a PDF and image into Fileora from another app (`VIEW`/`SEND`).
+- Run offline tools from Home, All Tools and pinned/recent lists.
+- Run a secure cloud job: upload progress notification, download, share, then
+  purge the server copy and confirm the verified 0-byte state.
+- Encrypt a file in Vault, background the app, return and confirm it re-locks.
+- Verify ads appear only for the Free plan and disappear after plan refresh.
+- Rotate, change dark/light/system appearance, use gesture back, airplane mode.

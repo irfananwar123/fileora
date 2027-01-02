@@ -155,6 +155,7 @@ _NATIVE_BEARER_API_PATHS = {
 }
 _NATIVE_BEARER_API_PREFIXES = (
     "/api/jobs/",
+    "/api/files/",
     "/api/billing/orders/",
     "/api/admin/",
     "/api/developer/",

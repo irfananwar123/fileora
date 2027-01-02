@@ -544,6 +544,7 @@ def purge_all_jobs():
 
 
 @jobs_bp.route("/api/jobs/<job_id>/purge", methods=["POST", "DELETE"])
+@jobs_bp.route("/api/files/<job_id>/purge", methods=["POST", "DELETE"])
 @login_required
 def purge_job(job_id: str):
     row = _load_job(job_id)

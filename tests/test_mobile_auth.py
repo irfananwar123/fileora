@@ -516,6 +516,67 @@ class MobileAuthTests(unittest.TestCase):
     def test_native_requests_without_origin_still_work(self):
         self.assertEqual(self.login().status_code, 200)
 
+    # --- server file purge for native bearer requests --------------------
+    def insert_completed_job(self, user_id: str):
+        job_id = uuid.uuid4().hex
+        uploads = Path(self.app.config["UPLOAD_ROOT"])
+        job_dir = uploads / job_id
+        (job_dir / "output").mkdir(parents=True, exist_ok=True)
+        output = job_dir / "output" / "result.pdf"
+        output.write_bytes(b"%PDF-1.4\n%test\n")
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        self.db_execute(
+            "INSERT INTO jobs (id,user_id,tool_id,status,source_names,source_count,total_bytes,"
+            "output_name,output_path,output_bytes,progress,message,options,created_at,completed_at,heartbeat_at,attempts) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (job_id, user_id, "merge-pdf", "COMPLETED", '["in.pdf"]', 1, 10,
+             "result.pdf", str(output), 16, 100, "Done", "{}", now, now, now, 1),
+        )
+        return job_id, output
+
+    def test_native_bearer_can_purge_server_files_via_files_alias(self):
+        data = self.login_tokens()
+        access = {"Authorization": f"Bearer {data['accessToken']}"}
+        job_id, output = self.insert_completed_job(self.user_id)
+        job_dir = output.parent.parent
+
+        other_id = uuid.uuid4().hex
+        self.db_execute(
+            "INSERT INTO users (id,name,email,password_hash,role,plan,created_at) VALUES (?,?,?,?,?,?,?)",
+            (other_id, "Other", f"other-{uuid.uuid4().hex[:8]}@fileora.test",
+             generate_password_hash(self.password), "user", "Free",
+             datetime.now(timezone.utc).isoformat(timespec="seconds")),
+        )
+        foreign_job, foreign_output = self.insert_completed_job(other_id)
+        self.assertEqual(
+            self.client.delete(f"/api/files/{foreign_job}/purge", headers=access).status_code, 404
+        )
+        self.assertTrue(foreign_output.exists())
+
+        response = self.client.delete(f"/api/files/{job_id}/purge", headers=access)
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        self.assertTrue(response.get_json()["purged"])
+        self.assertFalse(job_dir.exists())
+        row = self.db_one("SELECT output_path FROM jobs WHERE id=?", (job_id,))
+        self.assertIsNone(row["output_path"])
+
+        # The GET download route must no longer expose the deleted output.
+        self.assertEqual(
+            self.client.get(f"/api/jobs/{job_id}/download", headers=access).status_code, 404
+        )
+
+    def test_native_bearer_purge_requires_a_valid_token(self):
+        data = self.login_tokens()
+        job_id, output = self.insert_completed_job(self.user_id)
+        # Missing browser CSRF and invalid bearer tokens must never purge files.
+        anonymous = self.client.delete(f"/api/files/{job_id}/purge")
+        self.assertIn(anonymous.status_code, (401, 403))
+        invalid = self.client.delete(
+            f"/api/files/{job_id}/purge", headers={"Authorization": "Bearer invalid"}
+        )
+        self.assertIn(invalid.status_code, (401, 403))
+        self.assertTrue(output.exists())
+
     # --- database migration ---------------------------------------------
     def test_mobile_sessions_migration_is_idempotent_and_preserves_data(self):
         self.login_tokens()
